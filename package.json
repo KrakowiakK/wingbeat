@@ -16,7 +16,7 @@
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },
-  "files": ["dist", "src", "docs/guide.md", "CHANGELOG.md"],
+  "files": ["dist", "docs/guide.md", "docs/internals.md", "CHANGELOG.md"],
   "sideEffects": true,
   "scripts": {
     "build": "node tools/build.mjs",
