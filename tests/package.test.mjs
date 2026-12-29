@@ -38,7 +38,12 @@ test('the guide describes every attribute and every function, and no others', ()
     assert.ok(kinds.length > 20);
     for (const [, kind, attributes] of kinds) {
         assert.ok(guide.includes(`\`${kind}\``), `the motion ${kind} is missing`);
-        for (const name of attributes.split(' ').filter(Boolean)) assert.ok(guide.includes(`data-${name.replace('*', '')}`), `${kind}: data-${name} is missing`);
+        const row = guide.split('\n').find(line => line.startsWith(`| \`${kind}\` |`)) ?? '';
+        for (const name of attributes.split(' ').filter(Boolean)) {
+            assert.ok(guide.includes(`data-${name.replace('*', '')}`), `${kind}: data-${name} is missing`);
+            // without an asterisk it has to be a number: the guide must not show it as if the name alone did something
+            if (!name.endsWith('*')) assert.ok(!row.includes(`\`data-${name}\` =`), `${kind}: data-${name} is shown without a number`);
+        }
     }
     const code = `${engine}${read('src/painter.js')}${read('src/motion.css')}`;
     for (const [, name] of guide.matchAll(/data-([a-z]+(?:-[a-z]+)*)/g)) {

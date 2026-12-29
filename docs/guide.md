@@ -66,18 +66,18 @@ There is no build step and nothing to configure. The engine finds every `<svg da
 | `pulse` | grows and shrinks | `data-by`, .12 = by 12% | .12, every 2.6 s |
 | `glow` | dims | `data-by`, .65 = down to 35% | .65, every 3 s |
 | `blink` | an eye blinks: always 230 ms, every `data-every` on average but at uneven intervals, and sometimes twice in a row. Put both eyes in one group, or give them the same `data-every` and `data-delay`; a different delay means different moments, so several characters do not blink together | `data-by` (how far it closes) | .9, every 5.4 s |
-| `orbit` | circles; draw it in the centre of the orbit | `data-rx`, `data-ry`; `data-behind="#id"` = hides behind that element; `data-fade` = dims at the back; `data-angle` = already drawn on the orbit, at this angle | 80, 24, no hiding, every 9 s |
+| `orbit` | circles; draw it in the centre of the orbit | `data-rx`, `data-ry`; `data-behind="#id"` = hides behind that element; `data-fade=".35"` = dims by 35% at the back; `data-angle="90"` = already drawn on the orbit, at this angle (0 = right, 90 = front) | 80, 24, no hiding, every 9 s |
 | `path` | the `data-origin` point travels along a path, by default the centre of the element; draw it at the start of the path, because that is where it shows without the engine | `data-along="#id"`; `data-turn` = nose in the direction of flight; `data-rest=".8"` = a pause for 80% of the time; `data-keys` = your own timetable | no turning and no pause, every 14 s |
 | `follow` | looks at the cursor | `data-by`, `data-turn` (degrees of tilt); `data-look="window"` on the SVG = the gaze takes in the whole window; `data-glance=".cta, .panel"` on the SVG = when the cursor rests or there is none (a phone), it glances at one of these things every few seconds | 8, 0 |
 | `keys` | your own keyframes in a loop | `data-keys`, `data-draw` | every 6 s |
 | `cue` | your own keyframes once, on a signal | `data-cue="name"`, `data-keys`, `data-draw` | .6 s |
 | `scroll` | your own keyframes, led by the scrolling of the page | `data-keys`, `data-draw` | |
 | `burst` | a single burst; the element is the pattern of a spark | `data-cue`, `data-count`, `data-from` and `data-by` (from where and how far) | 16, 0, 160, 1 s |
-| `particles` | sparks, snow, leaves; the element is the pattern of a particle | `data-count` (up to 200), `data-by` (distance), `data-spread` (width), `data-angle` (0 = up, 180 = down), `data-turn` (rotation per flight), `data-fall` (0–1, speeds up), `data-sway` (wobble) | 16, 160, 240, 0, 0, 0, a slight drift, every 6 s |
+| `particles` | sparks, snow, leaves; the element is the pattern of a particle | `data-count` (up to 200), `data-by` (distance), `data-spread` (width), `data-angle` (0 = up, 180 = down), `data-turn` (degrees of rotation per flight), `data-fall` (0–1, speeds up), `data-sway` (wobble) | 16, 160, 240, 0, 0, 0, a slight drift, every 6 s |
 | `wave` | waves: a flag, grass, the sea | `data-by`, `data-waves` (how many waves), `data-pin` = the edge that is held: `left` and `right` wave vertically, like a flag, `top` and `bottom` sideways, like a curtain or grass; with `none` the direction comes from `data-axis`, `x` or `y`; `data-shade` (shadow on the folds when it waves vertically; give liquids 0) | 8, 1, `left`, `x`, .27, every 5 s |
 | `frames` | the children of a group show one after another, as in a cartoon | | the whole cycle 1 s |
 
-**Common attributes.**
+**Common attributes.** Every attribute of a motion needs a value; only `data-draw`, and `data-turn` in `path`, may stand without one.
 
 - `data-every` = seconds per period.
 - `data-origin="x y"` = the point of rotation and scaling, by default the centre.
@@ -140,7 +140,7 @@ import { play, pause, seek, refresh, scan, addMove, ground, poster, unveil, stat
 | `play(svg, 'hop')` | starts every `cue` and `burst` with this name from the beginning; if they were just going back, they go on from where they are. Called again during the motion (fast clicking) it does not jump: a `cue` moves to its new beginning within 0.12 s |
 | `play(svg, 'hop', { back: true })` | takes them back from where they are, without a delay, for example when the cursor leaves |
 | `pause()`, `pause(true)`, `pause(false)` | toggles, stops, resumes all motion on the page. When paused, `play` gives the final pose at once, and entrances are over, also those interrupted halfway |
-| `seek(svg, 4.2)` | stops one picture at this second of its continuous motion; `cue` and `scroll` stay where they were. `seek(svg, false)` lets it go on. For a screenshot: `pause(true); seek(svg, 12)` |
+| `seek(svg, 4.2)`, `seek(svg)` | stops one picture at this second of its continuous motion, or at the current moment; `cue` and `scroll` stay where they were, also when the page is paused. The picture stands there also after `refresh` and after it comes back on screen, until `seek(svg, false)` lets it go on. For a screenshot: `pause(true); seek(svg, 12)` |
 | `refresh(svg)` | call it **after every change to the picture, its colours or attributes** (a dark theme, for example), and when the picture moved only because the style of its parent changed; by itself the engine notices only `data-state`, a change of size and new siblings |
 | `scan()` | call it after adding a new SVG to the page (after a new page or frame from Turbo it runs by itself) |
 | `addMove(name, …)` | a motion of your own, see below |
@@ -160,7 +160,7 @@ The first function receives the numbers from `data-*` and the element itself. Th
 
 - List the second and third argument only when you read them, and without a default value (`look = {}` does not count). By the second one the engine knows that the motion watches the cursor (`data-look` and `data-glance` work with it too), and by the third that scrolling leads it; with the third one the scene wakes up both on scrolling and on a move of the cursor.
 - **`still: 2`** in the returned object says that nothing will change for two seconds. The painter sleeps then, unless it is catching up with the cursor or the scrolling. Without this field it paints your motion in every frame.
-- The reach is checked once, over one `data-every`, with the cursor in the middle, at the edges and in the corners: whatever goes further is cut off.
+- The reach is checked once, over one `data-every` (with a negative `data-delay` that much earlier too), with the cursor in the middle, at the edges and in the corners: whatever goes further is cut off.
 
 ## Text and photos
 
@@ -371,6 +371,8 @@ Each one is ready to paste.
 ## When something does not move: the console
 
 A mistake gives one warning, `wingbeat: …`, with a clickable element and the list of what you can write. That element stands still, and the rest of the scene works.
+
+A warning with `wasm-function` in Safari is not your mistake: the browser has miscompiled the painter, and the scene goes back to motion by itself. Only a second such error leaves the plain SVG in its place.
 
 `console.table(await stats(svg))` counts for one second **what costs how much in this scene**: `tiles` are the 64×16 px tiles painted per frame, `megabytes` is memory. The `whole scene` row counts every tile once, and in memory it also has the image and the background (8 bytes per pixel), so it is not the sum of the others; 0 MB means an ordinary canvas. Few tiles and a lot of memory: `data-density=".5"`. Many tiles: make the element smaller or slower. `stats()` alone gives frames, time, memory and the level.
 
