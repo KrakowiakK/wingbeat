@@ -425,13 +425,18 @@ console.log(await stats()); // the whole page
 ## Content-Security-Policy
 
 ```
-script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data: blob:; font-src 'self' data:
+script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; style-src 'self'
 ```
 
-- `'wasm-unsafe-eval'` allows WebAssembly. Without it an ordinary canvas without the effects remains.
-- `img-src data: blob:` is how the engine turns the SVG into a bitmap. `font-src data:` is needed only for text in the typeface of the page.
-- The engine downloads photos and typefaces itself, so add their domains to `connect-src` too.
-- `wingbeat.js` adds its styles as a constructed stylesheet, which needs no `'unsafe-inline'`. The engine sets positions through the DOM, so it does not need it either. Inline `style="…"` attributes in your own markup do, as always.
+This is enough also with `default-src 'none'`. Checked in Chrome, Firefox and Playwright's WebKit.
+
+- **WebAssembly:** `'wasm-unsafe-eval'` allows it. Without it an ordinary canvas without the effects remains. When your server sends the policy with every file, the worker obeys the one that comes with `painter.js`.
+- **The worker:** without `worker-src` the browser looks at `script-src`. When the policy forbids the worker, everything is painted on the main thread.
+- **Bitmaps:** the engine turns the SVG into a bitmap through `blob:`. Without it the picture stays a still SVG. `data:` in `img-src` is for photos inside the picture, and in `font-src` for text in the typeface of the page.
+- **Downloads:** the engine fetches photos and typefaces itself, so if they come from other domains, add those to `connect-src` too.
+- **Styles:** the engine needs no `'unsafe-inline'` and works even with `style-src-attr 'none'`, because it adds a constructed stylesheet and sets positions through the DOM. `'self'` is there for the `<link>` with `motion.css`. Inline `style="…"` attributes in your own markup do need permission, as always.
+- `'nonce-…' 'strict-dynamic'` instead of `'self'` in `script-src` works too, with the nonce on the `<script>`.
+- `require-trusted-types-for 'script'` is not supported: the browser refuses the worker, so everything is painted on the main thread, and a picture with `<use>` stays still.
 - Safari older than 16.4 has no constructed stylesheets: under a strict `style-src` link `motion.css` as well.
 
 ## Using with bundlers and frameworks

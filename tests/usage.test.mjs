@@ -168,15 +168,22 @@ TESTS['the sizes in the README: a page downloads exactly the files counted there
     }
 };
 TESTS['the Content-Security-Policy from the guide, with no inline styles allowed'] = async (b) => {
+    const FULL = PICTURE.replace(/ style="[^"]*"/, '').replace('</svg>', '<image href="/photo.svg" x="300" y="20" width="60" height="60"/><text x="60" y="120" font-size="40" fill="#fc3" data-move="float" data-each=".1">Word</text></svg>');
+    for (const [path, type, body] of [
+        ['/csp.css', 'text/css', '@font-face{font-family:Face;src:url(/tests/font.woff2)}svg{display:block}text{font-family:Face}'],
+        ['/csp.js', 'text/javascript', "window.svg=document.querySelector('svg');svg.style.width='400px';window.word=svg.querySelector('text');word.style.letterSpacing='1px';window.before=word.getAttribute('style')"],
+        ['/photo.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#0c0"/></svg>'],
+    ]) page(path, body, { 'content-type': type });
     const policy = snippets.find(s => s.code.startsWith('script-src'))?.code.trim() ?? fail('not found in the guide');
-    guarded['content-security-policy'] = `default-src 'none'; ${policy}; style-src 'self'; connect-src 'self'`;
+    guarded['content-security-policy'] = `default-src 'none'; ${policy}; style-src-attr 'none'`;
     const seen = {};
     for (const [name, headers, at] of [['with', guarded, '/guarded/wingbeat/'], ['without', {}, '/wingbeat/']]) {
-        const stats = await check(b, page('/csp.html', html(PICTURE.replace(/ style="[^"]*"/, ''), HEAD.replaceAll('/wingbeat/', at)), headers), { api: `${at}wingbeat.js` });
+        // A text in the page's typeface and a photo need more entries, and a style set by a script has to come back after the engine has changed it to cut the text into letters.
+        const stats = await check(b, page('/csp.html', html(FULL, `<link rel="stylesheet" href="/csp.css"><script src="/csp.js" defer></script>${HEAD.replaceAll('/wingbeat/', at)}`), headers), { api: `${at}wingbeat.js` });
         threaded(b, stats);
         await b.run(`import('${at}wingbeat.js').then(m=>{m.pause(true);m.seek(document.querySelector('svg'),1.5)})`); await sleep(700);
-        const blocked = await b.run('blocked.join()');
-        if (blocked) fail(blocked);
+        const [blocked, effects, style, was] = await b.run(`(async()=>[blocked.join(),(await import('${at}wingbeat.js')).seek(svg,1.5),word.getAttribute('style'),before])()`);
+        if (blocked || !effects || style !== was) fail(blocked || `the pixel painter ${effects}, the style ${style} instead of ${was}`);
         seen[name] = await b.shot();
     }
     const same = seen.with === seen.without || await (async () => { // the pictures may differ by a rounding, so count
