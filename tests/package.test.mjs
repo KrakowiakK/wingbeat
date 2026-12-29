@@ -46,8 +46,12 @@ test('the guide describes every attribute and every function, and no others', ()
         const inScript = name.replace(/-(\w)/g, (all, c) => c.toUpperCase());
         assert.ok(code.includes(`data-${name}`) || new RegExp(`dataset\\.${inScript}\\b`).test(code) || new RegExp(`[' ]${name}[*' ]`).test(table) || new RegExp(`\\b${inScript}\\b`).test(code), `the engine does not know data-${name}`);
     }
-    const internal = ['modules', 'route'];
-    for (const [, name] of engine.matchAll(/^export (?:const|async function|function) (\w+)/gm)) if (!internal.includes(name)) assert.match(guide, new RegExp(`\`${name}\\(`), `the function ${name} is missing`);
+    const names = (text, end) => text.match(new RegExp(`\\{ ([\\w, ]+) \\} from '${end}'`))[1].split(', ').sort();
+    const open = names(read('src/wingbeat.js'), './motion.js');
+    assert.deepEqual(names(guide, '/wingbeat/wingbeat.js'), open, 'the first import in the guide names all the functions');
+    for (const name of open) assert.match(guide, new RegExp(`\`${name}\\(`), `the function ${name} is missing`);
+    const internal = ['modules', 'route']; // for bundlers and for the tests
+    assert.deepEqual([...engine.matchAll(/^export (?:const|async function|function) (\w+)/gm)].map(([, name]) => name).filter(name => !internal.includes(name)).sort(), open);
 });
 
 test('links in the documentation and in the examples lead somewhere', () => {

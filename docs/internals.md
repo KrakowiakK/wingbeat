@@ -76,7 +76,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `style.js` | 1,260 | 550 |
 | `swarm.js` | 14,239 | 5,121 |
 | `water.js` | 7,745 | 3,340 |
-| `wingbeat.js` | 147 | 144 |
+| `wingbeat.js` | 211 | 187 |
 
 Measured on `dist` by `npm run numbers`, each file compressed separately. `motion.css` holds the same styles as `style.js`, for a `<link>` in the page.
 <!-- /numbers:files -->

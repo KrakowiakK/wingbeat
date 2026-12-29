@@ -121,7 +121,7 @@ Without keyframes it goes from 0 to 100%. In keyframes `draw` says how far it is
 
 ## Signals, entrances, states
 
-- **An entrance when the picture comes on screen:** `data-move="cue" data-cue="view"`. It starts by itself, once, when a third of the picture is visible (or when it takes up 40% of the window).
+- **An entrance when the picture comes on screen:** `data-move="cue" data-cue="view"`. It starts by itself, once, when about a third of the picture is visible (or when it takes up 40% of the window).
 - **States:** `data-state="happy"` on the SVG and parts with `data-when="happy love"`. To change: `svg.dataset.state = 'love'`.
 - **Scrolling:** `scroll` runs from the moment the picture enters the screen until it leaves, and inside an element with `position: sticky` from sticking to unsticking.
 - **Clicking and hovering.** The SVG lies invisible under the image and still receives clicks, the cursor and focus, but at the place where an element was drawn, not where it has moved to. `:hover` and `:focus` in CSS change nothing, and the focus outline surrounds the whole picture. Change the look with `play` or a state: `el.addEventListener('pointerenter', () => play(svg, 'hop'))`, `pointerleave` with `{ back: true }`, the same for `focus` and `blur`.
