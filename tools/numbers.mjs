@@ -1,0 +1,68 @@
+/*
+ * Fills in the numbers in README.md, README.pl.md and docs/internals.md, between <!-- numbers:name --> and <!-- /numbers:name -->.
+ *   node tools/numbers.mjs            measures dist, writes docs/sizes.json and the tables
+ *   node tools/numbers.mjs --check    writes nothing, fails when they are out of date
+ * Sizes: every file of dist separately, gzip level 9, 1 kB = 1000 B. Results of races with other libraries come from docs/benchmarks.json:
+ * status "measured", date, conditions (sentences: the computer, the system, the browsers, what was measured and how), columns and rows of the table.
+ */
+import { gzipSync } from 'node:zlib';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+
+globalThis.document ??= {}; // without it painter.js takes itself for a worker
+const { extras } = await import('../src/painter.js');
+
+const at = path => new URL(`../${path}`, import.meta.url);
+const text = path => readFileSync(at(path), 'utf8');
+const known = (() => { try { return JSON.parse(text('docs/sizes.json')).files; } catch { return {}; } })();
+const files = Object.fromEntries(readdirSync(at('dist/')).sort().map((file) => {
+    const code = readFileSync(at(`dist/${file}`));
+    const now = { bytes: code.length, gzip: gzipSync(code, { level: 9 }).length };
+    const was = known[file]; // zlib gives slightly different sizes on different processors: the saved one stays when it is within 1%
+    return [file, was?.bytes === now.bytes && Math.abs(was.gzip - now.gzip) < now.gzip / 100 ? was : now];
+}));
+const sum = list => list.reduce((n, file) => n + files[file].gzip, 0);
+const START = ['wingbeat.js', 'style.js', 'motion.js', 'painter.js'];
+const js = list => list.map(name => `${name}.js`);
+/** What a page downloads, depending on what its pictures use. */
+const pages = [
+    ['Motions on a transparent canvas', 'Ruchy na przezroczystym canvasie', START],
+    ['Motions with a full background', 'Ruchy z pełnym tłem', [...START, 'pixels.js']],
+    ['… and `data-draw`', '… i `data-draw`', [...START, 'pixels.js', ...js(extras([], true))]],
+    ['… and `water`', '… i `water`', [...START, 'pixels.js', ...js(extras(['water']))]],
+    ['… and `mesh`', '… i `mesh`', [...START, 'pixels.js', ...js(extras(['mesh']))]],
+    ['Everything', 'Wszystko', Object.keys(files).filter(f => f.endsWith('.js'))],
+].map(([name, pl, list]) => ({ name, pl, files: list, gzip: sum(list) }));
+const kB = n => (n / 1000).toFixed(1);
+const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map((h, i) => (i ? '---:' : '---')).join('|')}|`, ...rows.map(r => `| ${r.join(' | ')} |`)].join('\n');
+
+const race = JSON.parse(text('docs/benchmarks.json'));
+const PL = { pending: 'Jeszcze nie zmierzone w ostatecznych warunkach. Tabela pojawi się tutaj, gdy wyniki trafią do `docs/benchmarks.json`.' };
+const EN = { pending: 'Not measured yet in the final setup. The table will appear here when the results are in `docs/benchmarks.json`.' };
+const benchmarks = (words) => {
+    if (race.status !== 'measured') return `> ${words.pending}`;
+    return [`${race.date}. ${race.conditions.join(' ')}`, '', table(race.columns, race.rows)].join('\n');
+};
+const BLOCKS = {
+    size: ['README.md', () => table(['What the pictures on the page use', 'Download, gzip'], pages.map(p => [p.name, `${kB(p.gzip)} kB`]))],
+    'size-pl': ['README.pl.md', () => table(['Czego używają rysunki na stronie', 'Do pobrania, gzip'], pages.map(p => [p.pl, `${kB(p.gzip).replace('.', ',')} kB`]))],
+    benchmarks: ['README.md', () => benchmarks(EN)],
+    'benchmarks-pl': ['README.pl.md', () => benchmarks(PL)],
+    files: ['docs/internals.md', () => `${table(['File', 'Bytes', 'gzip −9'], Object.entries(files).map(([f, n]) => [`\`${f}\``, n.bytes.toLocaleString('en'), n.gzip.toLocaleString('en')]))}\n\nMeasured on \`dist\` by \`npm run numbers\`, each file compressed separately. \`motion.css\` holds the same styles as \`style.js\`, for a \`<link>\` in the page.`],
+};
+const out = new Map([['docs/sizes.json', `${JSON.stringify({ unit: 'bytes, each file compressed separately with gzip level 9', files, pages: pages.map(({ pl, ...p }) => p) }, null, 2)}\n`]]);
+for (const [name, [path, make]] of Object.entries(BLOCKS)) {
+    const [from, to] = [`<!-- numbers:${name} -->`, `<!-- /numbers:${name} -->`];
+    const now = out.get(path) ?? text(path);
+    const [a, b] = [now.indexOf(from), now.indexOf(to)];
+    if (a < 0 || b < a) throw new Error(`${path}: no place for ${name}`);
+    out.set(path, `${now.slice(0, a + from.length)}\n${make()}\n${now.slice(b)}`);
+}
+const old = [...out].filter(([path, body]) => { try { return text(path) !== body; } catch { return true; } });
+if (process.argv.includes('--check')) {
+    if (old.length) { console.error(`out of date, run "npm run numbers": ${old.map(([p]) => p).join(', ')}`); process.exit(1); }
+    console.log('numbers are up to date');
+} else {
+    for (const [path, body] of old) writeFileSync(at(path), body);
+    console.log(old.length ? `written: ${old.map(([p]) => p).join(', ')}` : 'nothing changed');
+    for (const p of pages) console.log(`${kB(p.gzip).padStart(6)} kB  ${p.name}`);
+}

@@ -1,0 +1,140 @@
+{
+  "unit": "bytes, each file compressed separately with gzip level 9",
+  "files": {
+    "draw.js": {
+      "bytes": 5669,
+      "gzip": 2609
+    },
+    "effects.js": {
+      "bytes": 7150,
+      "gzip": 3656
+    },
+    "fields.js": {
+      "bytes": 13815,
+      "gzip": 5459
+    },
+    "fluid.js": {
+      "bytes": 6775,
+      "gzip": 2882
+    },
+    "globe.js": {
+      "bytes": 5932,
+      "gzip": 2859
+    },
+    "motion.css": {
+      "bytes": 974,
+      "gzip": 416
+    },
+    "motion.js": {
+      "bytes": 94737,
+      "gzip": 34461
+    },
+    "painter.js": {
+      "bytes": 29100,
+      "gzip": 11713
+    },
+    "pixels.js": {
+      "bytes": 46157,
+      "gzip": 18353
+    },
+    "relief.js": {
+      "bytes": 11826,
+      "gzip": 5417
+    },
+    "style.js": {
+      "bytes": 1260,
+      "gzip": 550
+    },
+    "swarm.js": {
+      "bytes": 14239,
+      "gzip": 5121
+    },
+    "water.js": {
+      "bytes": 7745,
+      "gzip": 3340
+    },
+    "wingbeat.js": {
+      "bytes": 147,
+      "gzip": 144
+    }
+  },
+  "pages": [
+    {
+      "name": "Motions on a transparent canvas",
+      "files": [
+        "wingbeat.js",
+        "style.js",
+        "motion.js",
+        "painter.js"
+      ],
+      "gzip": 46868
+    },
+    {
+      "name": "Motions with a full background",
+      "files": [
+        "wingbeat.js",
+        "style.js",
+        "motion.js",
+        "painter.js",
+        "pixels.js"
+      ],
+      "gzip": 65221
+    },
+    {
+      "name": "… and `data-draw`",
+      "files": [
+        "wingbeat.js",
+        "style.js",
+        "motion.js",
+        "painter.js",
+        "pixels.js",
+        "draw.js"
+      ],
+      "gzip": 67830
+    },
+    {
+      "name": "… and `water`",
+      "files": [
+        "wingbeat.js",
+        "style.js",
+        "motion.js",
+        "painter.js",
+        "pixels.js",
+        "water.js"
+      ],
+      "gzip": 68561
+    },
+    {
+      "name": "… and `mesh`",
+      "files": [
+        "wingbeat.js",
+        "style.js",
+        "motion.js",
+        "painter.js",
+        "pixels.js",
+        "fields.js",
+        "effects.js"
+      ],
+      "gzip": 74336
+    },
+    {
+      "name": "Everything",
+      "files": [
+        "draw.js",
+        "effects.js",
+        "fields.js",
+        "fluid.js",
+        "globe.js",
+        "motion.js",
+        "painter.js",
+        "pixels.js",
+        "relief.js",
+        "style.js",
+        "swarm.js",
+        "water.js",
+        "wingbeat.js"
+      ],
+      "gzip": 96564
+    }
+  ]
+}

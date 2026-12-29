@@ -1,0 +1,121 @@
+# How Wingbeat works
+
+What happens inside, what it costs, and how to change it. How to use the engine: [guide.md](guide.md).
+
+- [From an SVG to the screen](#from-an-svg-to-the-screen)
+- [Memory](#memory)
+- [Quality levels](#quality-levels)
+- [Fallbacks](#fallbacks)
+- [Download size](#download-size)
+- [Measuring your own page](#measuring-your-own-page)
+- [Changing the engine](#changing-the-engine)
+
+## From an SVG to the screen
+
+Moving one shape in an SVG makes the browser draw the whole picture from scratch, every frame. On a CPU that is the most expensive way there is. The engine treats the SVG as a master copy:
+
+1. **It divides the picture** into a still background and moving pieces, and draws each of them once, to a bitmap, at the final resolution. Filters and gradients are free after that.
+2. **It paints only what has changed enough to be seen**, in tiles of 64×16 px, to an opaque canvas, with a kernel in WebAssembly SIMD.
+3. **It sleeps when nothing changes:** in the pauses of `path`, `blink` and `frames`, during stops in keyframes, after a `cue`. A signal, a state, the cursor and scrolling wake it up. A gaze needs almost 2 s to reach its target, so in a scene that otherwise stands still `data-glance` keeps the painter awake for 60–70% of the time instead of 5%: use it where something moves all the time anyway.
+4. **It works in workers**, four at most, so the scripts of the page do not stop it. It builds scenes before anybody reaches them.
+5. **It stands still when nobody sees the page** (a hidden tab, a page put away after a click on "back"). After the return the motion goes on from the same moment, and a pause stays a pause.
+
+Two routes lead to the screen. When the first element of the picture covers the whole frame, the pixel painter (`pixels.js`) composes an opaque image by itself. Otherwise the pieces are pasted on an ordinary transparent canvas with the methods of the browser: the motions are the same, but the special effects need the pixel painter.
+
+The SVG stays in the page, transparent, under the image. It keeps its place in the layout, receives clicks and focus, and screen readers read its text. Without JS, in print and after an error it is simply visible.
+
+## Memory
+
+A scene usually takes 9–21 bytes per pixel, and up to 30 when it has water, blending, large lines or, on an ordinary screen, many rotated parts. `data-draw` takes another 10 for each non-empty pixel of its element. All finished scenes together may take 320 MB (100 MB on a weak computer, more on a 5K screen). Above that, those furthest from the screen give their memory back and are built again on return. The canvas of a scene further than 0.6 of the window away also sleeps, as a thumbnail, but it falls asleep only after 2 s without scrolling, because doing it during a scroll would cost a frame.
+
+## Quality levels
+
+When the hardware cannot keep up for about 1.5 s, the engine goes one level down, and after a quiet while it tries to return, waiting longer each time. Full density returns only when nobody scrolls, because it rebuilds the scenes.
+
+| Level | What changes |
+|---|---|
+| −1 | full quality, as many frames as the screen has |
+| 0 | no graphics card: 60 frames and density 2 at most, the class `fx-slow` on `<html>`, `ground()` works |
+| 1 | ordinary pixel density (skipped when the screen is not dense) |
+| 2 | effects are computed every second frame, the rest still at 60 |
+| 3, 4 | 30 and 20 frames |
+| 5 | the image stands still, the class `fx-still`; `cue` motions are at their end, `scroll` is where the page is |
+
+In full quality the image has the density of the screen, but 2.5 at most: as much as a dense laptop shows with the page enlarged to 125%. On even denser screens (phones) it stays at 2, and a painter that cannot keep up at 2.5 first goes down to 2 without a change of level.
+
+- The event `motion:slow` announces a change (`detail` = the level). To preview level 0, add `?fx=slow` to the address.
+- A page that stutters while scrolling also goes to level 0, and in Firefox with a card so does one that has fewer than 40 frames 2.5 s after it was opened: painting takes almost no CPU time there, so a busy card shows only in the frames of the page.
+- The second time it stays there until the end of the visit: `sessionStorage`, the key `motion-floor`. This is a technical entry; mention it in your cookie policy if you list such things.
+
+An even 30 frames do not always mean weak hardware: battery saving, a remote desktop and a 24–34 Hz screen limit a page this way. The engine settles it in quiet: the painters stop for a moment (0.2 s, a few frames on weak hardware, up to half a second on a very busy computer) and the page measures the screen alone. When the intervals stay even and long, it is a limit: the level from before returns, and nothing is left in `motion-floor`. When they are short, it is an overload and nothing changes. Going down never waits for this answer, and the question comes back ever more rarely, every 2 minutes at most, so the end of a limit comes to light too. It asks for the first time only after going down, because in full mode heavy glass (`backdrop-filter`) can also give an even 30 frames: switch it off under `.fx-slow`.
+
+## Fallbacks
+
+- **Without a worker** (files from another domain, a CSP, an old browser) a scene is painted on the main thread: it looks the same, but stands still while the page computes, and on weak hardware also while it scrolls.
+- **Without WebAssembly SIMD** an ordinary canvas without the effects remains.
+- **Without JS**, a still SVG.
+- **In Firefox with a card** WebGL pastes the pieces of a scene without a background (`createGlue` in `painter.js`), because an ordinary canvas in a worker is painted by the CPU there. These stay on an ordinary canvas: a small scene (up to 60 thousand pixels, an icon for example: every WebGL costs a constant 0.4% of the CPU or so there, and with many icons it came out dearer than painting); one with a window (`clip-path`, `mask`, `opacity` of a group whose parts overlap), `wave`, `data-draw` or a `mix-blend-mode` other than `plus-lighter` and `screen`; and one whose bitmaps do not fit into the card's texture: with `privacy.resistFingerprinting` that is only 2048×2048 px, so the CPU still paints large scenes there.
+
+## Download size
+
+<!-- numbers:files -->
+| File | Bytes | gzip −9 |
+|---|---:|---:|
+| `draw.js` | 5,669 | 2,609 |
+| `effects.js` | 7,150 | 3,656 |
+| `fields.js` | 13,815 | 5,459 |
+| `fluid.js` | 6,775 | 2,882 |
+| `globe.js` | 5,932 | 2,859 |
+| `motion.css` | 974 | 416 |
+| `motion.js` | 94,737 | 34,461 |
+| `painter.js` | 29,100 | 11,713 |
+| `pixels.js` | 46,157 | 18,353 |
+| `relief.js` | 11,826 | 5,417 |
+| `style.js` | 1,260 | 550 |
+| `swarm.js` | 14,239 | 5,121 |
+| `water.js` | 7,745 | 3,340 |
+| `wingbeat.js` | 147 | 144 |
+
+Measured on `dist` by `npm run numbers`, each file compressed separately. `motion.css` holds the same styles as `style.js`, for a `<link>` in the page.
+<!-- /numbers:files -->
+
+`draw.js` and the effects are loaded only when a picture on the page uses them, each file once per page.
+
+## Measuring your own page
+
+- `console.table(await stats(svg))` tells what costs how much in one scene. Milliseconds depend on how busy the computer is, the tiles do not: compare a new scene with a finished one, measured at the same moment.
+- Judge smoothness in a real window, scrolled by hand. A headless window, jumps with `scrollTo`, a small window at density 1 and a busy computer showed us "60 frames", or stutter, that a person did not see.
+- To see the page as it looks without a graphics card, start Chrome with `--disable-gpu`. `?fx=slow` switches on only the lighter mode, not the slower compositing.
+
+## Changing the engine
+
+`motion.js` divides the SVG and runs the queue, `painter.js` takes care of the clock and the motions, `pixels.js` blends pixels. `extras` in `painter.js` chooses the additional files:
+
+- `fields.js` prepares a grid and enlarges fields. `effects.js` (keyframes of `aurora`, `fog` and `mesh`), `swarm.js` and `fluid.js` use it.
+- `water.js`, `globe.js`, `relief.js` and `draw.js` (the `data-draw` attribute) stand alone.
+
+Add a new file to `modules` in `motion.js` and to `families` in `painter.js`, after the files it depends on. A worker has no import map, so the main thread resolves the addresses through `urlOf`, both in advance (`warm`) and when a scene is built. Files are downloaded in parallel. The painter calls `createEffects` in the order of the list and adds the blocks in the order of the picture.
+
+`kernel/build.sh` compiles `kernel.c` once. The linker picks the functions of each kernel, and `embed.py` checks where the stack ends and writes the result into the JS files. All the kernels of a scene see the same memory. The first 64 KiB hold the shared parameters of the image, the sine table, and the separate data and stacks of the kernels. JS allocates buffers from byte 65536 on. Only `pixels.js` sets the image and the clip (`target`, `clip`) and exposes the shared functions, among them `merge`, `both`, `settle` and `premultiply`.
+
+`npm run build` writes `dist`: `tools/slim.mjs` removes comments and unneeded spaces and keeps every name. It is deliberately not a minifier. Do not divide anything right after `}` or at the start of a line, and use ASCII letters in names: the script would not be certain what it sees, so it would refuse the file.
+
+```bash
+npm test                                                   # everything that runs in Node
+npm run test:chrome                                        # also :firefox and :webkit
+node tests/browser.test.mjs [chrome|chrome-gpu|firefox|webkit] [part of a test name]
+node tests/painter.test.mjs [part of a test name] [seed] [rounds]   # the painter in Node, random scenes; '' = all tests
+node tests/kernel.test.mjs [seed] [start of a name] [strict]        # the kernel alone; strict = without relaxed instructions, as in Safari
+node tests/pace.test.mjs                                   # the rhythm on 24–240 Hz screens, changes of level, frame limits
+node tests/cover.mjs [directory] [file]                    # coverage in Node and Chrome; '' = the list of gaps
+kernel/build.sh                                            # after a change in kernel.c or in how functions are divided between files
+```
+
+`MOTION=directory` checks another copy of the engine (a full path, in all the tests), for example `dist`. `SHOTS=directory` saves the images that differ.
+
+- **A new attribute:** an entry at the motion in `KNOWS` (`motion.js`), with an asterisk when it is not a number. **A new keyframe value:** one line in `REST` (`painter.js`).
+- A kernel function respects `CL, CT, CR, CB` and gives the same image however the screen is cut. Pass vector constants through `hold()` before a loop.
+- Do not mix 32-bit numbers in a vector freely (`shuffle` 1,2,0,3): V8 makes 8 cycles out of it. The compiler does not vectorise by itself.
+- The browser that knows them gets the "relaxed" instructions (`LOOSE`). Arguments have to stay in range, then the image is the same to the bit.
+- Measure CPU instructions in real frames, the old and the new version in turns. Milliseconds on a busy computer jump by 20%.
+- Tried and rejected: `swizzle` for small rotations, a loop without branches for every sprite, a canvas cut into strips, smoothing of timestamps.

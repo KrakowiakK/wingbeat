@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>First animation · Wingbeat examples</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../dist/motion.css">
+    <script type="module" src="../dist/wingbeat.js"></script>
+</head>
+<body>
+<main>
+    <nav><a href="./">All examples</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <h1>First animation</h1>
+    <p>A plain SVG with <code>data-move</code> on whatever moves. The first element is a background over the whole frame, so the water can reflect everything above it.</p>
+    <div class="picture">
+        <svg data-motion data-gust="11" data-still="3" viewBox="0 0 960 540" role="img" aria-label="A boat with a waving flag on a moonlit sea">
+            <defs>
+                <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0b1a33"/><stop offset=".62" stop-color="#35557a"/><stop offset=".78" stop-color="#e79a6a"/></linearGradient>
+                <radialGradient id="halo"><stop stop-color="#ffe9c4" stop-opacity=".55"/><stop offset="1" stop-color="#ffe9c4" stop-opacity="0"/></radialGradient>
+                <linearGradient id="hull" x2="0" y2="1"><stop stop-color="#a34a34"/><stop offset="1" stop-color="#5f2420"/></linearGradient>
+                <linearGradient id="sail" x2="1"><stop stop-color="#fff6e4"/><stop offset="1" stop-color="#dcc9a8"/></linearGradient>
+            </defs>
+            <rect width="960" height="540" fill="url(#sky)"/>
+            <g data-move="glow" data-by=".8" data-each=".7 random" data-every="4" fill="#fff"><circle cx="90" cy="70" r="2"/><circle cx="210" cy="140" r="1.6"/><circle cx="300" cy="50" r="2.2"/><circle cx="420" cy="110" r="1.5"/><circle cx="520" cy="42" r="1.8"/><circle cx="610" cy="150" r="1.6"/><circle cx="880" cy="60" r="2"/><circle cx="905" cy="190" r="1.5"/><circle cx="150" cy="230" r="1.4"/></g>
+            <circle data-move="pulse" data-by=".07" data-every="7" cx="742" cy="128" r="130" fill="url(#halo)"/>
+            <circle cx="742" cy="128" r="44" fill="#fff0d2"/>
+            <path d="M0 372l120-46 90 30 130-62 110 58 120-34 150 44 110-26 130 36v40H0z" fill="#1d3250"/>
+            <g data-move="float" data-by="7" data-every="5.5">
+                <g data-move="sway" data-by="2.6" data-every="6.5" data-origin="430 410">
+                    <path d="M424 176h8v214h-8z" fill="#3c2219"/>
+                    <path d="M418 196v172H300q74-66 118-172z" fill="url(#sail)"/>
+                    <path d="M438 214q92 64 104 154H438z" fill="#f0dfbf"/>
+                    <path data-move="wave" data-every="1.6" data-by="6" d="M432 150h74v34h-74z" fill="#e2574c"/>
+                    <path d="M432 150h-4v40h4z" fill="#3c2219"/>
+                    <path d="M288 382h286q-22 58-74 62H352q-48-6-64-62z" fill="url(#hull)"/>
+                    <path d="M288 382h286l-4 12H292z" fill="#e8b48a"/>
+                </g>
+            </g>
+            <rect data-move="water" data-by="4" data-colors="#0d2440" y="418" width="960" height="122" fill="#16304f"/>
+        </svg>
+    </div>
+</main>
+</body>
+</html>

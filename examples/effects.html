@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Special effects · Wingbeat examples</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../dist/motion.css">
+    <script type="module" src="../dist/wingbeat.js"></script>
+</head>
+<body>
+<main>
+    <nav><a href="./">All examples</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <h1>Special effects</h1>
+    <p>Every effect is one element, computed on the CPU in a worker. Move the cursor over the water, the swarm, the fluid and the relief.</p>
+    <h2><code>water</code></h2>
+    <div class="picture">
+        <svg data-motion viewBox="0 0 960 420" role="img" aria-label="Pines reflected in a lake">
+            <rect width="960" height="420" fill="#f3d8b6"/><circle cx="650" cy="120" r="52" fill="#fdf3df"/>
+            <path d="M0 240l180-120 150 90 170-140 190 130 130-70 140 110v20H0z" fill="#b9826b"/><path d="M0 250h960v20H0z" fill="#3d4a3f"/>
+            <g fill="#2f3d35" data-move="sway" data-by="1.5" data-each=".4"><path d="M120 262l44-150 44 150z"/><path d="M230 262l34-110 34 110z"/><path d="M770 262l48-170 48 170z"/></g>
+            <rect data-move="water" data-colors="#24424a" data-by="4" y="262" width="960" height="158" fill="#3b5a5e"/>
+        </svg>
+    </div>
+    <h2><code>globe</code></h2>
+    <div class="picture">
+        <svg data-motion viewBox="0 0 960 420" role="img" aria-label="A striped planet with a moon">
+            <symbol id="planet" viewBox="0 0 400 200"><rect width="400" height="200" fill="#d8a47f"/><path d="M0 30h400v18H0zM0 78q100-18 200 0t200 0v22q-100 18-200 0t-200 0zM0 140h400v14H0z" fill="#b5654a"/><path d="M0 60h400v8H0zM0 118h400v10H0z" fill="#f0d3b0"/><ellipse cx="260" cy="112" rx="34" ry="14" fill="#8f3f34"/></symbol>
+            <rect width="960" height="420" fill="#15131f"/>
+            <circle id="disc" data-move="globe" data-map="#planet" data-angle="18" data-every="24" cx="480" cy="210" r="138" fill="#d8a47f"/>
+            <circle data-move="orbit" data-rx="300" data-ry="46" data-every="12" data-behind="#disc" cx="480" cy="210" r="17" fill="#e9e4da"/>
+        </svg>
+    </div>
+    <h2><code>swarm</code></h2>
+    <div class="picture">
+        <svg data-motion viewBox="0 0 960 460" role="img" aria-label="Points forming a sphere, a galaxy and a ring">
+            <rect width="960" height="460" fill="#101820"/>
+            <circle data-move="swarm" data-shapes="sphere galaxy ring" data-count="12000" data-colors="#ffd9a0 #ff7a59 #5fb3b3" cx="480" cy="230" r="170" fill="none"/>
+        </svg>
+    </div>
+    <h2><code>fluid</code></h2>
+    <div class="picture">
+        <svg data-motion viewBox="0 0 960 420" role="img" aria-label="Coloured fluid">
+            <rect width="960" height="420" fill="#0e1b1e"/>
+            <rect data-move="fluid" data-colors="#1c8c84 #f2b134 #ed553b" width="960" height="420" fill="none"/>
+        </svg>
+    </div>
+    <h2><code>relief</code></h2>
+    <div class="picture">
+        <svg data-motion viewBox="0 0 960 420" role="img" aria-label="Carved leaves lit by the cursor">
+            <symbol id="leaves" viewBox="0 0 960 420"><rect width="960" height="420" fill="#7d8f7a"/><g fill="#a9b89d"><path d="M250 330C190 210 260 110 400 90c20 130-40 220-150 240z"/><path d="M560 350c-70-110-20-220 110-270 50 120 0 230-110 270z"/><path d="M790 330c-60-70-50-160 30-220 60 70 50 170-30 220z"/><path d="M110 300c-50-60-50-130 10-190 50 60 50 140-10 190z"/></g><path d="M250 330C280 240 330 160 400 90M560 350C580 250 620 160 670 80M790 330q0-110 30-220M110 300q-10-90 10-190" fill="none" stroke="#5d6f5b" stroke-width="7"/></symbol>
+            <rect width="960" height="420" fill="#7d8f7a"/>
+            <rect data-move="relief" data-map="#leaves" data-steep="1.6" data-by=".55" width="960" height="420" fill="#7d8f7a"/>
+        </svg>
+    </div>
+    <h2><code>aurora</code> and <code>fog</code></h2>
+    <div class="picture">
+        <svg data-motion viewBox="0 0 960 420" role="img" aria-label="Northern lights over a foggy forest">
+            <rect width="960" height="420" fill="#0a1420"/>
+            <rect data-move="aurora" data-colors="#58e0a8 #4a7bd0" width="960" height="300" fill="none"/>
+            <path d="M0 420V300l40-60 40 60 46-90 46 90 40-50 40 50 60-110 60 110 50-70 50 70 44-90 44 90 60-60 60 60 50-100 50 100 44-50 46 50 40-70 50 70v120z" fill="#0d1c1f"/>
+            <rect data-move="fog" data-pin="bottom" data-by=".45" data-colors="#9fb7c4" y="230" width="960" height="190" fill="none"/>
+        </svg>
+    </div>
+</main>
+</body>
+</html>

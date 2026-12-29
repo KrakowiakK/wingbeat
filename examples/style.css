@@ -1,0 +1,18 @@
+/* Shared look of the examples. The pictures need none of it: a size is enough. */
+:root { color-scheme: light dark; --ink: #1c2430; --soft: #5b6675; --page: #f6f4ef; --line: #d9d4c8; --link: #0b5c7a }
+@media (prefers-color-scheme: dark) { :root { --ink: #e9ecf1; --soft: #9aa6b5; --page: #10151d; --line: #2a3340; --link: #7cc7e6 } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.6 system-ui, sans-serif }
+main { max-width: 60rem; margin: 0 auto; padding: 2rem 1.25rem 5rem }
+nav { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.75rem }
+h1 { margin: 1.5rem 0 .5rem; font-size: clamp(1.9rem, 5vw, 2.9rem); line-height: 1.1; letter-spacing: -.02em; text-wrap: balance }
+h2 { margin: 3rem 0 .25rem; font-size: 1.35rem }
+p { max-width: 42rem; margin: .5rem 0 1.25rem; color: var(--soft) }
+a { color: var(--link); text-underline-offset: .2em }
+code { font: .9em/1.5 ui-monospace, Menlo, Consolas, monospace }
+button { min-height: 2.75rem; padding: 0 1.1rem; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; font: inherit; cursor: pointer }
+button:hover { border-color: currentColor }
+:is(a, button):focus-visible { outline: 3px solid var(--link); outline-offset: 2px }
+.picture { position: relative; margin: 1rem 0 }
+.picture svg { display: block; width: 100%; height: auto; border-radius: .75rem }
+.row { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0 }

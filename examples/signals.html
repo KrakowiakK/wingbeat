@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Signals and states · Wingbeat examples</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../dist/motion.css">
+    <script type="module" src="../dist/wingbeat.js"></script>
+</head>
+<body>
+<main>
+    <nav><a href="./">All examples</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <h1>Signals and states</h1>
+    <p>Buttons and the picture itself call <code>play()</code> and change <code>data-state</code>. The eyes follow the cursor.</p>
+    <div class="picture">
+        <svg data-motion data-state="awake" data-look="window" viewBox="0 0 960 520" role="img" aria-label="A round owl on a branch">
+            <rect width="960" height="520" fill="#233329"/>
+            <circle cx="480" cy="250" r="210" fill="#2f4636"/>
+            <g data-move="cue" data-cue="hop" data-every=".9" data-origin="480 400" data-keys="0 ease-out; 18 sy:.88 sx:1.08 ease-out; 48 y:-86 sy:1.05 sx:.97 ease-in; 78 ease-out; 88 sy:.93 sx:1.05; 100">
+                <path d="M480 130c96 0 142 76 142 154s-52 122-142 122-142-44-142-122 46-154 142-154z" fill="#b98a5a"/>
+                <path d="M480 236c52 0 84 40 84 88s-34 74-84 74-84-26-84-74 32-88 84-88z" fill="#ead7b5"/>
+                <path d="M362 176l22-62 46 34zM598 176l-22-62-46 34z" fill="#8f6640"/>
+                <path data-move="cue" data-cue="hop" data-every=".9" data-origin="350 260" data-keys="0; 45 turn:62; 100" d="M350 250q-44 70 4 128 30-52 22-116z" fill="#8f6640"/>
+                <path data-move="cue" data-cue="hop" data-every=".9" data-origin="610 260" data-keys="0; 45 turn:-62; 100" d="M610 250q44 70-4 128-30-52-22-116z" fill="#8f6640"/>
+                <g data-when="awake">
+                    <circle cx="424" cy="212" r="46" fill="#fff8ea"/><circle cx="536" cy="212" r="46" fill="#fff8ea"/>
+                    <g data-move="follow" data-by="15" fill="#1d1a16"><circle cx="424" cy="212" r="22"/><circle cx="536" cy="212" r="22"/></g>
+                </g>
+                <path data-when="asleep" d="M384 214q40 34 80 0M496 214q40 34 80 0" fill="none" stroke="#5e4128" stroke-width="9" stroke-linecap="round"/>
+                <path d="M480 232l17 24-17 22-17-22z" fill="#e8a33d"/>
+            </g>
+            <path d="M120 410q360-26 740 4l-4 24q-380-28-734-2z" fill="#5e4128"/>
+            <g data-move="burst" data-cue="hop" data-count="14" data-from="90" data-by="190" data-delay=".1"><path d="M480 246l5 9 10 1-7 7 2 10-10-5-10 5 2-10-7-7 10-1z" fill="#ffd166" style="display:none"/></g>
+        </svg>
+    </div>
+    <div class="row">
+        <button id="hop">Hop</button>
+        <button id="sleep" aria-pressed="false">Asleep</button>
+    </div>
+    <style>svg:not([data-state="asleep"]) [data-when="asleep"], svg[data-state="asleep"] [data-when="awake"] { display: none }</style>
+    <script type="module">
+        import { play } from '../dist/wingbeat.js';
+
+        const svg = document.querySelector('svg[data-motion]');
+        const sleep = document.querySelector('#sleep');
+        document.querySelector('#hop').addEventListener('click', () => play(svg, 'hop'));
+        svg.addEventListener('click', () => play(svg, 'hop'));
+        sleep.addEventListener('click', () => {
+            const on = svg.dataset.state !== 'asleep';
+            svg.dataset.state = on ? 'asleep' : 'awake';
+            sleep.setAttribute('aria-pressed', on);
+        });
+    </script>
+</main>
+</body>
+</html>

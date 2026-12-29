@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>A motion of your own · Wingbeat examples</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../dist/motion.css">
+    <script type="module" src="../dist/wingbeat.js"></script>
+</head>
+<body>
+<main>
+    <nav><a href="./">All examples</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <h1>A motion of your own</h1>
+    <p><code>addMove()</code> adds a name to <code>data-move</code>. The function returns a position for a given second; the engine does the rest.</p>
+    <div class="picture">
+        <svg data-motion viewBox="0 0 960 420" role="img" aria-label="A pendulum and balls moved by a function">
+            <rect width="960" height="420" fill="#f0ead8"/>
+            <path d="M120 60h720" stroke="#4b4237" stroke-width="8" stroke-linecap="round"/>
+            <g id="pendulums" fill="#c8553d"></g>
+        </svg>
+    </div>
+    <script type="module">
+        import { addMove, refresh } from '../dist/wingbeat.js';
+
+        // Fifteen pendulums; each makes one swing more per minute than its neighbour on the left.
+        const SVG = 'http://www.w3.org/2000/svg';
+        const group = document.querySelector('#pendulums');
+        for (let i = 0; i < 15; i += 1) {
+            const x = 130 + i * 50;
+            const one = document.createElementNS(SVG, 'g');
+            one.dataset.move = 'pendulum';
+            one.dataset.every = 60 / (24 + i);
+            one.dataset.origin = `${x} 60`;
+            one.innerHTML = `<path d="M${x - 1} 60h2v230h-2z" fill="#4b4237"/><circle cx="${x}" cy="300" r="20"/>`;
+            group.append(one);
+        }
+        addMove('pendulum', ({ every }) => t => ({ turn: 13 * Math.cos(t / every * 2 * Math.PI) }));
+        refresh(document.querySelector('svg[data-motion]'));
+    </script>
+</main>
+</body>
+</html>

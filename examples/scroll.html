@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>A scroll story · Wingbeat examples</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../dist/motion.css">
+    <script type="module" src="../dist/wingbeat.js"></script>
+</head>
+<body>
+<main>
+    <nav><a href="./">All examples</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <h1>A scroll story</h1>
+    <p>The section is three windows tall and the picture sticks to its top, so the scrolling of the page leads the motion, there and back.</p>
+    <section class="story">
+        <div>
+            <svg data-motion data-still-scroll="100" data-narrow="300 0 600 900" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A seed grows into a flower while the page scrolls">
+                <defs><linearGradient id="soil" x2="0" y2="1"><stop stop-color="#6b4a32"/><stop offset="1" stop-color="#3d2a1d"/></linearGradient></defs>
+                <rect width="1200" height="900" fill="#f7efdc"/>
+                <circle data-move="scroll" data-keys="0 y:260 linear; 100" cx="600" cy="230" r="120" fill="#f6c453"/>
+                <rect y="660" width="1200" height="240" fill="url(#soil)"/>
+                <ellipse data-move="scroll" data-keys="0; 25 s:.6; 45 s:0 alpha:0; 100 s:0 alpha:0" cx="600" cy="720" rx="26" ry="18" fill="#d9b382"/>
+                <path data-move="scroll" data-draw data-keys="0 linear draw:0; 15 draw:0; 70 draw:100; 100 draw:100" d="M600 720C596 640 616 560 600 470S586 340 600 290" fill="none" stroke="#3f7d44" stroke-width="16" stroke-linecap="round"/>
+                <path data-move="scroll" data-origin="604 560" data-keys="0 s:0; 40 s:0 back; 65; 100" d="M604 560q80-90 170-70-50 90-170 70z" fill="#5a9f55"/>
+                <path data-move="scroll" data-origin="598 480" data-keys="0 s:0; 50 s:0 back; 75; 100" d="M598 480q-80-90-170-70 50 90 170 70z" fill="#5a9f55"/>
+                <g data-move="scroll" data-origin="600 290" data-keys="0 s:0 turn:-90; 65 s:0 turn:-90 back; 100">
+                    <g fill="#e2574c"><ellipse cx="600" cy="215" rx="34" ry="62"/><ellipse cx="600" cy="365" rx="34" ry="62"/><ellipse cx="525" cy="290" rx="62" ry="34"/><ellipse cx="675" cy="290" rx="62" ry="34"/></g>
+                    <circle cx="600" cy="290" r="42" fill="#7a3021"/>
+                </g>
+            </svg>
+        </div>
+    </section>
+    <p>The picture has left its section. Scroll back up and it runs in reverse.</p>
+    <style>
+        .story { height: 300vh; margin: 1rem 0 }
+        .story div { position: sticky; top: 0; height: 100vh }
+        .story svg { display: block; width: 100%; height: 100% }
+        @media (prefers-reduced-motion: reduce) { .story { height: auto } }
+    </style>
+</main>
+</body>
+</html>

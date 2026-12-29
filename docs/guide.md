@@ -1,0 +1,460 @@
+# Wingbeat guide
+
+You draw a plain SVG and add attributes. The engine turns the picture into bitmaps and paints them in a worker, so the motion stays smooth without a graphics card and while the page scrolls.
+
+- [Setting up](#setting-up)
+- [First animation](#first-animation)
+- [Motions](#motions): [keyframes](#keyframes-data-keys), [one after another](#one-after-another-data-each), [drawing itself](#drawing-itself-data-draw)
+- [Signals, entrances, states](#signals-entrances-states) and the [JavaScript API](#javascript-api)
+- [Text and photos](#text-and-photos)
+- [Windows, light and shade](#windows-light-and-shade)
+- [Special effects](#special-effects)
+- [A frame for phones and a pose for standing still](#a-frame-for-phones-and-a-pose-for-standing-still)
+- [What shows before the start](#what-shows-before-the-start)
+- [Recipes](#recipes)
+- [What not to combine](#what-not-to-combine)
+- [When something does not move: the console](#when-something-does-not-move-the-console)
+- [Content-Security-Policy](#content-security-policy)
+- [Using with bundlers and frameworks](#using-with-bundlers-and-frameworks)
+- [Pages without a graphics card](#pages-without-a-graphics-card)
+- [Limitations](#limitations)
+
+How it works inside, memory, quality levels and measuring: [internals.md](internals.md).
+
+## Setting up
+
+Copy the `dist` folder to your site, for example as `/wingbeat/`, and add two lines to `<head>`:
+
+```html
+<link rel="stylesheet" href="/wingbeat/motion.css">
+<script type="module" src="/wingbeat/wingbeat.js"></script>
+```
+
+There is no build step and nothing to configure. The engine finds every `<svg data-motion>` on the page by itself.
+
+- **The stylesheet link is optional.** `wingbeat.js` brings the same styles with it. The link matters for pictures with an entrance (`data-cue="view"`): it hides them before the script arrives, so the finished picture does not flash first.
+- **Keep the files together and on your own domain.** `motion.js` starts `painter.js` as a worker and loads the effects only when a picture uses them. A browser does not start a worker from another domain, so from a CDN everything is painted on the main thread.
+- **The files need the right types**: `text/javascript` and `text/css`. Opening a page straight from disk (`file://`) does not work, because browsers do not load modules from there. Any static server will do.
+
+## First animation
+
+```html
+<svg data-motion viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
+    <rect width="400" height="300" fill="#0c1530"/>
+    <circle id="moon" cx="200" cy="110" r="46" fill="#f3d9ae"/>
+    <circle data-move="orbit" data-rx="110" data-ry="24" data-every="9" data-behind="#moon" cx="200" cy="110" r="9" fill="#9fd0ff"/>
+    <g data-move="float" data-by="9"><path data-move="sway" data-origin="200 215" d="M150 200h100l-18 26h-64zM196 201v-66l44 60z" fill="#d9634c"/></g>
+    <rect data-move="water" y="220" width="400" height="80" fill="#0a1a30"/>
+</svg>
+```
+
+`data-motion` goes on the SVG, `data-move` on whatever moves. Two motions at once: one group inside another.
+
+**The most important rule: the first element is an opaque background over the whole frame** (over `data-narrow` too). Then the fast pixel painter does the work and the special effects run. Without a background the picture goes to an ordinary transparent canvas: the motions are the same, but the effects stand still, and the console says so. When the box has different proportions than the `viewBox`, add `preserveAspectRatio="xMidYMid slice"`. Give the picture its size in CSS.
+
+## Motions
+
+| `data-move` | What it does | Attributes | By default |
+|---|---|---|---|
+| `float` | up and down | `data-by` (units of the picture) | 14, every 6 s |
+| `sway` | swings around a point | `data-by` (degrees) | 4, every 6 s |
+| `spin` | rotates | `data-by`, `-360` = the other way | 360, every 20 s |
+| `pulse` | grows and shrinks | `data-by`, .12 = by 12% | .12, every 2.6 s |
+| `glow` | dims | `data-by`, .65 = down to 35% | .65, every 3 s |
+| `blink` | an eye blinks: always 230 ms, every `data-every` on average but at uneven intervals, and sometimes twice in a row. Put both eyes in one group, or give them the same `data-every` and `data-delay`; a different delay means different moments, so several characters do not blink together | `data-by` (how far it closes) | .9, every 5.4 s |
+| `orbit` | circles; draw it in the centre of the orbit | `data-rx`, `data-ry`; `data-behind="#id"` = hides behind that element; `data-fade` = dims at the back; `data-angle` = already drawn on the orbit, at this angle | 80, 24, no hiding, every 9 s |
+| `path` | the `data-origin` point travels along a path, by default the centre of the element; draw it at the start of the path, because that is where it shows without the engine | `data-along="#id"`; `data-turn` = nose in the direction of flight; `data-rest=".8"` = a pause for 80% of the time; `data-keys` = your own timetable | no turning and no pause, every 14 s |
+| `follow` | looks at the cursor | `data-by`, `data-turn` (degrees of tilt); `data-look="window"` on the SVG = the gaze takes in the whole window; `data-glance=".cta, .panel"` on the SVG = when the cursor rests or there is none (a phone), it glances at one of these things every few seconds | 8, 0 |
+| `keys` | your own keyframes in a loop | `data-keys`, `data-draw` | every 6 s |
+| `cue` | your own keyframes once, on a signal | `data-cue="name"`, `data-keys`, `data-draw` | .6 s |
+| `scroll` | your own keyframes, led by the scrolling of the page | `data-keys`, `data-draw` | |
+| `burst` | a single burst; the element is the pattern of a spark | `data-cue`, `data-count`, `data-from` and `data-by` (from where and how far) | 16, 0, 160, 1 s |
+| `particles` | sparks, snow, leaves; the element is the pattern of a particle | `data-count` (up to 200), `data-by` (distance), `data-spread` (width), `data-angle` (0 = up, 180 = down), `data-turn` (rotation per flight), `data-fall` (0–1, speeds up), `data-sway` (wobble) | 16, 160, 240, 0, 0, 0, a slight drift, every 6 s |
+| `wave` | waves: a flag, grass, the sea | `data-by`, `data-waves` (how many waves), `data-pin` = the edge that is held: `left` and `right` wave vertically, like a flag, `top` and `bottom` sideways, like a curtain or grass; with `none` the direction comes from `data-axis`, `x` or `y`; `data-shade` (shadow on the folds when it waves vertically; give liquids 0) | 8, 1, `left`, `x`, .27, every 5 s |
+| `frames` | the children of a group show one after another, as in a cartoon | | the whole cycle 1 s |
+
+**Common attributes.**
+
+- `data-every` = seconds per period.
+- `data-origin="x y"` = the point of rotation and scaling, by default the centre.
+- `data-delay` means two things: `cue` and `burst` **wait** this many seconds after the signal, while a continuous motion **runs ahead** of the others by this much (a negative one is late).
+- `data-density=".5"` = a smaller bitmap for a soft element, on the element itself or on a moving group above it. Memory goes down, the number of painted tiles sometimes goes up, so compare [`stats(svg)`](#when-something-does-not-move-the-console). `particles`, `burst`, `wave` and whatever lies in them always have the normal one.
+- Name your own data for scripts with a hyphen in the middle, for example `data-chart-id`: the engine does not check those.
+
+**Particles.** The distance, width and direction in `particles` and `burst` are counted in the coordinates of the whole picture: a scaled or rotated group changes the pattern of the particle, not how far and which way they fly. A negative `data-by` in `burst` gathers the sparks to the centre: `data-from="130" data-by="-120"`.
+
+**Sharpness of what rotates.** On an ordinary screen, whatever rotates or grows gets a second bitmap, twice as dense, because otherwise it looks soft. The whole motion is painted from it; rest and plain shifts are painted from the first one. These do not get it: `particles`, `burst`, `wave`, `data-draw`, motions of your own from `addMove`, elements larger than 250,000 pixels (500×500), and those with their own `data-density` (so `data-density="1"` switches the extra bitmap and its memory off). All second bitmaps of a scene may take up 16 MB together; above that the largest elements go without. Soft glows gain nothing from it, so in a scene with a full background they do not get it. On a transparent canvas they do and only take up space, so give them `data-density="1"` there.
+
+**A gust.** `<svg data-motion data-gust="14">`: every 14 s all `sway` and `wave` motions swing up to 2.6 times harder. It starts on the left in the first fifth of the period, reaches the right at most 2 s later and lasts up to 5 s. Whatever should break loose then gets `keys` with the same `data-every`.
+
+**Something on a wave.** An element with its own `data-move` inside a `wave` does not bend, it rides the wave and tilts with it. `float` with `data-by="2"` is enough. Keyframes that change only `alpha` keep waving with the rest.
+
+### Keyframes: `data-keys`
+
+`"0 alpha:0; 40 y:-20 s:1.2 ease-out; 100"`: a percentage of the time, values, and the curve of the stretch that starts here. **A value you leave out is as drawn in the picture, not as in the previous keyframe**: repeat what should stay. Put values with separate rhythms on a group inside a group, for example `x` outside and `y` inside.
+
+- **Values:** `x`, `y`, `turn` (degrees), `s`, `sx`, `sy` (scale), `alpha`, `draw` and `wipe` ([below](#drawing-itself-data-draw)), `at` (only in `path`: the place on the path in per cent), `time:1.5` (in `cue`: the group gains a second and a half of motion, so it speeds up for a moment).
+- **Curves:** `ease` (the default), `linear`, `ease-in`, `ease-out`, `back` (overshoots the target and returns), `bounce`, `step` (stands still until the next keyframe).
+- **A different curve for one value**, after a slash. A thrown ball: `"0 y:0/ease-out x:0/linear; 50 y:-150/ease-in x:100/linear; 100 x:200"`.
+- **The timetable of a flight:** `data-move="path" data-keys="0 at:0; 40 at:50; 60 at:50; 100 at:100"` stops halfway. Such a flight does not fade at its ends by itself.
+
+### One after another: `data-each`
+
+`data-each=".08"` gives the same motion to every child separately, to each next one 0.08 s later (the opposite of a positive `data-delay` in a continuous motion). On `<text>` it splits the text into letters. You can add `random` (a random order, always the same one) and `words` (words instead of letters). It works with everything except `scroll`, `follow`, `frames` and the effects. Build entrances with `cue`: `keys` runs in a loop, so at the start the later children would show the end of the previous period.
+
+### Drawing itself: `data-draw`
+
+An addition to `cue`, `scroll` or `keys`:
+
+| Written as | What it does |
+|---|---|
+| `data-draw` | the line draws itself along its length; in a group the shapes go one after another, and with `data-each` each one in its own time. The shape has to be there directly, not through `<use>` |
+| `data-draw="#id"` | a text or an image is uncovered along the given path, as if by a brush; its `stroke-width` is the width of the brush |
+| `data-draw="left"`, `right`, `top`, `bottom`, `center` | from an edge or from the centre, with a soft border |
+| `data-draw="noise"` | in patches |
+
+Without keyframes it goes from 0 to 100%. In keyframes `draw` says how far it is drawn, and `wipe` how far it is erased from the start. A pulse that runs along a line: `"0 linear draw:0; 40 linear draw:40 wipe:0; 100 draw:100 wipe:100"`. Such an element is one bitmap: motion inside it is skipped, and a huge thin line takes as much memory as its whole box. Leave at least two stroke widths between neighbouring threads of the same line, otherwise its edge frays while it is being drawn.
+
+## Signals, entrances, states
+
+- **An entrance when the picture comes on screen:** `data-move="cue" data-cue="view"`. It starts by itself, once, when a third of the picture is visible (or when it takes up 40% of the window).
+- **States:** `data-state="happy"` on the SVG and parts with `data-when="happy love"`. To change: `svg.dataset.state = 'love'`.
+- **Scrolling:** `scroll` runs from the moment the picture enters the screen until it leaves, and inside an element with `position: sticky` from sticking to unsticking.
+- **Clicking and hovering.** The SVG lies invisible under the image and still receives clicks, the cursor and focus, but at the place where an element was drawn, not where it has moved to. `:hover` and `:focus` in CSS change nothing, and the focus outline surrounds the whole picture. Change the look with `play` or a state: `el.addEventListener('pointerenter', () => play(svg, 'hop'))`, `pointerleave` with `{ back: true }`, the same for `focus` and `blur`.
+- **Ready:** the `motion:ready` event on the SVG, when the image from the engine shows for the first time.
+
+A stop button: `<button data-motion-toggle aria-pressed="false">`. WCAG 2.2.2 requires one for motion longer than 5 s.
+
+### JavaScript API
+
+```js
+import { play, pause, seek, refresh, scan, addMove, ground, poster, unveil, stats } from '/wingbeat/wingbeat.js';
+```
+
+| Function | What it does |
+|---|---|
+| `play(svg, 'hop')` | starts every `cue` and `burst` with this name from the beginning; if they were just going back, they go on from where they are. Called again during the motion (fast clicking) it does not jump: a `cue` moves to its new beginning within 0.12 s |
+| `play(svg, 'hop', { back: true })` | takes them back from where they are, without a delay, for example when the cursor leaves |
+| `pause()`, `pause(true)`, `pause(false)` | toggles, stops, resumes all motion on the page. When paused, `play` gives the final pose at once, and entrances are over, also those interrupted halfway |
+| `seek(svg, 4.2)` | stops one picture at this second of its continuous motion; `cue` and `scroll` stay where they were. `seek(svg, false)` lets it go on. For a screenshot: `pause(true); seek(svg, 12)` |
+| `refresh(svg)` | call it **after every change to the picture, its colours or attributes** (a dark theme, for example), and when the picture moved only because the style of its parent changed; by itself the engine notices only `data-state`, a change of size and new siblings |
+| `scan()` | call it after adding a new SVG to the page (after a new page or frame from Turbo it runs by itself) |
+| `addMove(name, …)` | a motion of your own, see below |
+| `ground(svg, …)`, `poster(canvas)`, `unveil(element, …)` | for [pages without a graphics card](#pages-without-a-graphics-card) |
+| `stats()`, `stats(svg)` | frames, time, memory, level; or the cost of every element, see [the console](#when-something-does-not-move-the-console) |
+
+**A motion of your own.** Add it before the picture appears, or call `refresh(svg)` afterwards:
+
+```js
+import { addMove, refresh } from '/wingbeat/wingbeat.js';
+
+addMove('hop', ({ by = 10, every, el }) => (t, look) => ({ x: 6 * look.x, y: -by * Math.abs(Math.sin(t / every * Math.PI)) }));
+refresh(svg);
+```
+
+The first function receives the numbers from `data-*` and the element itself. The second one receives the seconds, the cursor (`x`, `y` from −1 to 1) and the scroll progress 0–1. Return `x`, `y`, `turn`, `sx`, `sy`, `alpha`, `draw`, `wipe`: only what changes. Such a scene is painted on the main thread.
+
+- List the second and third argument only when you read them, and without a default value (`look = {}` does not count). By the second one the engine knows that the motion watches the cursor (`data-look` and `data-glance` work with it too), and by the third that scrolling leads it; with the third one the scene wakes up both on scrolling and on a move of the cursor.
+- **`still: 2`** in the returned object says that nothing will change for two seconds. The painter sleeps then, unless it is catching up with the cursor or the scrolling. Without this field it paints your motion in every frame.
+- The reach is checked once, over one `data-every`, with the cursor in the middle, at the edges and in the corners: whatever goes further is cut off.
+
+## Text and photos
+
+- `<text>` uses the typefaces of the page, also variable ones and ones split into several files. Screen readers still see the text. For a typeface from another domain add `crossorigin` to its `<link>`.
+- `<tspan>` does not move on its own: a coloured word with its own motion is a separate `<text>`. Right-to-left and vertical writing and `<textPath>` are not split into letters.
+- Split long text into words: each letter is a separate bitmap, and a hundred letters take about 0.1 s longer to build on a weak computer.
+- `<image href>` has to come from the same domain or with CORS. Save transparent WebP with `-alpha_q` of at least 80.
+
+## Windows, light and shade
+
+The window stands still and something moves behind it:
+
+| On a group with motion inside | The effect |
+|---|---|
+| `clip-path="url(#round)"` | a cutout of any shape |
+| `mask="url(#fade)"` | a soft edge, a reflection, a vignette |
+| `opacity=".5"` | opacity of the whole group at once, the parts do not show through one another |
+| `<svg x y width height viewBox>` inside the picture | a picture in a picture, clipped to its frame |
+
+A sharp window usually speeds a scene up, because nobody paints what cannot be seen. A soft one over a whole busy frame costs about 40% more. For a window in a room, draw the frame and the bars in the background and make the `clip-path` of the panes alone, because everything that lies above motion is pasted again in every frame.
+
+`style="mix-blend-mode:plus-lighter"` adds light (a lamp, sparks) and is exact. `screen` (fog, smoke) and `multiply` (shadows) are exact for greys and approximate for colours. They cost as much as an ordinary element but need a full background. There are no other modes above motion.
+
+## Special effects
+
+They need a background that covers the whole picture.
+
+| `data-move` | What it does | Attributes | By default |
+|---|---|---|---|
+| `mesh` | a large gradient that flows slowly; it is enough as a background | `data-colors` (2–6), `data-by` (bend), `data-steep` (sharpness of transitions), `data-shine` | light pastels, 1, 1, 0, 12 s |
+| `aurora` | northern lights | `data-colors` (2), `data-by` (brightness), `data-count` (ribbons) | green and violet, 1, 3, 6 s |
+| `fog` | fog | `data-colors` (1), `data-by` (thickness), `data-pin="bottom"` or `top` | white, .5, everywhere, 6 s |
+| `water` | reflects everything above it; rings from the cursor | `data-colors` (1), `data-by` (wave), `data-squash` (flattening of the reflection), `data-shine` | navy, 3, 1, 1, 5 s |
+| `globe` | a rotating planet | `data-map="#symbol"` (2:1), `data-angle` (axis), `data-sun="x y z"` | 0, `-.55 -.45 .7`, 40 s |
+| `swarm` | points arrange themselves into one shape after another and flee from the cursor | `data-shapes="sphere galaxy ring wave #symbol"`, `data-count` (up to 40,000), `data-by` (brightness), `data-colors`, `data-around="#id"` | `sphere`, 9000, 1, 7 s per shape |
+| `fluid` | a coloured fluid, stirred by the cursor | `data-colors`, `data-by` (strength) | three colours, 1 |
+| `relief` | a picture as if carved, the light follows the cursor | `data-map="#symbol"`, `data-bump="#symbol"` (heights), `data-steep`, `data-shine`, `data-by` (ambient light), `data-colors` (light) | 1, .9, .2, warm white |
+
+The element only marks the area; its `fill` shows without JS. `#symbol` is a `<symbol id viewBox>`. To dim an effect, put it in a group with `opacity`.
+
+## A frame for phones and a pose for standing still
+
+- `data-narrow="x y width height"` on the SVG: a different `viewBox` when the picture is narrower than 760 px (back again from 780). The engine sets it, so give the height in CSS so that the page does not jump (for `560 840`: `@media (max-width: 760px) { svg { aspect-ratio: 560 / 840 } }`), and choose `preserveAspectRatio` so that the ordinary `viewBox` also keeps what matters in the frame.
+- `data-still="4.2"` on the SVG: the second at which the picture stands when it may not move from the very start. Find it with `seek`.
+- `data-still-scroll="100"` on the SVG: at what percentage of the way `scroll` stands then (0 by default). Shorten a long section in CSS too: `@media (prefers-reduced-motion: reduce) { section { height: auto } }`.
+
+## What shows before the start
+
+| When | What shows |
+|---|---|
+| Without JS, in print, after an error | the picture exactly as in the file, so it should look good standing still |
+| Before the engine builds the scene | the same SVG; off screen it is invisible, because a raw SVG makes scrolling stutter |
+| An entrance, `data-cue="view"` | nothing (the page background) instead of the whole picture until the engine starts, for 2.5 s at most. Whoever then jumps to a picture that is not built yet sees it finished, without the entrance |
+| Sparks and other things that exist only in motion | give them `style="display:none"`: the engine draws them anyway. On the elements themselves, because on an ordinary group above them it hides them for good |
+| `data-when` | all the states at once, so add a CSS rule that hides the ones that do not match |
+| `frames`; `data-narrow` | the first frame; the ordinary `viewBox` |
+| `prefers-reduced-motion` | the image stands at `data-still`, entrances are over, lines in `keys` and `scroll` are whole (hide a line that shows only for a moment with `alpha:0` outside that moment), `scroll` stands at `data-still-scroll` |
+
+## Recipes
+
+Each one is ready to paste.
+
+**A gradient with a heading.** The heading is ordinary HTML; it needs `position: relative`, because the layers of the picture are positioned.
+
+```html
+<div class="hero">
+    <svg data-motion viewBox="0 0 1200 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect data-move="mesh" width="1200" height="500" fill="#dfe8ff"/></svg>
+    <h1>Flows quietly in the background</h1>
+</div>
+<style>
+    .hero { position: relative; height: 320px; display: grid; place-items: center }
+    .hero svg { position: absolute; inset: 0; width: 100%; height: 100% }
+    .hero h1 { position: relative; font: 800 56px system-ui; color: #1d2b53 }
+</style>
+```
+
+**A text that enters letter by letter.**
+
+```html
+<svg data-motion viewBox="0 0 800 200">
+    <rect width="800" height="200" fill="#10142a"/>
+    <text data-move="cue" data-cue="view" data-every=".5" data-each=".04" data-keys="0 y:40 alpha:0 back; 100" x="400" y="125" text-anchor="middle" font-size="84" font-weight="800" fill="#ffd166">Good morning</text>
+</svg>
+```
+
+**A line and a caption.**
+
+```html
+<svg data-motion viewBox="0 0 800 260">
+    <rect width="800" height="260" fill="#fffdf7"/>
+    <path data-move="cue" data-cue="view" data-every="1.4" data-draw d="M90 170C180 40 230 40 220 130S290 190 330 110 420 60 410 140 520 190 700 90" fill="none" stroke="#e2574c" stroke-width="9" stroke-linecap="round"/>
+    <text data-move="cue" data-cue="view" data-delay="1.1" data-every=".8" data-draw="left" x="400" y="230" text-anchor="middle" font-size="34" font-style="italic" fill="#3b3a36">drawn in one stroke</text>
+</svg>
+```
+
+**A scroll story.** A parent taller than the window gives the distance: 300vh − 100vh = two screens.
+
+```html
+<section style="height: 300vh">
+    <div style="position: sticky; top: 0; height: 100vh">
+        <svg data-motion viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" style="width: 100%; height: 100%">
+            <rect width="1200" height="600" fill="#f3efe6"/>
+            <path data-move="scroll" data-draw data-keys="0 linear; 100" d="M100 430C300 300 420 520 620 400S920 330 1100 420" fill="none" stroke="#2a6f6b" stroke-width="10"/>
+            <circle data-move="scroll" data-keys="0 linear; 100 x:900 turn:360" cx="150" cy="250" r="50" fill="#e2574c"/>
+            <text data-move="scroll" data-keys="0; 30 alpha:0; 100 alpha:0" x="600" y="150" text-anchor="middle" font-size="60">First this</text>
+            <text data-move="scroll" data-keys="0 alpha:0; 60 alpha:0; 90" x="600" y="150" text-anchor="middle" font-size="60">and then that</text>
+        </svg>
+    </div>
+</section>
+```
+
+**A 3D card.** The engine is flat. A short reaction to the cursor is a job for CSS, without a `data-motion` picture inside the card.
+
+```html
+<a class="card" href="#">Hover over me</a>
+<style>
+    .card { display: grid; place-items: center; width: 260px; height: 160px; margin: 30px; border-radius: 16px; background: #1d2b53; color: #fff; transition: transform .35s }
+    .card:is(:hover, :focus-visible) { transform: perspective(700px) rotateX(8deg) rotateY(-14deg) }
+    @media (prefers-reduced-motion: reduce) { .card { transition: none } }
+</style>
+```
+
+**A flag on a boat.**
+
+```html
+<svg data-motion viewBox="0 0 800 400">
+    <rect width="800" height="400" fill="#bfe3f5"/>
+    <g data-move="wave" data-pin="none" data-axis="y" data-by="10" data-waves="1.5">
+        <path d="M0 270h800v160H0z" fill="#1f5f86"/>
+        <g data-move="float" data-by="3">
+            <path d="M300 250h200l-36 56H336z" fill="#7a3b22"/><path d="M396 80h8v172h-8z" fill="#4a2415"/>
+            <path data-move="wave" data-every="2" data-by="9" d="M404 84h110v62H404z" fill="#e2574c"/>
+        </g>
+    </g>
+</svg>
+```
+
+**Flowers in the wind.** The stem bends, and the flower rides on it, because it has a motion of its own.
+
+```html
+<svg data-motion data-gust="8" viewBox="0 0 800 300">
+    <rect width="800" height="300" fill="#e9f4d8"/>
+    <g data-move="sway" data-by="5" data-each=".3" data-every="3" fill="#7fae4e"><path d="M60 300q10-90 34-110-6 40-10 110z"/><path d="M330 300q4-80 30-120-8 60-8 120z"/><path d="M560 300q-6-70-34-100 26 10 52 100z"/><path d="M720 300q8-90 36-120-10 50-14 120z"/></g>
+    <g data-move="wave" data-pin="bottom" data-by="14" data-waves=".5"><path d="M196 300q-4-90 0-170h6q-2 90 4 170z" fill="#4d8a3a"/><circle data-move="pulse" data-by=".04" cx="199" cy="120" r="26" fill="#e2574c"/></g>
+    <g data-move="wave" data-pin="bottom" data-by="14" data-waves=".5" data-delay="-.6"><path d="M456 300q6-110 0-200h6q8 100 4 200z" fill="#4d8a3a"/><circle data-move="pulse" data-by=".04" cx="459" cy="90" r="32" fill="#f2b33d"/></g>
+</svg>
+```
+
+**A chart.**
+
+```html
+<svg data-motion viewBox="0 0 800 340">
+    <rect width="800" height="340" fill="#fff"/>
+    <path d="M60 290H760" stroke="#cdd3e0" stroke-width="2"/>
+    <g data-move="cue" data-cue="view" data-every=".6" data-each=".1" data-draw="bottom" fill="#8fb4ff"><path d="M90 200h80v90H90z"/><path d="M220 160h80v130h-80z"/><path d="M350 180h80v110h-80z"/><path d="M480 110h80v180h-80z"/><path d="M610 70h80v220h-80z"/></g>
+    <path data-move="cue" data-cue="view" data-delay=".5" data-every="1" data-draw d="M130 180L260 135 390 150 520 85 650 45" fill="none" stroke="#e2574c" stroke-width="6" stroke-linejoin="round"/>
+    <g data-move="cue" data-cue="view" data-delay=".6" data-every=".4" data-each=".18" data-keys="0 s:0 back; 100" fill="#e2574c"><circle cx="130" cy="180" r="10"/><circle cx="260" cy="135" r="10"/><circle cx="390" cy="150" r="10"/><circle cx="520" cy="85" r="10"/><circle cx="650" cy="45" r="10"/></g>
+</svg>
+```
+
+**A curtain.** It opens once, and its hem waves all the time.
+
+```html
+<svg data-motion viewBox="0 0 800 300">
+    <rect width="800" height="300" fill="#1b1230"/><text x="400" y="170" text-anchor="middle" font-size="64" font-weight="800" fill="#ffd166">Premiere</text>
+    <defs><linearGradient id="folds" x2=".125" spreadMethod="reflect"><stop stop-color="#7d1226"/><stop offset="1" stop-color="#c22640"/></linearGradient></defs>
+    <g data-move="cue" data-cue="view" data-delay=".6" data-every="1.8" data-keys="0; 100 x:-390"><path data-move="wave" data-pin="top" data-by="10" d="M-40 0h450v300H-40z" fill="url(#folds)"/></g>
+    <g data-move="cue" data-cue="view" data-delay=".6" data-every="1.8" data-keys="0; 100 x:390"><path data-move="wave" data-pin="top" data-by="10" data-delay="2" d="M390 0h450v300H390z" fill="url(#folds)"/></g>
+</svg>
+```
+
+**Steam.** Soft, light particles; `screen` brightens instead of covering.
+
+```html
+<svg data-motion viewBox="0 0 400 300">
+    <rect width="400" height="300" fill="#2b211d"/>
+    <defs><radialGradient id="puff"><stop stop-color="#8d857e"/><stop offset="1" stop-color="#8d857e" stop-opacity="0"/></radialGradient></defs>
+    <circle data-move="particles" data-count="14" data-by="150" data-spread="70" data-sway="14" data-every="5" cx="190" cy="180" r="44" fill="url(#puff)" style="display:none;mix-blend-mode:screen"/>
+    <path d="M120 190h140v40a50 50 0 0 1-50 50h-40a50 50 0 0 1-50-50z" fill="#e8dfd3"/><path d="M260 204h16a18 18 0 0 1 0 40h-18" fill="none" stroke="#e8dfd3" stroke-width="10"/>
+</svg>
+```
+
+**A pen that writes.** The same path, the same `data-every` and the same percentages: `draw` in the line, `at` in the pen. The nib is at `data-origin`.
+
+```html
+<svg data-motion viewBox="0 0 800 260">
+    <rect width="800" height="260" fill="#fffdf7"/>
+    <path id="signature" data-move="keys" data-every="6" data-draw data-keys="0 linear draw:0; 60 draw:100; 100 draw:100" d="M90 170C180 40 230 40 220 130S290 190 330 110 420 60 410 140 520 190 700 90" fill="none" stroke="#24346b" stroke-width="7" stroke-linecap="round"/>
+    <path data-move="path" data-along="#signature" data-every="6" data-keys="0 linear at:0; 60 at:100; 100 at:100" data-origin="90 170" d="M90 170l10-34 60-90 20 13-60 90z" fill="#3b3a36"/>
+</svg>
+```
+
+## What not to combine
+
+- **A picture with a picture.** Do not lay pictures over one another, or large transparent layers over a picture. One special effect per screen.
+- **CSS `transform`, `filter`, `mask`, `clip-path`, `opacity` on an SVG with `data-motion` or its ancestors.** Put rotation and motion inside the picture. Under `transform: scale()` and `zoom` the image is blurred: change the width instead.
+- **CSS `transition` and `@keyframes` inside the picture.** The engine switches `transition` off there, because it reads the look right after a change. Use `cue` for transitions.
+- **A border, `box-shadow` and a CSS gradient on the SVG itself.** Put them on the parent; `border-radius` and `padding` can stay.
+- **`position: fixed` and `sticky` on the SVG itself.** Put them on the parent, `sticky` always with `top`.
+- **A `position: absolute` badge beside the picture, positioned from a further ancestor,** when their parent clips or scrolls: the engine has to give the parent `position: relative`, so the badge would move (the console says so). Give the picture its own `<div style="position: relative">`. Do the same when a menu or a tooltip that gets its place only after opening stands beside it, or a decoration made with `::before`: the engine does not see those and does not warn.
+- **A window with a motion of its own.** A group with `clip-path` or `mask` with something moving inside has to stand still itself, and so does everything above it: put the window outside and the motion (even `alpha` alone) inside. An element that moves as a whole may have them.
+- **Motion inside** `data-draw`, `particles`, `burst` and `<use>` is skipped. Put it on that element or on a group above it.
+- **`swarm` and `water` with something else in the same translucent group** (`opacity`, a soft mask): the things show through one another there. A sharp window is fine.
+- **Light with an effect or with a scene without a background:** on `fog`, `mesh` and the like `mix-blend-mode` does nothing.
+- **Endless CSS animations** beside the engine. Leave continuous motion to it, and short reactions to CSS.
+- **Still things above motion**, if they can lie under it: a background at the start of the SVG is free, and whatever lies above motion is pasted again.
+
+## When something does not move: the console
+
+A mistake gives one warning, `wingbeat: …`, with a clickable element and the list of what you can write. That element stands still, and the rest of the scene works.
+
+`console.table(await stats(svg))` counts for one second **what costs how much in this scene**: `tiles` are the 64×16 px tiles painted per frame, `megabytes` is memory. The `whole scene` row counts every tile once, and in memory it also has the image and the background (8 bytes per pixel), so it is not the sum of the others; 0 MB means an ordinary canvas. Few tiles and a lot of memory: `data-density=".5"`. Many tiles: make the element smaller or slower. `stats()` alone gives frames, time, memory and the level.
+
+```js
+import { stats } from '/wingbeat/wingbeat.js';
+
+console.table(await stats(svg));
+console.log(await stats());
+```
+
+## Content-Security-Policy
+
+```
+script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data: blob:; font-src 'self' data:
+```
+
+- `'wasm-unsafe-eval'` allows WebAssembly. Without it an ordinary canvas without the effects remains.
+- `img-src data: blob:` is how the engine turns the SVG into a bitmap. `font-src data:` is needed only for text in the typeface of the page.
+- The engine downloads photos and typefaces itself, so add their domains to `connect-src` too.
+- `wingbeat.js` adds its styles as a constructed stylesheet, which needs no `'unsafe-inline'`. The engine sets positions through the DOM, so it does not need it either. Inline `style="…"` attributes in your own markup do, as always.
+- Safari older than 16.4 has no constructed stylesheets: under a strict `style-src` link `motion.css` as well.
+
+## Using with bundlers and frameworks
+
+**Do not bundle the engine, serve its folder.** `motion.js` finds `painter.js` and the rest by address, next to itself, and a worker cannot see what a bundler has put into another file. A bundled copy loses its worker and the pixel painter: a picture with an effect stays still, and the others are painted on the main thread. So copy `node_modules/wingbeat/dist` to the folder with static files (`public`, `static`) and load it from the HTML as in [Setting up](#setting-up).
+
+When bundled code needs the API, import it by address, so that the bundler leaves it alone:
+
+```js
+const address = '/wingbeat/wingbeat.js';
+const { play, scan } = await import(/* @vite-ignore */ /* webpackIgnore: true */ address);
+scan();
+```
+
+- The page and the bundle then use the same copy, because a browser runs a module from one address only once.
+- **File names with hashes** work through an import map, because the engine asks `import.meta.resolve` for every address. Map all the files, also the ones the engine loads later.
+- **React, Vue, Svelte and the like:** call `scan()` after the SVG gets to the page and `refresh(svg)` after its content changes. The engine puts its layers right after the SVG, in the same parent, so give the picture an element of its own: then the framework finds no foreign nodes among its children.
+- **Turbo** needs nothing: the engine listens to `turbo:load`, `turbo:frame-load` and `turbo:before-cache`. After Turbo Streams call `scan()`.
+
+## Pages without a graphics card
+
+The engine alone is not enough: without a card, compositing the transparent layers of the page costs the most. The engine recognises such a computer and adds the `fx-slow` class to `<html>`. To see it on strong hardware, add `?fx=slow` to the address. Under this class, bring the page down to one flat, opaque layer.
+
+- **A picture without a background:** `ground(svg, (ctx, { left, top, width, height, dots }) => …)` paints under it whatever lies there on the page; the point (0, 0) is the corner of the picture. The engine calls this function only without a card and **may call it many times** (a change of size, `refresh`). It may return a promise: a visible scene then starts without the ground and gets it when it is ready. `false` = leave it transparent. The ground stands still, so a scene in `sticky` has to have a background of its own.
+- **The background of a section** is one opaque image made from a canvas: `poster(canvas)` returns a finished `<img>`; in a Firefox that protects pixels (see [Limitations](#limitations)) it rejects the promise. No `fixed`, `backdrop-filter`, huge shadows or `opacity` on whole sections.
+- **A moving dot in CSS can kill a page:** Chrome makes separate layers of everything that comes after it. Close it in a small parent: `@supports (overflow-clip-margin: 1px) { .parent { overflow: clip; overflow-clip-margin: 2rem } }`.
+- In Firefox without a card CSS gradients are computed anew in every frame: give a panel a solid colour.
+- `:is(#a, .b)` has the strength of the `#a` selector and overrides the rules of the flat mode: use classes alone.
+
+```js
+import { ground } from '/wingbeat/wingbeat.js';
+
+ground(svg, (ctx, { width, height }) => {
+    ctx.fillStyle = '#f3efe6'; // the colour of the page under the picture
+    ctx.fillRect(0, 0, width, height);
+});
+```
+
+**What costs time in Firefox without a card.** It composites the page on the CPU from 1024×512 px tiles and repaints every tile on which something moved, with everything that lies on it: about 3 ms per tile, while a whole frame has 16 ms. Ordinary HTML, `<img>` and SVG always touch the tiles under them. A canvas does not, because it lies on a separate layer (below 1 ms), but it loses the layer and costs 5–19 ms per frame when:
+
+- an arc cuts it: `border-radius` of its own or of a parent with `overflow` (a rectangular `overflow`, or an arc the canvas does not touch, does no harm),
+- it has `opacity`, `mask`, `filter`, rotation or `backdrop-filter` above it, or `mix-blend-mode` beside it in the same stacking context,
+- more than four storeys of canvases overlap in one place (those that lie side by side do not add up).
+
+**A card that appears.** `opacity` and `transform` in CSS paint the card and whatever lies under it in every frame. Under `.fx-slow` put it in place finished and let a veil fade above it:
+
+```js
+import { unveil } from '/wingbeat/wingbeat.js';
+
+if (document.documentElement.classList.contains('fx-slow')) unveil(card, { color: '#040710', wait: 100 }); // waits until the card is visible, then 100 ms, and fades within 650 (time)
+```
+
+- `color` is the opaque background colour **under** the card, when it is uniform there. When it is not (stars, a gradient, translucent backgrounds of ancestors), give a function that paints it instead: `paint: (ctx, { left, top, width, height }) => …`, where `left` and `top` are the position of the veil in the window, and (0, 0) on `ctx` is its corner, in page pixels. One pixel stands for 16 px of the page, so small things (stars, thin lines) vanish, while nebulae and gradients stay. The engine calls it twice: when putting the veil on and just before it fades, because the card may have moved.
+- The veil is a rectangle and sticks out beyond the border by `spare` px: one number (usually 1) or `[top, right, bottom, left]`. A larger one covers what sticks out of the card (`box-shadow`, the glow of an icon), a negative one leaves the edge uncovered. To the right and downwards the veil does not go beyond the page, so as not to enlarge it. There is no need to clip the corners: under the rounding there is the same background.
+- The veil covers the card at once, but it is the script that puts it on: do it before the card enters the window (half a screen earlier), and until then keep the card hidden in CSS. From start to finish the card has the class `is-veiled`: use it to put the card in place (`opacity: 1; transform: none; transition: none`), and make sure the same rules apply after it is gone.
+- `unveil` returns a promise that is fulfilled when nothing covers the card any more. At once, when somebody enters the card with the keyboard or has reduced motion (then there is no veil at all); a second call on a veiled card waits for the first veil. A bad number in `wait` and `spare` or a bad curve in `ease` (`var()`, for example) rejects the promise and the card stays uncovered; the same after an error in `paint`, with a note in the console.
+- For that time the card gets `isolation: isolate`, `position: relative` and an additional last child. When it has a `data-motion` picture inside, `position` stays, because its layers are positioned from it.
+- A card with `overflow` would clip the veil with an arc (the console says so): veil its parent.
+
+## Limitations
+
+- **Safari has been checked only through Playwright's WebKit, and a weak laptop and a phone not at all**: the thresholds of the quality levels come from a fast Mac.
+- Morphing one shape into another is not supported: the engine moves, bends and uncovers bitmaps. `<animate>` is ignored.
+- A module that imports the engine statically usually starts after `DOMContentLoaded`, because the engine asks a worker about the graphics card and waits for the answer (`await` at the end of `motion.js`). Do not wait for that event in it, or load the engine with `import()`. In return the right level and the `fx-slow` class are known at once.
+- Firefox with `privacy.resistFingerprinting` (Tor Browser and LibreWolf work this way; checked in an ordinary Firefox with this setting) returns random stripes instead of the pixels of a canvas. The engine checks this at the start and reads nothing there: the background of the scene lies on a canvas of its own, the motions are the same, the special effects stand still, and an element with `data-draw` shows whole at once. `poster()` rejects its promise: leave the canvas itself or a CSS background.
+- Markers and the shape of a path (`d`) work as attributes, not from a CSS rule. `vector-effect` depends on the size on screen, so it is not supported.
+- `<foreignObject>` and `<use href="icons.svg#name">` from another file: the picture stays a still SVG. Put the HTML beside it, and paste the `<symbol>` into the page.
+- `transform-box: fill-box` works inside a picture, with three exceptions: in Firefox a rule on an element inside a `<symbol>` shifts its copies made with `<use>`; outside Safari so does a rule that starts with `html` or `:root` (start from a class on the picture); in Safari a rotated text in a rotated group lands a few pixels off.
+- In Safari on a dense screen the canvas of a picture that lies at a fraction of a pixel is sometimes one screen pixel off the plain SVG, and a strip of the page background shows at the edge. Give it whole dimensions, or a parent with a background in the colour of the picture.
+- In Safari a picture in CSS columns (`columns`) lands in the wrong column.
+- A gradient in `objectBoundingBox` units paints nothing on a perfectly horizontal line, and a filter cuts thick lines: give `gradientUnits` or `filterUnits="userSpaceOnUse"`.
