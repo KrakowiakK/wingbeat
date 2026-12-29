@@ -1,0 +1,50 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The kernel, the painter, the rhythm, the build and the documentation. Needs only Node: there are no dependencies to install.
+  node:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest] # x86-64 and ARM: the kernel uses different instructions on each
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm test
+
+  # Headless Chrome with --disable-gpu, so the CPU does everything, as on a computer without a graphics card.
+  # The browser: Google Chrome in /usr/bin/google-chrome. GitHub's ubuntu images have it; on a runner of your own install
+  # google-chrome-stable, or point the CHROME variable to another Chrome or Chromium. No display server is needed.
+  # Firefox and WebKit are left to be run by hand (see CONTRIBUTING.md): WebKit would need Playwright, which is a download.
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: google-chrome --version
+      - name: Examples, snippets from the documentation, loading from different places
+        run: node tests/usage.test.mjs chrome
+      # Some of these tests measure time (frames per second, how long the page stands still), and a shared machine without a card is often too slow
+      # for them. Their result is shown but does not fail the build.
+      - name: The engine compared with a plain SVG
+        run: node tests/browser.test.mjs chrome
+        continue-on-error: true
