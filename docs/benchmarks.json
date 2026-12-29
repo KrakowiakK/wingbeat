@@ -1,6 +1,6 @@
 {
   "status": "pending",
-  "note": "A comparison with other animation libraries is being prepared: the same scenes, drawn by each library with its own means, in a browser without a graphics card.",
+  "note": "A comparison with other animation libraries is being prepared: the same scenes, drawn by each library with its own means, in a browser without a graphics card. The conditions have to name the computer, the system and the versions of the browsers and libraries, and say that the browser had no window, that Wingbeat skips shifts below 0.1 px, and where it is slower or cannot take part (it does not morph shapes).",
   "date": null,
   "conditions": [],
   "columns": [],

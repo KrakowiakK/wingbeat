@@ -21,6 +21,8 @@ You draw a plain SVG and add attributes. The engine turns the picture into bitma
 
 How it works inside, memory, quality levels and measuring: [internals.md](internals.md).
 
+Costs given here in milliseconds and per cent were measured on one fast computer (Apple M4 Max). Take them as proportions: a weaker one needs more time.
+
 ## Setting up
 
 Copy the `dist` folder to your site, for example as `/wingbeat/`, and add two lines to `<head>`:
@@ -51,6 +53,8 @@ There is no build step and nothing to configure. The engine finds every `<svg da
 `data-motion` goes on the SVG, `data-move` on whatever moves. Two motions at once: one group inside another.
 
 **The most important rule: the first element is an opaque background over the whole frame** (over `data-narrow` too). Then the fast pixel painter does the work and the special effects run. Without a background the picture goes to an ordinary transparent canvas: the motions are the same, but the effects stand still, and the console says so. When the box has different proportions than the `viewBox`, add `preserveAspectRatio="xMidYMid slice"`. Give the picture its size in CSS.
+
+`<svg data-motion="canvas">` chooses the transparent canvas from the start, for icons for example. It works also over a background, but the effects stand still then, and the console does not mention it. When every picture on the page has it, the browser does not download the pixel painter ([how much that saves](../README.md#size)). A picture that merely has no background still downloads it.
 
 ## Motions
 
@@ -162,7 +166,7 @@ The first function receives the numbers from `data-*` and the element itself. Th
 
 - `<text>` uses the typefaces of the page, also variable ones and ones split into several files. Screen readers still see the text. For a typeface from another domain add `crossorigin` to its `<link>`.
 - `<tspan>` does not move on its own: a coloured word with its own motion is a separate `<text>`. Right-to-left and vertical writing and `<textPath>` are not split into letters.
-- Split long text into words: each letter is a separate bitmap, and a hundred letters take about 0.1 s longer to build on a weak computer.
+- Split long text into words: each letter is a separate bitmap, so a hundred letters take clearly longer to build.
 - `<image href>` has to come from the same domain or with CORS. Save transparent WebP with `-alpha_q` of at least 80.
 
 ## Windows, light and shade
@@ -193,7 +197,7 @@ They need a background that covers the whole picture.
 | `globe` | a rotating planet | `data-map="#symbol"` (2:1), `data-angle` (axis), `data-sun="x y z"` | 0, `-.55 -.45 .7`, 40 s |
 | `swarm` | points arrange themselves into one shape after another and flee from the cursor | `data-shapes="sphere galaxy ring wave #symbol"`, `data-count` (up to 40,000), `data-by` (brightness), `data-colors`, `data-around="#id"` | `sphere`, 9000, 1, 7 s per shape |
 | `fluid` | a coloured fluid, stirred by the cursor | `data-colors`, `data-by` (strength) | three colours, 1 |
-| `relief` | a picture as if carved, the light follows the cursor | `data-map="#symbol"`, `data-bump="#symbol"` (heights), `data-steep`, `data-shine`, `data-by` (ambient light), `data-colors` (light) | 1, .9, .2, warm white |
+| `relief` | a picture as if carved, the light follows the cursor | `data-map="#symbol"`, `data-bump="#symbol"` (heights), `data-steep`, `data-shine`, `data-by` (ambient light), `data-colors` (light) | 1, .9, .2, warm white; without a cursor the light circles every 9 s |
 
 The element only marks the area; its `fill` shows without JS. `#symbol` is a `<symbol id viewBox>`. To dim an effect, put it in a group with `opacity`.
 
@@ -373,8 +377,8 @@ A mistake gives one warning, `wingbeat: …`, with a clickable element and the l
 ```js
 import { stats } from '/wingbeat/wingbeat.js';
 
-console.table(await stats(svg));
-console.log(await stats());
+console.table(await stats(svg)); // one picture
+console.log(await stats()); // the whole page
 ```
 
 ## Content-Security-Policy
@@ -391,7 +395,7 @@ script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data: bl
 
 ## Using with bundlers and frameworks
 
-**Do not bundle the engine, serve its folder.** `motion.js` finds `painter.js` and the rest by address, next to itself, and a worker cannot see what a bundler has put into another file. A bundled copy loses its worker and the pixel painter: a picture with an effect stays still, and the others are painted on the main thread. So copy `node_modules/wingbeat/dist` to the folder with static files (`public`, `static`) and load it from the HTML as in [Setting up](#setting-up).
+**Do not bundle the engine, serve its folder.** `motion.js` finds `painter.js` and the rest by address, next to itself, and a worker cannot see what a bundler has put into another file. A bundled copy loses its worker and the pixel painter: a picture with an effect stays still, and the others are painted on the main thread. So copy the `dist` folder to the folder with static files (`public`, `static`) and load it from the HTML as in [Setting up](#setting-up).
 
 When bundled code needs the API, import it by address, so that the bundler leaves it alone:
 

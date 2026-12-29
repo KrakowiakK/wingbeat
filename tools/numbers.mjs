@@ -23,14 +23,14 @@ const files = Object.fromEntries(readdirSync(at('dist/')).sort().map((file) => {
 const sum = list => list.reduce((n, file) => n + files[file].gzip, 0);
 const START = ['wingbeat.js', 'style.js', 'motion.js', 'painter.js'];
 const js = list => list.map(name => `${name}.js`);
-/** What a page downloads, depending on what its pictures use. */
+/** What a page downloads, depending on what its pictures use; tests/usage.test.mjs checks it in a browser. */
 const pages = [
-    ['Motions on a transparent canvas', 'Ruchy na przezroczystym canvasie', START],
-    ['Motions with a full background', 'Ruchy z pełnym tłem', [...START, 'pixels.js']],
+    ['Motions', 'Ruchy', [...START, 'pixels.js']],
     ['… and `data-draw`', '… i `data-draw`', [...START, 'pixels.js', ...js(extras([], true))]],
     ['… and `water`', '… i `water`', [...START, 'pixels.js', ...js(extras(['water']))]],
     ['… and `mesh`', '… i `mesh`', [...START, 'pixels.js', ...js(extras(['mesh']))]],
     ['Everything', 'Wszystko', Object.keys(files).filter(f => f.endsWith('.js'))],
+    ['Motions, when every picture has `data-motion="canvas"`', 'Ruchy, gdy każdy rysunek ma `data-motion="canvas"`', START],
 ].map(([name, pl, list]) => ({ name, pl, files: list, gzip: sum(list) }));
 const kB = n => (n / 1000).toFixed(1);
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map((h, i) => (i ? '---:' : '---')).join('|')}|`, ...rows.map(r => `| ${r.join(' | ')} |`)].join('\n');

@@ -12,7 +12,7 @@ What happens inside, what it costs, and how to change it. How to use the engine:
 
 ## From an SVG to the screen
 
-Moving one shape in an SVG makes the browser draw the whole picture from scratch, every frame. On a CPU that is the most expensive way there is. The engine treats the SVG as a master copy:
+When a shape moves in an SVG, the browser draws the area it touches from scratch, every frame: every shape that lies there, with its gradients and filters. On a CPU that adds up quickly. The engine treats the SVG as a master copy:
 
 1. **It divides the picture** into a still background and moving pieces, and draws each of them once, to a bitmap, at the final resolution. Filters and gradients are free after that.
 2. **It paints only what has changed enough to be seen**, in tiles of 64×16 px, to an opaque canvas, with a kernel in WebAssembly SIMD.
@@ -22,11 +22,13 @@ Moving one shape in an SVG makes the browser draw the whole picture from scratch
 
 Two routes lead to the screen. When the first element of the picture covers the whole frame, the pixel painter (`pixels.js`) composes an opaque image by itself. Otherwise the pieces are pasted on an ordinary transparent canvas with the methods of the browser: the motions are the same, but the special effects need the pixel painter.
 
+The engine does not need a graphics card, but it uses one when it is there. The pixel painter still computes everything on the CPU; in Chrome with a card it hands the finished image over as a WebGL texture, because the ordinary way (`putImageData`) is slow there on a large canvas. In Firefox with a card WebGL also pastes the pieces of some pictures without a background, see [Fallbacks](#fallbacks).
+
 The SVG stays in the page, transparent, under the image. It keeps its place in the layout, receives clicks and focus, and screen readers read its text. Without JS, in print and after an error it is simply visible.
 
 ## Memory
 
-A scene usually takes 9–21 bytes per pixel, and up to 30 when it has water, blending, large lines or, on an ordinary screen, many rotated parts. `data-draw` takes another 10 for each non-empty pixel of its element. All finished scenes together may take 320 MB (100 MB on a weak computer, more on a 5K screen). Above that, those furthest from the screen give their memory back and are built again on return. The canvas of a scene further than 0.6 of the window away also sleeps, as a thumbnail, but it falls asleep only after 2 s without scrolling, because doing it during a scroll would cost a frame.
+A scene usually takes 9–21 bytes per pixel, and up to 30 when it has water, blending, large lines or, on an ordinary screen, many rotated parts. `data-draw` takes another 10 for each non-empty pixel of its element. All finished scenes together may take 320 MB, more on a 5K screen, and 100 MB when the browser reports less than 8 GB of memory or, where it does not say, at most 4 processor cores. Above that, those furthest from the screen give their memory back and are built again on return. The canvas of a scene further than 0.6 of the window away also sleeps, as a thumbnail, but it falls asleep only after 2 s without scrolling, because doing it during a scroll would cost a frame.
 
 ## Quality levels
 

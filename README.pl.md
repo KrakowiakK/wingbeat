@@ -22,13 +22,15 @@
 
 ## Po co
 
-Ruch jednego kształtu w SVG każe przeglądarce rysować od nowa cały rysunek, co klatkę. Z kartą graficzną często tego nie widać. Bez niej (maszyna wirtualna, pulpit zdalny, zablokowany sterownik, stary laptop) strona potrafi przycinać. Wingbeat powstał przede wszystkim na taki przypadek:
+Gdy coś się rusza w SVG, przeglądarka co klatkę rysuje to miejsce od nowa, razem ze wszystkim, co w nim leży: innymi kształtami, gradientami, filtrami. Z kartą graficzną często tego nie widać. Bez niej (maszyna wirtualna, pulpit zdalny, zablokowany sterownik, stary laptop) strona, na której dużo się rusza, potrafi przycinać. Wingbeat powstał przede wszystkim na taki przypadek:
 
 - **Pracuje poza głównym wątkiem**, więc skrypty strony nie zatrzymują ruchu.
 - **Maluje tylko to, co się zmieniło**, a śpi, gdy nic się nie zmienia, gdy rysunku nie widać i gdy karta jest ukryta.
 - **SVG zostaje na stronie.** Bez JS, na wydruku i po błędzie to zwykły, nieruchomy rysunek. Czytniki ekranu czytają jego tekst, a kliknięcia i fokus działają.
 - **Szanuje `prefers-reduced-motion`**: rysunek stoi na wybranej przez ciebie klatce.
 - **Dopasowuje się**: gdy sprzęt nie nadąża, stopniowo obniża gęstość i liczbę klatek, a potem wraca, gdy może.
+
+**Kiedy wystarczy zwykły CSS.** Gdy rusza się jedna mała rzecz albo wszyscy odwiedzający mają kartę graficzną, animacja `transform` w CSS niczego nie pobiera i bywa równie tania. Wingbeat jest do rysunków, w których rusza się dużo albo duże powierzchnie, i ma swoją cenę: [pobieranie](#rozmiar) i [pamięć na bitmapy](docs/internals.md#memory).
 
 ## Co potrafi
 
@@ -42,7 +44,7 @@ Ruch jednego kształtu w SVG każe przeglądarce rysować od nowa cały rysunek,
 
 ## Instalacja
 
-Skopiuj katalog [`dist`](dist/) na swoją stronę, na przykład jako `/wingbeat/`, i dodaj dwie linie z przykładu powyżej. To wszystko: każde `<svg data-motion>` na stronie rusza samo.
+[Pobierz repozytorium](https://github.com/KrakowiakK/wingbeat/archive/refs/heads/main.zip) albo je sklonuj, skopiuj katalog [`dist`](dist/) na swoją stronę, na przykład jako `/wingbeat/`, i dodaj dwie pierwsze linie przykładu powyżej. To wszystko: każde `<svg data-motion>` na stronie rusza samo. Żeby najpierw się rozejrzeć, puść w repozytorium `npm run serve` i otwórz [przykłady](examples/).
 
 - Trzymaj pliki razem i podawaj je z tej samej domeny co stronę. Przeglądarka nie uruchomi workera z innej domeny, więc z CDN-u wszystko maluje się w głównym wątku.
 - `<link>` nie jest konieczny: `wingbeat.js` ma w sobie te same style. Dzięki niemu rysunek z wejściem nie mignie, zanim przyjdzie skrypt.
@@ -61,17 +63,17 @@ document.querySelector('#stop').addEventListener('click', () => pause());
 
 ## Rozmiar
 
-Efekty pobierają się tylko wtedy, gdy rysunek ich używa.
+Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 
 <!-- numbers:size-pl -->
 | Czego używają rysunki na stronie | Do pobrania, gzip |
 |---|---:|
-| Ruchy na przezroczystym canvasie | 46,9 kB |
-| Ruchy z pełnym tłem | 65,2 kB |
+| Ruchy | 65,2 kB |
 | … i `data-draw` | 67,8 kB |
 | … i `water` | 68,6 kB |
 | … i `mesh` | 74,3 kB |
 | Wszystko | 96,6 kB |
+| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 46,9 kB |
 <!-- /numbers:size-pl -->
 
 Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na poziomie 9. Komentarze są usunięte, nazwy nie są skracane.
@@ -84,7 +86,7 @@ Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na po
 
 ## Przeglądarki
 
-Silnik potrzebuje `OffscreenCanvas`, workerów z modułami, `import.meta.resolve` i WebAssembly SIMD. Gdy czegoś brakuje, maluje w głównym wątku albo na zwykłym canvasie, a bez JS zostaje SVG.
+Silnik potrzebuje `OffscreenCanvas`, workerów z modułami, `import.meta.resolve` i WebAssembly SIMD. Wszystko to mają Chrome i Edge od wersji 105, Firefox od 114 i Safari od 16.4, ale sprawdzone są tylko wersje aktualne. Gdy czegoś brakuje, maluje w głównym wątku albo na zwykłym canvasie, a bez JS zostaje SVG.
 
 Testy działają w Chrome, Firefoksie i WebKicie z Playwrighta. **Nie sprawdzono jeszcze** Safari na Macu i iPhonie ani naprawdę słabego laptopa i telefonu. Pozostałe [ograniczenia](docs/guide.md#limitations) są w przewodniku. Najważniejsze: nie zmienia jednego kształtu w drugi, pomija `<animate>`, a efekty specjalne wymagają tła zakrywającego cały rysunek.
 
@@ -101,4 +103,4 @@ Zasady są w [CONTRIBUTING.md](CONTRIBUTING.md) (po angielsku).
 
 ## Licencja
 
-[MIT](LICENSE) © 2026 [Kris Krakowiak](https://krakowiak.eu)
+[MIT](LICENSE) © 2026 [Kris Krakowiak](https://krakowiak.eu). Krój pisma używany w testach, mały wycinek Rubika, ma [własną licencję](tests/fonts-LICENSE.txt).

@@ -60,17 +60,7 @@
   },
   "pages": [
     {
-      "name": "Motions on a transparent canvas",
-      "files": [
-        "wingbeat.js",
-        "style.js",
-        "motion.js",
-        "painter.js"
-      ],
-      "gzip": 46868
-    },
-    {
-      "name": "Motions with a full background",
+      "name": "Motions",
       "files": [
         "wingbeat.js",
         "style.js",
@@ -135,6 +125,16 @@
         "wingbeat.js"
       ],
       "gzip": 96564
+    },
+    {
+      "name": "Motions, when every picture has `data-motion=\"canvas\"`",
+      "files": [
+        "wingbeat.js",
+        "style.js",
+        "motion.js",
+        "painter.js"
+      ],
+      "gzip": 46868
     }
   ]
 }

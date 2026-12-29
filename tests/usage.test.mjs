@@ -14,7 +14,9 @@ const html = (body, head = HEAD) => `<!doctype html><html lang="en"><meta charse
 
 const pages = new Map(); // path -> { body, headers }
 const guarded = { 'content-security-policy': '' }; // the headers of the engine's files under /guarded/: a worker obeys the policy of its own file
+const asked = []; // the engine's files that pages have asked for
 const { server, root } = await serve(0, (path) => {
+    if (path.startsWith('/wingbeat/')) asked.push(path.slice(10));
     const [, where, file] = path.match(/^\/(deep\/site\/v1|deep\/libs\/v1|guarded)\/wingbeat(\/.*)/) ?? [];
     return pages.get(path) ?? (file ? { path: `/dist${file}`, headers: where === 'guarded' ? guarded : {} } : null);
 });
@@ -129,6 +131,26 @@ TESTS['loading: the stylesheet and the script together give the same picture as 
         shots.push(await b.run("[...document.querySelectorAll('svg,.motion-layer')].map(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [e.localName,r.x,r.y,r.width,r.height,c.opacity,c.position]}).join('/')"));
     }
     if (shots[0] !== shots[1]) fail(shots.join('\n'));
+};
+TESTS['the sizes in the README: a page downloads exactly the files counted there'] = async (b) => {
+    const paper = '<rect width="400" height="300" fill="#123"/>';
+    const move = (kind, more = '') => `<rect data-move="${kind}" ${more} width="400" height="300"/>`;
+    const line = '<path data-move="keys" data-draw data-keys="0; 100" d="M20 20L300 200" stroke="#fc3" stroke-width="9"/>';
+    const PICTURES = { // a row of the table -> pictures that use just that
+        Motions: [paper + move('float'), move('float')], // the second one has no background
+        '… and `data-draw`': [paper + line],
+        '… and `water`': [paper + move('water')],
+        '… and `mesh`': [move('mesh')],
+        Everything: [`<symbol id="map" viewBox="0 0 2 1"><rect width="2" height="1"/></symbol>${paper}${line}${['aurora', 'fog', 'water', 'swarm', 'fluid'].map(kind => move(kind)).join('')}${move('globe', 'data-map="#map"')}${move('relief', 'data-map="#map"')}`],
+        'Motions, when every picture has `data-motion="canvas"`': [paper + move('float'), move('float')],
+    };
+    for (const { name, files } of JSON.parse(read('docs/sizes.json')).pages) for (const inside of PICTURES[name] ?? fail(`no picture for "${name}"`)) {
+        const to = page('/size.html', html(`<svg data-motion${name.includes('canvas') ? '="canvas"' : ''} viewBox="0 0 400 300" style="width:400px;display:block">${inside}</svg>`, '<script type="module" src="/wingbeat/wingbeat.js"></script>'));
+        await b.go(page('/plain.html', html('', ''))); await sleep(200); asked.length = 0;
+        await check(b, to); await sleep(500);
+        const [got, want] = [asked, files].map(list => [...new Set(list)].sort().join(' '));
+        if (got !== want) fail(`${name}: downloaded ${got} instead of ${want}`);
+    }
 };
 TESTS['the Content-Security-Policy from the guide, with no inline styles allowed'] = async (b) => {
     const policy = snippets.find(s => s.code.startsWith('script-src'))?.code.trim() ?? fail('not found in the guide');
