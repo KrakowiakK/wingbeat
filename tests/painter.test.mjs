@@ -708,7 +708,7 @@ const TESTS = {
         if (!spot(s.px, 64, green).n || s.events.length) fail(`the second without a background ${JSON.stringify(s.events)}`);
     },
     async 'rebuilding a scene, also on a new canvas, does not disturb motions on the same signal'() {
-        // As in the robot: a hop, and a separate gain of time for the orbit under the same name; beside it a cascade with a delay.
+        // As in a hopping character: a hop, and a separate gain of time for the orbit under the same name; beside it a cascade with a delay.
         const make = () => scene(700, 100, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 2 }, { x: 10, y: 60, w: 20, h: 20, fill: GREEN, node: 3 }],
             [node('cue', { cue: 'a', every: .4, keys: keys([0], [1]) }), node('cue', { cue: 'a', every: 1, keys: keys([0], [1, { time: 1.2 }]) }), node('keys', { every: 10, parent: 1, keys: keys([0], [1, { x: 600 }]) }), node('cue', { cue: 'a', every: 1, delay: .5, keys: keys([0], [1, { x: 400 }]) })]);
         const [plain, again] = [await show(make()), await show(make())];
@@ -896,7 +896,7 @@ const TESTS = {
         if (short.length < 299 || short.some(([from, , to]) => to - from < .1)) fail(`every .3 s: ${short.length} blinks per 300 periods, the shortest ${Math.min(...short.map(([from, , to]) => to - from))}`);
         if (`${list(5.4, 1.5)}` !== `${list(5.4, 1.5)}`) fail('eyes with the same delay blink separately');
         const [one, two] = [list(5.4, 0), list(5.4, .8)].map(all => all.slice(0, 40).map(([from]) => from));
-        if (one.every((from, i) => Math.abs(from - two[i] - .8) < .3)) fail('robots with different delays blink one after another');
+        if (one.every((from, i) => Math.abs(from - two[i] - .8) < .3)) fail('characters with different delays blink one after another');
     },
     async 'a blink, a pause in a flight and a stop in keyframes: wakes up on time'() {
         for (const canvas of [false, true]) for (const [kind, rest, share, piece] of CLOCKS) for (const delay of [0, 1.7, -2.3, 40]) {

@@ -4,8 +4,8 @@ WebAssembly guarantees the same result on every processor, so on Intel and AMD t
 instructions for edge cases that the kernel never triggers: a rounding multiplication then takes six instructions
 instead of one.
 Relaxed SIMD (Chrome 114+, Firefox 146+) has counterparts without the corrections, and of the same length in the file.
-So instead
-of a separate kernel it is enough to swap two bytes at a time when the browser knows them; the others get the original.
+So instead of a separate kernel it is enough to swap two bytes at a time when the browser knows them; the others get
+the original.
 
 python3 embed.py kernel.wasm pixels.js 8192
 """

@@ -4,7 +4,8 @@
  * The author draws a plain SVG and marks what moves:
  *   <svg data-motion viewBox="…"> … <g data-move="float" data-by="14" data-every="6">…</g> … </svg>
  *
- * Moving even one shape in an SVG makes the browser draw the whole picture from scratch, every frame. Here the SVG is a master copy:
+ * When a shape moves in an SVG, the browser draws the area it touches from scratch, every frame, with everything else that lies there. Here the
+ * SVG is a master copy:
  *   1. whatever stands still under the motion becomes a single image,
  *   2. moving pieces are drawn once into an atlas, at the final resolution, together with their filters and glows,
  *   3. each frame a worker only pastes the pieces onto a small canvas, clipped to the area where something moves;
