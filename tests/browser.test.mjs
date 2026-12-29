@@ -304,6 +304,21 @@ const TESTS = {
         if (`${pixels}` !== 'false,true') fail(`pixel painter: ${pixels}`);
         if (b.logs.filter(l => l.includes('out of memory')).length !== 1) fail(b.logs.join(' | '));
     },
+    async 'a kernel miscompiled by the browser: the scene comes back on the same canvas, and when it fails again the SVG remains'(b) {
+        for (const ill of [1, 2]) { // how many times the browser compiles badly
+            await b.go(root);
+            await start(b, dark(EFFECTS.aurora + FLOAT));
+            await b.run(`(()=>{window.Worker=class{constructor(){throw 1}};window.due=false;const {compile,instantiate}=WebAssembly,born=new Map();let n=0;
+                WebAssembly.compile=async(code)=>{const m=await compile(code);if(WebAssembly.Module.exports(m).some(e=>e.name==='spread'))born.set(m,n+=1);return m};
+                WebAssembly.instantiate=async(m,env)=>{const K=await instantiate(m,env);return born.get(m)<=${ill}?{exports:{...K.exports,spread(...how){if(window.due)throw new WebAssembly.RuntimeError('bad code');return K.exports.spread(...how)}}}:K}})()`);
+            await load(b); await staged(b);
+            await b.run("(window.first=document.querySelector('canvas.motion-layer'),window.gone=0,new MutationObserver(()=>{window.gone+=!document.querySelector('svg.is-motion')}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class']}),window.due=true,1)");
+            await sleep(1500);
+            const [same, gone, plays] = await b.run("[document.querySelector('canvas.motion-layer')===window.first,window.gone,document.querySelectorAll('svg.is-motion').length]");
+            const told = b.logs.filter(l => l.includes('wingbeat:')).length;
+            if (told !== ill || (ill > 1 ? plays : !same || gone || !plays || await seek(b, 1) !== true)) fail(`${ill} bad: the same canvas ${same}, disappearances ${gone}, playing ${plays}, warnings ${told}`);
+        }
+    },
     async 'what the engine cannot render it says so about, and the picture stays'(b) {
         const cases = [
             ['cannot reach into another file', dark(`<use href="/signs.svg#heart"/>${FLOAT}`)],
@@ -1371,6 +1386,9 @@ const TESTS = {
             'an arc of two curves in a rotated group': [`<g transform="rotate(45 200 150)">${bar('data-move="keys" data-every="20" data-keys="0; 50 x:0/ease-out y:0/ease-in; 50.5 x:120 y:120; 100"')}</g>`, 'rotate(45 200 150) translate(90 30)', 20 * .5025],
             'the pose right after a jump': [bar('data-move="keys" data-every="20" data-keys="0 step; 33.5 y:120 linear; 34; 100"'), 'translate(0 120)', 20 * .335 + 1e-5],
             'a bounce while narrowing': ['<rect x="100" y="90" width="200" height="120" fill="#fd0" data-move="keys" data-every="20" data-keys="0 sx:1.4; 50 x:0/bounce sx:1.4/linear; 50.5 x:80 sx:.4; 100 sx:.4"/>', 'matrix(1.03636 0 0 1 72.727 0)', 20 * (.5 + .005 * 4 / 11)],
+            'a rotation that a negative data-delay starts before zero': ['<rect x="180" y="80" width="70" height="20" fill="#fd0" data-move="spin" data-by="90" data-every="80" data-delay="-20" data-origin="180 90"/>', 'rotate(-22.5 180 90)', 1e-3],
+            'a rotation with back on a long arm': ['<rect x="260" y="130" width="40" height="40" fill="#fd0" data-move="keys" data-every="20" data-origin="-700 150" data-keys="0 turn:-24 back; 50 turn:246"/>', 'translate(0)', 20 * .5 * .019422],
+            'eighty flights out of the frame': [`<path id="distance" d="M20 60H1200" fill="none"/><rect x="10" y="50" width="20" height="20" fill="#fd0" data-move="path" data-along="#distance" data-every="80" data-keys="${Array.from({ length: 81 }, (_, i) => `${i / .8} linear at:${i % 2 * 100}`).join('; ')}"/>`, 'translate(295 0)', .25],
             'many turns per period': [bar('data-move="spin" data-by="5760" data-every="96"'), 'rotate(90 200 148)', 1.5],
         };
         const bad = [];
@@ -1460,7 +1478,8 @@ const TESTS = {
         // Sticky, but with nowhere to go: the parent is the same size, so an ordinary pass through the window counts.
         const seen = [];
         for (const css of ['', 'position:sticky;top:50px']) { await start(b, `<div style="height:900px"></div><section><div style="${css}">${art}</div></section><div style="height:900px"></div>`); await load(b); await staged(b); seen.push([await where(700), await where(1100)]); }
-        if (`${seen[0]}` !== `${seen[1]}` || seen[0][0] >= seen[0][1]) fail(`sticky with nowhere to go: ${seen[1]} instead of ${seen[0]}`);
+        // The points on the image are 2 px apart, and on a busy computer the motion can still be one of them short of its target.
+        if (seen[0].some((x, i) => Math.abs(x - seen[1][i]) > 2) || seen[0][0] >= seen[0][1]) fail(`sticky with nowhere to go: ${seen[1]} instead of ${seen[0]}`);
         quiet(b);
     },
     async 'a page\'s own motion: the element, the scroll progress, and moving also while scrolling on weak hardware'(b) {
@@ -2073,6 +2092,49 @@ const TESTS = {
             quiet(b);
         }
     },
+    async 'when a scene changes painters, a cue does not end other motions, and a stopped scene stands at the same moment'(b) {
+        // Three bars travel 10 units per second: two on a cue, the third by itself.
+        const row = (y, how) => `<rect y="${y}" width="20" height="20" fill="#fd0" ${how} data-every="30" data-keys="0 linear; 100 x:300"/>`;
+        const page = row(20, 'data-move="cue" data-cue="once"') + row(80, 'data-move="cue" data-cue="two"') + row(140, 'data-move="keys"') + '<rect id="ten" x="300" y="220" width="40" height="40" fill="#fd0" data-move="float" data-by="4"/>';
+        const where = async () => { const all = await colors(b, [30, 90, 150].flatMap(y => Array.from({ length: 300 }, (_, i) => [i * 2, y * 1.5]))); return [0, 1, 2].map(i => all.slice(i * 300, i * 300 + 300).findIndex(c => alike(c, YELLOW)) * 2 / 1.5); };
+        /**
+         * Changes the painter and runs code in the middle: when the worker has been told to give the scene up, or when it has just received it. Waits
+         * until the old image is gone.
+         */
+        const swap = (to, code) => b.run(`(()=>{const old=document.querySelector('canvas.motion-layer'),P=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...x){P.call(this,m,...x);if(m.do==='${to === 'beside' ? 'drop' : 'scene'}'){Worker.prototype.postMessage=P;${code}}};
+            document.getElementById('ten').dataset.move='${to}';api.refresh(s);return new Promise(done=>{const look=()=>{if(old.isConnected)requestAnimationFrame(look);else done(1)};look()})})()`);
+        for (const mode of ['', 'canvas']) {
+            await start(b, dark(page).replace('data-motion', `data-motion="${mode}"`)); await load(b);
+            await b.run("(api.addMove('beside',()=>t=>({y:4*Math.sin(t)})),window.s=document.querySelector('svg'),1)"); await staged(b);
+            for (const to of ['beside', 'float']) {
+                await b.run("(api.play(s,'once'),1)"); await sleep(600);
+                const [before] = await where();
+                await swap(to, "api.play(s,'two')");
+                const [first, second] = await where();
+                if (before < 2 || first < before || first > before + 60 || second < 0 || second > 40) fail(`${mode} a cue during the change to ${to}: the first motion from ${before} to ${first}, the second at ${second}`);
+            }
+            for (const [early, during] of [['api.seek(s)', ''], ['api.seek(s,0)', ''], ['api.seek(s,1)', ''], ['', 'api.seek(s)'], ['api.seek(s,1)', 'api.seek(s,false)']]) for (const to of ['beside', 'float']) {
+                const what = `${mode} ${early || 'moving'}, changed to ${to}${during && `, meanwhile ${during}`}`;
+                await b.run(`(${early || 0},1)`); await sleep(100);
+                const [, , set] = await where();
+                await swap(to, during);
+                const [, , at] = await where(); await sleep(500); const [, , later] = await where();
+                const stands = during !== 'api.seek(s,false)';
+                if (stands ? later !== at || (early && at !== set) : later < at + 3) fail(`${what}: the element at ${set}, after the change at ${at}, and after a while at ${later}`);
+                await b.run('(api.seek(s,false),1)');
+            }
+            // A scene that gave back all its memory is built from scratch on return and has nothing to take over: it is the page that remembers the
+            // moment.
+            await b.run('(api.seek(s),1)'); await sleep(100);
+            const [, , set] = await where();
+            await b.run('(window.box=s.parentNode,s.remove(),api.refresh(s),1)'); await sleep(100);
+            if (await b.run("document.querySelectorAll('.motion-layer').length")) fail(`${mode}: a picture taken out keeps its layers`);
+            await b.run('(box.append(s),api.refresh(s),1)'); await staged(b);
+            const [, , at] = await where();
+            if (set < 3 || at !== set) fail(`${mode} after the return at ${at} instead of ${set}`);
+            quiet(b);
+        }
+    },
     async 'a motion of the page\'s own watches the cursor: also alone in a scene, rotated, with still and with scrolling, and it is not cut off'(b) {
         // The eyes follow the cursor, the hand turns towards it, and the third motion takes both the cursor and the scrolling.
         const moves = "addMove('eyes',()=>(t,look)=>({x:look.x*150,y:look.y*100,still:5})),api.addMove('hand',()=>(t,{x,y})=>({turn:Math.atan2(y,x)*180/Math.PI})),api.addMove('both',()=>(t,look,to)=>({x:look.x*150,y:look.y*100+to*0}))";
@@ -2307,23 +2369,34 @@ const TESTS = {
         }
     },
     async 'a change of size and a removal while building'(b) {
-        const listen = (code) => b.run(`(()=>{window.told=[];const P=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...x){P.call(this,m,...x);told.push(m.do+m.id);if(m.do==='back'&&!window.once){window.once=1;const s=document.querySelector('svg');${code}}}})()`);
+        const listen = (code, when = 'back') => b.run(`(()=>{window.told=[];const P=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...x){P.call(this,m,...x);told.push(m.do+m.id);if(m.do==='${when}'&&!window.once){window.once=1;const s=document.querySelector('svg');${code}}}})()`);
         await start(b, sprites(true, '', 'width:450px;height:338px')); const plain = await b.shot();
         await start(b, sprites(true)); await listen("s.style.width='450px';s.style.height='338px'");
         await load(b); await staged(b); await sleep(500); await seek(b, 0);
         await near(b, plain, await b.shot(), .35, .006, 'after the change of size');
-        const left = async (when) => {
+        const left = async (when, wanted = 'back,drop') => {
             await sleep(600);
             const [scenes, layers, told] = await b.run("(async()=>[(await api.stats()).scenes,document.querySelectorAll('.motion-layer').length,told.filter(t=>/^(back|scene|drop)/.test(t)).map(t=>t.slice(0,4)).join()])()");
-            if (scenes || layers || told !== 'back,drop') fail(`after the removal ${when}: scenes ${scenes}, layers ${layers}, messages ${told}`);
+            if (scenes || layers || told !== wanted) fail(`after the removal ${when}: scenes ${scenes}, layers ${layers}, messages ${told}`);
         };
         await start(b, sprites(true)); await listen('s.remove();api.scan()');
         await load(b); await left('in the first build');
-        // The new painter already got the background but did not take the scene over: it should forget it too, and only once.
-        await start(b, ''); await load(b);
-        await b.run(`(api.addMove('beside',()=>t=>({y:4*Math.sin(t)})),show(${JSON.stringify(dark(FLOAT.replace('data-move="float"', 'data-move="beside"')))}),api.scan(),1)`); await staged(b); await listen('s.remove();api.scan()');
-        await b.run("(document.querySelector('[data-move]').dataset.move='float',api.refresh(document.querySelector('svg')),1)"); await left('while changing the painter');
+        // The new painter already got the background but did not take the scene over: it should forget it too, and only once. The same goes for the
+        // old one, which has just been told to give it up.
+        for (const [from, to, when, wanted] of [['beside', 'float', 'back', 'back,drop'], ['float', 'beside', 'drop', 'drop']]) {
+            await start(b, ''); await load(b);
+            await b.run(`(api.addMove('beside',()=>t=>({y:4*Math.sin(t)})),show(${JSON.stringify(dark(FLOAT.replace('data-move="float"', `data-move="${from}"`)))}),api.scan(),1)`); await staged(b); await listen('s.remove();api.scan()', when);
+            await b.run(`(document.querySelector('[data-move]').dataset.move='${to}',api.refresh(document.querySelector('svg')),1)`); await left(`during the change of painter to ${to}`, wanted);
+        }
         quiet(b);
+    },
+    async 'the card disappears just when a scene changes painters: this scene and the next ones start all the same'(b) {
+        await start(b, dark(FLOAT)); await load(b); await staged(b);
+        await b.run(`(()=>{api.addMove('beside',()=>t=>({y:4*Math.sin(t)}));const P=Worker.prototype.postMessage;
+            Worker.prototype.postMessage=function(m,...x){P.call(this,m,...x);if(m.do==='drop'){Worker.prototype.postMessage=P;this.onmessage({data:{id:m.id,problem:'the card took the WebGL context away',lost:true}})}};
+            const s=document.querySelector('svg');s.querySelector('[data-move]').dataset.move='beside';api.refresh(s);return new Promise(done=>setTimeout(done,300))})()`);
+        await staged(b);
+        await b.run(`(document.body.insertAdjacentHTML('beforeend',${JSON.stringify(dark(FLOAT))}),api.scan(),1)`); await staged(b, 2);
     },
     async 'after building no bitmaps and no blob: addresses remain'(b) {
         const lost = dark(`${FLOAT}<symbol id="broken" viewBox="0 0 9 9"><image href="http://127.0.0.1:1/x.png" width="9" height="9"/></symbol><circle data-move="globe" data-map="#broken" cx="200" cy="150" r="60"/>`); // an error after the sprites have been drawn
@@ -2447,6 +2520,24 @@ const TESTS = {
         const most = Math.max(...both.map(([x, y]) => Math.abs(x - y)));
         if (most > 26) fail(`the sleeping scene is ${most.toFixed(0)} px away from the one that does not sleep: ${JSON.stringify(seen)}`); // a frame is 6 px
     },
+    async 'a page that forbids inline styles (CSP) gets its styles back, and nothing is reported'(b) {
+        await start(b, '');
+        const styles = await b.run(`(() => {
+            document.head.insertAdjacentHTML('beforeend', '<meta http-equiv="Content-Security-Policy" content="style-src-attr \\'none\\'">');
+            window.bans = []; addEventListener('securitypolicyviolation', e => bans.push(e.violatedDirective));
+            document.body.innerHTML = \`${dark(`<g data-when="night" id="night"><rect x="20" y="20" width="60" height="60" fill="#0f0"/></g>${FLOAT}`).replace(/ style="[^"]*"/, '')}\`;
+            const [svg, night] = [document.querySelector('svg'), document.querySelector('#night')];
+            svg.style.width = '600px'; svg.style.height = '450px'; svg.style.setProperty('--mine', '7'); night.style.display = 'none';
+            window.styles = () => [svg, night].map(el => el.getAttribute('style')).join(' | ');
+            return styles();
+        })()`);
+        await load(b); await staged(b); await b.run('(api.refresh(),1)'); await sleep(500); await staged(b);
+        const after = await b.run('styles()');
+        if (after !== styles) fail(`styles after the build: ${after} instead of ${styles}`);
+        const bans = await b.run('bans.join()');
+        if (bans) fail(`the CSP broken: ${bans}`);
+        quiet(b);
+    },
     async 'the author\'s mistakes: one warning with the value and the list, the bad motion stands still, and the rest of the scene works'(b) {
         const box = (attrs, inner = '') => `<g ${attrs}><rect x="150" y="150" width="20" height="20" fill="#0a5"/>${inner}</g>`;
         const mistakes = {
@@ -2455,6 +2546,7 @@ const TESTS = {
             'data-move="float" data-every="6s"': /data-every="6s": expected a number/,
             'data-move="spin" data-origin="50%"': /data-origin="50%": expected 2 numbers/,
             'data-move="keys" data-keys="0; 50 ypsilon:4; 100"': /unknown "ypsilon:4" in keyframe "50 ypsilon:4" \(known: x:number.*alpha:number/,
+            'data-move="keys" data-keys="0; 50 far:60; 100"': /unknown "far:60" .*at:number/,
             'data-move="keys" data-keys="0; 50 y:4 ease-inn; 100"': /unknown "ease-inn" .*\(known: linear.*bounce/,
             'data-move="keys" data-keys="0; 50 y:4/fast; 100"': /unknown "fast"/,
             'data-move="keys" data-keys="0; y:4; 100"': /keyframe "y:4" has to start with a percentage/,

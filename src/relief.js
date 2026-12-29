@@ -4,22 +4,30 @@ export const LOOSE = [3118,10,15,41,409,10,15,41,624,32,54,87,28,41,28,24,13,30,
 
 export function createEffects(the) {
     const { K, memory, alloc, floats, brief, release, clamp, W, H, TW, TH, cols, rows, tiles, dots, pointer, covering, fill, LEVEL, light_, move } = the;
-    // A box blur, horizontal or vertical (down): the sum of the window moves by a pixel, and past the edge the last one repeats. Vertically we go by
-    // rows, with a separate sum per column: jumping along columns would keep waiting for memory.
-    function blur(a, out, w, h, r, down) {
+    // The loops over all the pixels stand in separate, short functions: inside relief() Chrome went back to slow code on every further build.
+    /** The height 0..1 from the brightness of the bump picture, or from the opacity of the silhouette px. */
+    function rise(out, bump, px, k) {
+        for (let i = 0; i < out.length; i += 1, k += 4) out[i] = bump ? (bump[k] * .3 + bump[k + 1] * .59 + bump[k + 2] * .11) / 255 * (bump[k + 3] / 255) : px[k + 3] / 255;
+    }
+    function add(to, from, share) { for (let i = 0; i < to.length; i += 1) to[i] += from[i] * share; }
+    // A box blur, horizontal and vertical: the sum of the window moves by a pixel, and beyond the edge the last one repeats.
+    function across(a, out, w, r) {
         const size = 2 * r + 1;
-        if (!down) for (let from = 0; from < a.length; from += w) {
+        for (let from = 0; from < a.length; from += w) {
             const end = from + w - 1;
             let sum = 0;
             for (let i = -r; i <= r; i += 1) sum += a[from + clamp(i, 0, w - 1)];
             for (let i = from; i <= end; i += 1) { out[i] = sum / size; sum += a[Math.min(end, i + r + 1)] - a[Math.max(from, i - r)]; }
-        } else {
-            const sums = new Float64Array(w);
-            for (let i = -r; i <= r; i += 1) { const row = clamp(i, 0, h - 1) * w; for (let x = 0; x < w; x += 1) sums[x] += a[row + x]; }
-            for (let y = 0; y < h; y += 1) {
-                const [here, plus, minus] = [y * w, Math.min(h - 1, y + r + 1) * w, Math.max(0, y - r) * w];
-                for (let x = 0; x < w; x += 1) { out[here + x] = sums[x] / size; sums[x] += a[plus + x] - a[minus + x]; }
-            }
+        }
+    }
+    // Vertically we go row by row, with a separate sum for each column: jumping along columns would wait for memory all the time.
+    function down(a, out, w, h, r) {
+        const size = 2 * r + 1;
+        const sums = new Float64Array(w);
+        for (let i = -r; i <= r; i += 1) { const row = clamp(i, 0, h - 1) * w; for (let x = 0; x < w; x += 1) sums[x] += a[row + x]; }
+        for (let y = 0; y < h; y += 1) {
+            const [here, plus, minus] = [y * w, Math.min(h - 1, y + r + 1) * w, Math.max(0, y - r) * w];
+            for (let x = 0; x < w; x += 1) { out[here + x] = sums[x] / size; sums[x] += a[plus + x] - a[minus + x]; }
         }
     }
 
@@ -49,14 +57,14 @@ export function createEffects(the) {
                 const [a0, b0] = [Math.max(from, y - margin), Math.min(from + p.map.height, end + margin)];
                 const n = b0 - a0;
                 const [flat, sum, half, soft] = Array.from({ length: 4 }, () => new Float32Array(w * n));
-                for (let i = 0, k = (a0 - from) * w * 4; i < w * n; i += 1, k += 4) flat[i] = bump ? (bump[k] * .3 + bump[k + 1] * .59 + bump[k + 2] * .11) / 255 * (bump[k + 3] / 255) : px[k + 3] / 255;
+                rise(flat, bump, px, (a0 - from) * w * 4);
                 // Three widths of blur at once: a sharp edge and a gentle hump.
                 for (const [radius, share] of radii) {
                     for (const from of [flat, soft]) {
-                        blur(from, half, w, n, radius, false);
-                        blur(half, soft, w, n, radius, true);
+                        across(from, half, w, radius);
+                        down(half, soft, w, n, radius);
                     }
-                    for (let i = 0; i < sum.length; i += 1) sum[i] += soft[i] * share;
+                    add(sum, soft, share);
                 }
                 brief(() => K.normals(floats(sum), w, n, (p.steep ?? 1) * 16 * dots, ground + (y - j0) * w * 3, y - a0, end - a0));
                 release(flat, sum, half, soft);

@@ -13,7 +13,7 @@
  * Without JS, or after an error, the plain still SVG stays. With reduced motion the picture stands still, but also as a bitmap,
  * because an SVG alone can hold up scrolling for 160 ms when it enters the screen without help from the card.
  */
-import { EFFECTS, extras, EASE, GUST, MOVES, PERIOD, REST, SPARSE, cardless, crest, createPainter, hash, invert, local, mul, pose, upright } from './painter.js';
+import { EFFECTS, extras, EASE, GUST, MOVES, PERIOD, REST, SPARSE, cardless, crest, createPainter, hash, invert, lane, local, mul, pose, upright } from './painter.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const root = document.documentElement;
@@ -187,6 +187,7 @@ const onProblem = (id, text, lost) => {
     console.warn('wingbeat:', text);
     const s = byId(id);
     if (lost === 'scene') { s?.fail(); return; }
+    if (lost === 'again') { s?.build(true); return; }
     if (lost === 'memory') { if (s) s.plain = true; } else if (lost) card = glue = false; else pixelsUrl = null;
     if (s) { s.clear(lost === true); s.build(true); }
 };
@@ -258,11 +259,18 @@ const clerk = () => (workerBroken ? mainPainter() : crew.find(Boolean)?.tell || 
 const painters = () => [...crew.map(c => c?.tell), local_].filter(Boolean);
 const tellAll = (message) => { for (const tell of painters()) tell(message); };
 
+// Through cssText first, because setAttribute('style') breaks a CSP that forbids inline styles. On such a page the style came from a script, so it
+// returns letter for letter. One written in HTML the browser would put in its own notation, so that one goes back as text.
+const restyle = (el, style) => {
+    if (style === null) { el.removeAttribute('style'); return; }
+    el.style.cssText = style;
+    if (el.getAttribute('style') !== style) el.setAttribute('style', style);
+};
 /** Runs work while the element has a different style for a moment, then leaves it as it was. */
 function posed(el, css, work) {
     const style = el.getAttribute('style');
     for (const [name, value] of Object.entries(css)) el.style.setProperty(name, value, 'important');
-    try { return work(); } finally { if (style === null) el.removeAttribute('style'); else el.setAttribute('style', style); }
+    try { return work(); } finally { restyle(el, style); }
 }
 
 // ---------- copies of elements with their styles written in ----------
@@ -535,7 +543,8 @@ const keyframes = (text) => {
         if (Number.isNaN(key.at)) throw new Error(`data-keys: keyframe "${part}" has to start with a percentage, e.g. "40 y:-20"`);
         for (const word of rest) {
             const [, name, value, ease] = word.match(/^([^:]*):([^/]*)\/?(.*)$/) || [0, '', '', word];
-            const field = name === 'at' ? 'far' : name;
+            // far is an internal name, measured along the path; authors write at.
+            const field = { at: 'far', far: '' }[name] ?? name;
             if (ease && !Object.hasOwn(EASE, ease)) wrong(ease, Object.keys(EASE));
             if (!name) key.ease = ease;
             else if (!Object.hasOwn(REST, field) || !value || !Number.isFinite(Number(value))) wrong(word, Object.keys(REST).map(one => `${one === 'far' ? 'at' : one}:number`));
@@ -1018,7 +1027,7 @@ function dissect(svg, effects, pen) {
     // visible things. The same goes for things seen only in motion (sparks, a shock wave): data-move with style="display:none" written in.
     const states = [...svg.querySelectorAll('[data-when], [data-move][style*="display"], [data-move="frames"] > *')].map(el => [el, el.getAttribute('style'), el.dataset.when && getComputedStyle(el).opacity === '0']);
     for (const [el, , faded] of states) for (const [name, value] of [['display', 'inline'], ['visibility', 'visible'], ...(faded ? [['opacity', '1']] : [])]) el.style.setProperty(name, value, 'important');
-    try { visibly(svg, () => walk(svg.children, [], IDENTITY, -1, -1, null)); } finally { for (const [el, style] of states) if (style === null) el.removeAttribute('style'); else el.setAttribute('style', style); }
+    try { visibly(svg, () => walk(svg.children, [], IDENTITY, -1, -1, null)); } finally { for (const [el, style] of states) restyle(el, style); }
     // The nearest motion bends the piece if it is a wave. A motion that lies on a wave itself rides it rigidly (ride); one that changes only the
     // opacity waves along with it.
     const fades = n => n.when || (n.keys && n.draw === undefined && n.keys.every(k => Object.keys(k).every(name => /^(at|ease|own|alpha)$/.test(name))));
@@ -1059,47 +1068,96 @@ const apart = (list, nodes) => {
     return boxes.every((a, i) => boxes.slice(i + 1).every((b) => { const [x0, y0, x1, y1] = overlap(a, b); return x0 >= x1 || y0 >= y1; }));
 };
 
-// The moments of the period at which a motion is furthest from rest. Other motions are checked densely, over the whole period.
+// The reach of a motion is the set of poses at which the element is furthest: stages from the outermost to the innermost, and in each of them first
+// the separate places, then the samples of consecutive arcs.
 const ALL = Array.from({ length: 97 }, (_, k) => k / 96);
 /** A page's motion that takes a second argument watches the cursor, and one with a third follows scrolling. */
 const gazing = (move) => move?.length > 1;
 const steered = (move) => move?.length > 2;
-const FAR = { float: [0, .5], pulse: [0, .5], glow: [0], follow: [0], frames: [0] };
 // The cursor in the middle, on the edges and in the corners.
 const GAZE = Array.from({ length: 25 }, (_, k) => [k % 5 / 2 - 1, (k - k % 5) / 10 - 1]);
-/** The follow motion is linear: the left and right edges are enough, and when it tilts, every four degrees between them. */
-const tilts = ({ turn = 0 }) => { const n = Math.ceil(Math.abs(turn) / 4) || .5; return Array.from({ length: 4 * n + 2 }, (_, k) => [(k >> 1) / n - 1, k % 2 * 2 - 1]); };
 /**
- * Both ends of each of the 120 path segments: in a bend the nose reaches further than before it or after it. The flight takes a part of the period,
- * and during the pause nothing is visible.
+ * Keyframes. What counts is the path, not the time: values that share a curve travel together along a straight line, so the ends of the stretch are
+ * enough (back overshoots the target by a tenth), and with different curves every end is paired with every other; the same goes for s next to sx and
+ * sy, because they multiply. Only a rotation follows an arc: its samples are 6 degrees apart, and on them the element is larger by as much as the arc
+ * sticks out beyond the chord. When the scale changes together with the rotation, the arc bends both ways and there are more samples.
  */
-const legs = ({ idle }) => Array.from({ length: 240 }, (_, k) => ((k >> 1) + (k % 2 ? 1 - 1e-6 : 1e-6)) / 120 * (1 - idle));
+const steps = (keys, only = ['x', 'y', 'turn', 'sx', 'sy', 's']) => {
+    const runs = [[]];
+    keys.forEach((a, i) => {
+        const b = keys[i + 1] || a;
+        const [from, by, sets] = [{ ...REST, big: 1 }, {}, {}];
+        for (const name of only) {
+            const ease = a.own?.[name] || a.ease;
+            from[name] = a[name] ?? REST[name];
+            const way = ((b[name] ?? REST[name]) - from[name]) * (ease === 'step' || b.at <= a.at ? 0 : ease === 'back' ? 1.1 : 1);
+            // More than two turns is simply the whole circle.
+            const wheel = name === 'turn' && Math.abs(way) > 720;
+            by[name] = wheel ? 360 : way;
+            if (way) (sets[wheel || (name === 's' && (by.sx || by.sy)) ? name : ease] ||= []).push(name);
+        }
+        let spots = [from];
+        for (const names of Object.values(sets).sort((p, q) => p.includes('turn') - q.includes('turn'))) {
+            const at = (q, v, big = 1) => { const p = { ...q, big }; for (const name of names) p[name] += by[name] * v; return p; };
+            const scales = names.filter(name => name[0] === 's');
+            const arc = names.includes('turn') && Math.abs(by.turn) / 6;
+            const n = Math.ceil(arc + 9 * Math.sqrt(arc * Math.max(0, ...scales.map(name => Math.abs(by[name])))));
+            for (const q of spots) for (const big of [1.002, .998].slice(0, n && scales.length + 1)) runs.push(Array.from({ length: n + 1 }, (_, k) => at(q, k / n, big)));
+            // The ends, and the place where the scale passes through zero, see prune().
+            const ends = [0, 1, ...scales.map(name => -from[name] / by[name]).filter(v => v > 0 && v < 1)];
+            spots = spots.flatMap(q => ends.map(v => at(q, v)));
+        }
+        runs[0].push(...spots);
+    });
+    for (const p of runs.flat()) for (const name of ['sx', 'sy']) p[name] *= p.s * p.big;
+    return runs;
+};
 /**
- * Keyframes: every segment densely, even if it lasts a hundredth of the period. One in which nothing changes place needs checking only once. In
- * elevenths, because that is where bounce bounces.
+ * Places on a path: the ends of the stretches of the flight's timetable, and the corners the element passes, from both sides, because the nose
+ * reaches further there than before or after them. Each one once, even if the element comes back.
  */
-const steps = ({ keys }) => [0, ...keys.flatMap((a, i) => {
-    const b = keys[i + 1] || a;
-    const by = ['x', 'y', 's', 'sx', 'sy', 'turn', 'far'].map(name => Math.abs((b[name] ?? REST[name]) - (a[name] ?? REST[name])));
-    const n = by.some(Boolean) ? 11 * Math.ceil(Math.max(2, 9 * (b.at - a.at), by[5] / 44, 44 * by[6])) : 1;
-    // Just after the start and just before the end, because there may be a jump there, and rounding picks now one side of it, now the other.
-    return Array.from({ length: n + 1 }, (_, k) => a.at + (b.at - a.at) * k / n + (k ? k === n ? -1e-9 : 0 : 1e-9));
-}), 1].filter(k => k >= 0 && k <= 1);
+const legs = (n) => {
+    const at = lane(n);
+    const all = n.points.length / 2 - 1;
+    let way = 1;
+    const list = [];
+    const parts = (n.keys || [{ far: 0 }, { far: 1 }]).map((a, i, keys) => {
+        const by = (keys[i + 1] || a).far - a.far;
+        const ease = a.own?.far || a.ease;
+        const to = a.far + by * (ease === 'step' ? 0 : ease === 'back' ? 1.1 : 1);
+        way = Math.sign(by) || way;
+        list.push(at(a.far, way), at(to, way));
+        return [Math.min(a.far, to), Math.max(a.far, to), way];
+    });
+    // A corner often falls exactly at the end of a stretch (at:50), and 60/120 and the computed 0.5 differ in the last digit.
+    for (let i = 0; i < all; i += 1) for (const to of [1, -1]) if (parts.some(([lo, hi, d]) => d === to && lo < i / all + 1e-9 && i / all - 1e-9 < hi)) list.push(at(i / all - 1e-9, to), at(i / all + 1e-9, to));
+    return [list];
+};
+// Between which moments of the period the whole path lies. A new motion that is not listed here has to go one way only.
+const SPAN = { float: [0, .5], pulse: [0, .5], sway: [-.25, .25] };
 const poses = (n) => {
-    const own = custom[n.kind];
-    // Several turns reach as far as one.
-    const move = own?.(n) || MOVES[n.kind](n.kind === 'spin' && Math.abs(n.by) > 360 ? { ...n, by: 360 } : n);
-    if (n.kind === 'blink' && !own) return [{}, { sy: 1 - (n.by ?? .9) }]; // the eye open and closed: the moment of the blink is different every time
-    if (n.gust) return ALL.map(k => ({ turn: GUST * (n.by ?? 4) * Math.sin(k * 2 * Math.PI) })); // the strongest gust
-    const looks = n.kind === 'follow' && !own ? tilts(n) : own && gazing(move) ? GAZE : [[0, 0]];
-    const both = steered(move) && ALL.filter((_, i) => i % 4 < 1); // every moment at every scroll position
-    const all = both || (!own && (FAR[n.kind] || (n.keys ? steps(n) : n.kind === 'path' && legs(n)))) || ALL;
-    // Denser with the cursor in the middle.
-    const some = (list, x, y) => (x || y ? list.filter((_, i) => i % 4 < 1) : list);
-    return looks.flatMap(([x, y]) => some(both || [0], x, y).flatMap(to => some(all, x, y).map(k => move(n.kind === 'cue' || n.kind === 'scroll' ? k : n.every * k, { x, y }, to))));
+    const { kind, keys, every } = n;
+    // With a negative data-delay the motion begins before its own zero.
+    const since = Math.max(1e-9 - 1, Math.min(0, n.delay / every));
+    if (custom[kind]) {
+        const move = custom[kind](n);
+        // With the cursor away from the middle, and with scrolling: every fourth moment.
+        const some = (list, x, y) => (x || y ? list.filter((_, i) => i % 4 < 1) : list);
+        const both = steered(move) ? some(ALL, 1) : [0];
+        return [[(gazing(move) ? GAZE : [[0, 0]]).flatMap(([x, y]) => some(both, x, y).flatMap(to => some(steered(move) ? both : ALL, x, y).map(k => move(every * (since + (1 - since) * k), { x, y }, to))))]];
+    }
+    if (kind === 'path') return keys ? [steps(keys, ['x', 'y']), legs(n), steps(keys, ['turn', 'sx', 'sy', 's'])] : [legs(n)];
+    if (keys) return [steps(keys)];
+    if (kind === 'blink') return [[[{}, { sy: 1 - (n.by ?? .9) }]]]; // the eye open and closed: the moment of the blink is different every time
+    // The strongest gust.
+    const move = MOVES[kind]({ ...n, force: n.gust ? GUST : 1 });
+    if (kind === 'orbit') return [[[], ALL.map(k => move(every * k))]];
+    // The others go along a straight line or turn one way, and those that follow the cursor also move vertically on their own.
+    const [a, b] = (SPAN[kind] || [since, 1 - 1e-9]).map((k, i) => move(every * k, { x: 2 * i - 1, y: 2 * i - 1 }));
+    return [steps([{ ...a, at: 0, ease: 'linear', own: { y: 'ease' } }, { ...b, at: 1 }])];
 };
 // A motion -> the matrices of its poses: all the pieces it carries ask for the same ones, and in the next build the motions are new.
-const path = (n, { paths }) => paths.get(n) || paths.set(n, poses(n).map(p => local(n, p))).get(n);
+const path = (n, { paths }) => paths.get(n) || paths.set(n, poses(n).map(runs => runs.map(run => run.map(p => local(n, p))))).get(n);
 const spot = ({ rest: m, origin: [x, y] }) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; // the pivot in the coordinates of the picture
 // The area a piece can move over: the canvas is only as large as it has to be.
 function reach(piece, nodes) {
@@ -1136,8 +1194,7 @@ function reach(piece, nodes) {
             if (below) { const steep = Math.atan(by * (7.5 * (n.waves ?? 1) + 1.6) / (n.box[3 - k] || 1)) * 180 / Math.PI; box = [-1, -.5, 0, .5, 1].map(q => spread(box, pose({ turn: q * steep }, spot(below)))).reduce(join); }
             continue;
         }
-        const from = box;
-        box = path(n, nodes).reduce((sum, m) => join(sum, spread(from, m)), EMPTY);
+        box = path(n, nodes).reduceRight((from, runs) => runs.flat().reduce((sum, m) => join(sum, spread(from, m)), EMPTY), box);
     }
     return box;
 }
@@ -1167,17 +1224,24 @@ function prune(p, nodes, frame, dot) {
     if (!moves.every(n => MOVES[n.kind] && !custom[n.kind])) return; // waves, specks and the page's own motions: not known precisely enough
     // From the root down: which part of this group's coordinates is seen through the frame at any moment.
     let seen = frame;
-    for (const n of moves) {
-        const boxes = path(n, nodes).map(m => spread(seen, invert(m)));
-        // Between the dense samples a motion may have swung out by another half of its largest step.
-        const hop = boxes.length < ALL.length ? 0 : Math.max(...boxes.slice(1).flatMap((b, i) => b.map((v, k) => Math.abs(v - boxes[i][k])))) / 2;
-        const [x0, y0, x1, y1] = boxes.reduce(join);
-        seen = [x0 - hop, y0 - hop, x1 + hop, y1 + hop];
+    for (const n of moves) for (const runs of path(n, nodes)) {
+        // In the coordinates of the motion itself: there each axis is counted separately, so even when the place changes together with the scale, one
+        // sees furthest at the ends of the path.
+        const own = spread(seen, n.back);
+        seen = spread(runs.map((run, j) => {
+            const boxes = run.map(m => spread(own, mul(n.back, mul(invert(m), n.rest))));
+            // Between the samples of an arc the motion goes out by a fraction of the largest step at most.
+            const hop = j && Math.max(...boxes.flatMap((b, i) => b.map((v, k) => Math.abs(v - (boxes[i - 1] || b)[k])))) / 16;
+            const [x0, y0, x1, y1] = boxes.reduce(join, EMPTY);
+            return [x0 - hop, y0 - hop, x1 + hop, y1 + hop];
+        }).reduce(join), n.rest);
     }
+    // The scale passed through zero: just before it and just after it everything is visible.
+    if (!seen.every(v => Math.abs(v) < 1e9)) return;
     if (p.frame) { seen = spread(seen, invert(p.frame)); dot /= Math.sqrt(Math.abs(p.frame[0] * p.frame[3] - p.frame[1] * p.frame[2])); }
     let [x0, y0, x1, y1] = overlap(edges(p), [seen[0] - 3 * dot, seen[1] - 3 * dot, seen[2] + 3 * dot, seen[3] + 3 * dot]);
     if (x1 <= x0 || y1 <= y0) [x0, y0, x1, y1] = [p.x, p.y, p.x + dot, p.y + dot]; // never visible
-    if ((x1 - x0) * (y1 - y0) < .9 * p.w * p.h) Object.assign(p, { cut: true, x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); // a NaN from a motion with scale 0 trims nothing
+    if ((x1 - x0) * (y1 - y0) < .9 * p.w * p.h) Object.assign(p, { cut: true, x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
 }
 
 // ---------- drawing the master into a bitmap ----------
@@ -1769,6 +1833,7 @@ class Scene {
         if (css.opacity !== '0' || svg.matches('.is-shown') || paused || reduced.matches || level > 4) this.enter(true);
         let sent = false;
         let spare; // the new painter, until it takes the scene over
+        const late = [];
         try {
             const full = { x: 0, y: 0, w, h };
             const { view, crop } = fit(svg, width, height, dots, full);
@@ -1904,10 +1969,14 @@ class Scene {
             check();
             let past;
             if (leaving) {
-                const heard = signals.get(svg);
-                past = await ask(this.tell, { do: 'drop', id: this.id });
+                // From now on the scene has no painter: whatever would go to it waits, and goes to the new one right after the scene, in the same
+                // order.
+                const { tell } = this;
+                this.tell = (...message) => { late.push(message); };
+                past = await ask(tell, { do: 'drop', id: this.id });
+                // If the build failed in the meantime (the card took the context away), the next one must not ask a queue that nobody reads.
+                this.tell = undefined;
                 check();
-                if (past && signals.get(svg) !== heard) past.nodes = []; // at that one moment the signal found no painter: straight to the final pose
                 this.tell = painter;
                 this.onMain = painter === local_;
                 spare = null;
@@ -1957,7 +2026,8 @@ class Scene {
             const canvas = !fresh ? undefined : this.onMain ? this.canvas : this.canvas.transferControlToOffscreen();
             this.tell({ do: 'scene', id: this.id, canvas, data }, [canvas, sheet, ...extra].filter(Boolean));
             sent = true;
-            if (this.held !== undefined) this.tell({ do: 'seek', id: this.id, time: this.held });
+            for (const message of late) painter(...message);
+            if (this.held !== undefined) this.freeze(this.held);
             if (job !== this.job) return; // the page's own motion crashed on this first frame
             (this.image || svg).after(this.canvas);
             // Columns, a link inside a line, display: contents: left and top do not count the same everywhere. We correct by as much as the layer
@@ -1983,6 +2053,9 @@ class Scene {
             this.fail();
         } finally { if (!sent) { pen.free(); spare?.({ do: 'drop', id: this.id }); } }
     }
+
+    /** held: undefined when the picture moves, null when it stands at the current moment and the painter has not yet said at which second that is. */
+    freeze(time) { ask(this.tell, { do: 'seek', id: this.id, time }).then((at) => { if (this.held === null) this.held = at; }, () => {}); }
 
     /** Only the SVG remains, still, until someone calls refresh(). */
     fail() { this.clear(); this.svg.classList.remove('is-waiting'); this.svg.classList.add('is-shown'); this.failed = true; }
@@ -2260,10 +2333,10 @@ function hold(on) {
     label();
 }
 /** Stops the picture at the given second, also when it leaves the screen and returns; seek(svg, false) lets it go on. */
-export const seek = (svg, time) => {
+export const seek = (svg, time = null) => {
     const s = scenes.get(svg);
     if (s) s.held = time === false ? undefined : time; // also for a scene that is yet to be built
-    s?.tell?.({ do: 'seek', id: s.id, time });
+    if (s?.tell) s.freeze(time);
     return s?.pixels;
 };
 /**

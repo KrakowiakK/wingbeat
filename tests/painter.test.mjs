@@ -4,7 +4,7 @@
 //
 //   node tests/painter.test.mjs [part of a test name] [seed] [rounds];
 //   MOTION=directory checks another copy of the engine, SHOTS=directory saves the images that differ
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 let clock = 5000;
@@ -27,7 +27,8 @@ Object.assign(globalThis, {
 });
 const cutout = ({ data, width }, x, y, w, h) => { const out = new Uint32Array(w * h); const px = new Uint32Array(data.buffer); for (let r = 0; r < h; r += 1) out.set(px.subarray((y + r) * width + x, (y + r) * width + x + w), r * w); return { data: new Uint8ClampedArray(out.buffer), width: w, height: h }; };
 const url = (file) => (process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/${file}`) : new URL(`../src/${file}`, import.meta.url)).href;
-const { EASE, MOVES, REST, createPainter, extras } = await import(url('painter.js'));
+const engine = await import(url('painter.js'));
+const { EASE, MOVES, REST, createPainter, extras, invert, local } = engine;
 
 const run = (frames = 1, ms = 1000 / 60) => {
     for (; frames > 0; frames -= 1) {
@@ -97,7 +98,7 @@ function stage(painter) {
     const files = ({ pieces }) => extras(pieces.map(p => p.fx), pieces.some(p => p.draw)).map(name => url(`${name}.js`));
     const send = ({ back, ...data }) => { const mine = fresh ? canvas : undefined; fresh = false; return tell('scene', { canvas: mine, data: { x: 0, y: 0, card: false, pixels: url('pixels.js'), extras: files(data), ...data } }); };
     const build = (data) => { tell('back', { layers: [data.back] }); return send(data); };
-    return { events, paint, canvas, tell, send, build, renew() { fresh = true; }, get px() { return canvas.px.slice(); }, get drawn() { return paint({ do: 'count' }).drawn; }, exact(time) { tell('seek', { time }); return canvas.px.slice(); } };
+    return { id, events, paint, canvas, tell, send, build, renew() { fresh = true; }, get px() { return canvas.px.slice(); }, get drawn() { return paint({ do: 'count' }).drawn; }, exact(time) { tell('seek', { time }); return canvas.px.slice(); } };
 }
 const show = async (data, painter) => { const s = stage(painter); await s.build(data); if (s.events.length) fail(s.events[0].text); return s; };
 
@@ -132,6 +133,16 @@ function dice(seed) {
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
     const int = (a, b) => Math.floor(a + rnd() * (b - a + 1));
     return { rnd, int, real: (a, b) => a + rnd() * (b - a), pick: list => list[int(0, list.length - 1)], maybe: (chance, pose) => (rnd() < chance ? pose : {}), get seed() { return seed; } };
+}
+/** Just the reckoning of the reach, cut out of motion.js, because the whole file cannot be loaded without a page. */
+function reaches() {
+    const text = readFileSync(new URL(url('motion.js')), 'utf8');
+    const part = (from, to) => { const [a, b] = [from, to].map(mark => text.search(mark.replaceAll(' = ', ' ?= ?'))); if (a < 0 || b < a) fail(`motion.js has no “${from}” before “${to}”`); return text.slice(a, b); };
+    return new Function('engine', `const { ${text.match(/import ?\{([^}]*)\} ?from ?'\.\/painter\.js'/)[1]} } = engine; const custom = {};
+        ${part('const IDENTITY = ', 'const find = ')} ${part('const ALL = ', 'const breath = ')}
+        // The list of motions remembers the poses, as in a scene that is being built.
+        const fresh = (f, at) => (...all) => { all[at].paths = new Map(); return f(...all); };
+        return { reach: fresh(reach, 1), prune: fresh(prune, 1), poses };`)(engine);
 }
 /**
  * A random scene. kinds: which motions, special: how often an effect, specks or a wave, lazy: how often a motion stops for a moment, effects: whether
@@ -287,14 +298,17 @@ const CLOCKS = [
     ['path', { every: 4, points: trail, turn: true, keys: keys([0], [.2, { far: 1 }], [.6, { far: 1, own: { far: 'step' } }], [.61, { far: .3 }], [.7]) }, .5],
 ];
 
-async function webkit() {
+/** The pixel painter in another browser: it chooses its way to the screen by the browser's name. */
+async function pixelsFor(name, userAgent) {
     const was = navigator;
     const set = (value) => Object.defineProperty(globalThis, 'navigator', { value, configurable: true, writable: true });
-    set({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15' });
-    const safari = `${url('pixels.js')}?safari`;
-    try { await import(safari); } finally { set(was); }
-    return safari;
+    set({ userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) ${userAgent}` });
+    const file = `${url('pixels.js')}?${name}`;
+    try { await import(file); } finally { set(was); }
+    return file;
 }
+const webkit = () => pixelsFor('safari', 'Version/26.0 Safari/605.1.15');
+const chrome = () => pixelsFor('chrome', 'Chrome/143.0.0.0 Safari/537.36');
 
 const TESTS = {
     async 'extras: only the families needed, the grid once and before the fields'() {
@@ -355,6 +369,89 @@ const TESTS = {
             if (seen.indexOf(1) !== Math.floor(((t % 1 + 1) % 1) * 4) || seen.reduce((a, b) => a + b) !== 1) fail(`frames at ${t.toFixed(2)} s: ${seen}`);
         }
     },
+    async 'the reach of a motion: the canvas covers every moment of random keyframes, and a trimmed piece has everything that ever comes into the frame'() {
+        const { reach, prune, poses } = reaches();
+        const { rnd, int, real, pick, maybe } = dice(Number(process.argv[3] || 7));
+        const spans = { x: [-300, 300], y: [-300, 300], turn: [-900, 900], s: [-1, 1.6], sx: [-1.2, 1.5], sy: [.1, 1.5], far: [0, 1] };
+        const plan = (names) => {
+            let at = 0;
+            const length = int(2, 7);
+            return Array.from({ length }, (_, i) => {
+                const key = { at, ease: pick(Object.keys(EASE)), own: {} };
+                for (const name of names) {
+                    if (rnd() < .7 || name === 'far') key[name] = real(...spans[name]) * (name === 'turn' ? pick([.03, .2, 1]) : 1);
+                    if (rnd() < .3) key.own[name] = pick(Object.keys(EASE));
+                }
+                at = i === length - 2 ? 1 : Math.min(1, at + real(.005, 1.4 / length));
+                return key;
+            });
+        };
+        const make = (_, i) => {
+            const kind = pick(['keys', 'keys', 'keys', 'cue', 'path', 'spin', 'sway', 'orbit']);
+            const [size, squash, lean] = [real(.4, 1.6), pick([1, real(.3, 1)]), real(-Math.PI, Math.PI)];
+            const rest = pick([I, [size * Math.cos(lean), size * Math.sin(lean), -size * squash * Math.sin(lean), size * squash * Math.cos(lean), real(-100, 100), real(-100, 100)]]);
+            const names = Object.keys(spans).filter(name => (name === 'far' ? kind === 'path' : rnd() < .4));
+            const [wide, high, bend] = [real(-300, 300), real(-300, 300), real(1, 4)];
+            const points = Array.from({ length: 121 }, (_x, k) => [wide * Math.sin(k / 120 * bend), high * (1 - Math.cos(k / 70 * bend))]).flat();
+            return node(kind, { every: real(1, 20), delay: pick([0, 0, real(-6, 0)]), origin: [real(-600, 600), real(-600, 600)], rest, back: invert(rest), parent: i - 1,
+                ...((/keys|cue/.test(kind) || (kind === 'path' && rnd() < .8)) && { keys: plan(names) }), ...(kind === 'path' && { points, turn: rnd() < .6, idle: pick([0, .5]) }), ...maybe(/spin|sway/.test(kind) ? .8 : 0, { by: real(-200, 200) }), ...(kind === 'orbit' && { rx: real(5, 200), ry: real(5, 200), angle: pick([undefined, real(0, 360)]) }) });
+        };
+        /** The real poses, densely on every stretch of keyframes; just after the beginning and just before the end, because there may be a jump there. */
+        const moments = (n) => {
+            const move = MOVES[n.kind](n);
+            const cuts = n.keys?.map(key => key.at) || [Math.max(-1, Math.min(0, n.delay / n.every)), 0, 1];
+            return cuts.slice(1).flatMap((b, i) => (b > cuts[i] ? Array.from({ length: 201 }, (_, k) => cuts[i] + (b - cuts[i]) * Math.max(1e-7, Math.min(1 - 1e-7, k / 200))) : []))
+                .map(k => move(n.kind === 'cue' ? k : n.every * k)).filter(p => p.alpha !== 0).map(p => local(n, p)); // in the pause between flights nothing shows
+        };
+        const joined = list => list.reduce(([a, b, c, d], [e, f, g, h]) => [Math.min(a, e), Math.min(b, f), Math.max(c, g), Math.max(d, h)]);
+        const short = (has, wanted) => Math.max(has[0] - wanted[0], has[1] - wanted[1], wanted[2] - has[2], wanted[3] - has[3]);
+        for (let round = 0; round < Number(process.argv[4] || 1500); round += 1) {
+            const nodes = Array.from({ length: int(1, 3) }, make);
+            const all = nodes.map(moments);
+            const what = () => `case ${round}: ${JSON.stringify(nodes.map(({ points, ...n }) => n))}`;
+            const [w, h] = [real(10, 600), real(10, 600)];
+            const piece = { x: real(-600, 600), y: real(-600, 600), w, h, node: nodes.length - 1 };
+            const wanted = all.reduceRight((box, list) => joined(list.map(m => spread(box, m))), [piece.x, piece.y, piece.x + w, piece.y + h]);
+            const miss = short(reach(piece, nodes), wanted);
+            if (!(miss < .5)) fail(`the canvas is too small by ${miss.toFixed(1)}, ${what()}`);
+            // A large piece in a small frame. The smaller the scale, the more is visible, so what is missing is counted in units of the frame.
+            const big = { x: real(-2000, 0), y: real(-2000, 0), w: real(1000, 4000), h: real(1000, 4000), node: 0 };
+            const whole = [big.x, big.y, big.x + big.w, big.y + big.h];
+            const frame = [0, 0, real(200, 1400), real(200, 900)];
+            prune(big, nodes.slice(0, 1), frame, .01);
+            const has = [big.x, big.y, big.x + big.w, big.y + big.h];
+            for (const m of all[0]) {
+                const seen = spread(frame, invert(m)).map((v, i) => (i < 2 ? Math.max : Math.min)(v, whole[i]));
+                const lost = seen[2] > seen[0] && seen[3] > seen[1] ? short(has, seen) * Math.min(1, Math.hypot(m[0], m[1])) : 0;
+                if (lost > .5) fail(`${lost.toFixed(1)} cut off from what shows in the frame, ${what()}`);
+            }
+        }
+        // The reach depends on the path, not on the number of keyframes times the length of the flight.
+        const points = Array.from({ length: 242 }, (_, i) => i);
+        const flight = poses(node('path', { points, turn: true, keys: Array.from({ length: 80 }, (_, i) => ({ at: i / 79, ease: 'linear', far: i % 2 })) })).flat(2).length;
+        if (flight > 1000) fail(`80 flights there and back: ${flight} poses`);
+        // A flight that begins or ends exactly at a corner: a roof with its ridge halfway, and a U-turn on it.
+        const roof = Array.from({ length: 121 }, (_, i) => [10 * i, 10 * Math.abs(i - 60)]).flat();
+        for (const [from, to] of [[.5, 0], [0, .5], [.5, 1], [1, .5]]) {
+            const turning = node('path', { points: roof, turn: true, keys: keys([0, { far: from }], [1, { far: to }]) });
+            const miss = short(reach({ x: 0, y: -5, w: 80, h: 10, node: 0 }, [turning]), joined(moments(turning).map(m => spread([0, -5, 80, 5], m))));
+            if (miss > .5) fail(`a flight from ${from} to ${to} cut off at a corner by ${miss.toFixed(1)}`);
+        }
+        // When everything travels together, the canvas is no larger than the path.
+        const slide = node('keys', { origin: [5, 5], keys: keys([0, { x: -50, y: 7, s: .5 }], [.4, { x: 200, y: 90, s: 2 }], [1, { turn: 90 }]) });
+        const spare = short(joined(moments(slide).map(m => spread([0, 0, 10, 10], m))), reach({ x: 0, y: 0, w: 10, h: 10, node: 0 }, [slide]));
+        if (spare > .5) fail(`the canvas is ${spare.toFixed(1)} larger than the path`);
+    },
+    async 'an opaque canvas appears only together with the image, because an empty one is black'() {
+        const s = stage();
+        const real = s.canvas.getContext;
+        let bare = false;
+        // This promise runs as soon as the painter gives control away, that is, before the browser could show the canvas.
+        s.canvas.getContext = (...how) => { Promise.resolve().then(() => { bare ||= !s.canvas.puts; }); return real(...how); };
+        await s.build(scene(200, 120, [10, 20, 30], [{ x: 20, y: 20, w: 40, h: 40, fill: [250, 200, 0] }], [], { card: false }));
+        if (!s.canvas.puts) fail('the scene painted nothing');
+        if (bare) fail('the canvas was already opaque and still empty');
+    },
     async 'route: on an open one the object fades at the ends, on a closed one the joint does not show'() {
         const ring = Array.from({ length: 121 }, (_, i) => [60 * Math.cos(i / 60 * Math.PI), 60 * Math.sin(i / 60 * Math.PI)]).flat();
         for (const [what, points, edge] of [['open', ring.slice(0, 182), 0], ['closed', ring, 1]]) {
@@ -402,6 +499,66 @@ const TESTS = {
             run(60);
             if (s.canvas.puts < 30) fail(`the neighbouring scene got ${s.canvas.puts} frames`);
             if (bad.events.length !== 1 || bad.events[0].lost !== 'scene') fail(`reports: ${JSON.stringify(bad.events)}`);
+        }
+    },
+    async 'a kernel that failed (Safari): the scene comes back on a freshly compiled one, at the same moment, and after a second error the SVG remains'() {
+        const { compile, instantiate } = WebAssembly;
+        const make = () => scene(200, 100, NIGHT, [{ fx: 'aurora', zone: [0, 0, 200, 60] }, { x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 60, y: 50, w: 20, h: 20, fill: GREEN, node: 1 }, { x: 10, y: 70, w: 20, h: 20, fill: [0, 0, 255], node: 2 }],
+            [node('float', { by: 30, every: 2 }), node('cue', { cue: 'a', every: 1, keys: keys([0], [1, { x: 90 }]) }), node('when', { when: ['night'] })], { state: 'day' });
+        for (const ill of [1, 2]) { // how many times in a row the browser compiles badly
+            const born = new Map(); // a module -> which compilation of that code it is
+            const times = new Map();
+            let [due, calls, gate] = [false, 0, null];
+            WebAssembly.compile = async (code) => { const module = await compile(code); times.set(code.length, (times.get(code.length) || 0) + 1); born.set(module, times.get(code.length)); return module; };
+            WebAssembly.instantiate = async (module, env) => {
+                const K = await instantiate(module, env);
+                const bad = born.get(module) <= ill;
+                gate?.taken();
+                await gate?.open;
+                return { exports: { ...K.exports, ...(K.exports.spread && { spread(...how) { calls += 1; if (due && bad) throw new WebAssembly.RuntimeError('Out of bounds memory access'); K.exports.spread(...how); } }) } };
+            };
+            try {
+                const s = stage();
+                await s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}` });
+                const [well, next] = [await show(make()), await show(make(), s)];
+                for (const q of [s, well]) q.tell('play', { name: 'a' });
+                run(20);
+                // A build already under way took the ill kernel: it must not get to painting and use up the only repair.
+                let [late, release] = [];
+                await new Promise((taken) => { gate = { taken, open: new Promise((r) => { release = r; }) }; late = s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}` }); });
+                gate = null;
+                due = true;
+                let last;
+                for (let i = 0; i < 20 && !s.events.length; i += 1) { last = s.px; run(); }
+                release();
+                await late;
+                if (s.events.length > 1) fail(`a build that was already under way: ${JSON.stringify(s.events[1])}`);
+                if (s.events.map(e => e.lost).join() !== 'again') fail(`reports: ${JSON.stringify(s.events)}`);
+                const { sized, puts } = s.canvas;
+                same(s.px, last, 0, 0, 'the canvas after the error', 200);
+                for (const q of [s, well]) q.tell('state', { to: 'night' });
+                for (const q of [s, well]) q.tell('play', { name: 'a', back: true });
+                await s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}`, state: 'night', cues: { a: false } });
+                if (s.canvas.sized !== sized) fail('the canvas was cleared');
+                if (ill > 1) {
+                    if (s.events.map(e => e.lost).join() !== 'again,scene') fail(`after the second error: ${JSON.stringify(s.events)}`);
+                    const drawn = next.canvas.puts;
+                    run(20);
+                    if (s.canvas.puts !== puts || next.canvas.puts < drawn + 10) fail('the scene paints after the second error, or its neighbour stands still');
+                    continue;
+                }
+                for (const frames of [0, 15]) {
+                    run(frames);
+                    same(s.exact(), well.exact(), 0, 0, `${frames} frames after the return`, 200);
+                    for (const q of [s, well]) q.tell('seek', { time: false });
+                }
+                if (s.events.length > 1 || !calls) fail(JSON.stringify(s.events));
+                // The build itself may fail too. A scene that has already been repaired is left as an SVG on its own, and the rest of the page does
+                // not lose the pixel painter.
+                WebAssembly.instantiate = async () => { throw new WebAssembly.RuntimeError('Out of bounds memory access'); };
+                await s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}` });
+                if (s.events.map(e => e.lost).join() !== 'again,scene') fail(`an error in a build after the repair: ${JSON.stringify(s.events)}`);
+            } finally { Object.assign(WebAssembly, { compile, instantiate }); }
         }
     },
     async 'a state and a signal sent while building are not lost'() {
@@ -655,6 +812,26 @@ const TESTS = {
             await check('snow ' + w, w, h, nodes.map((_, i) => ({ x: (i + .5) * w / n, y: 0, w: 4, h: 4, fill: RED, node: i })), nodes);
         }
     },
+    async 'Chrome: a frame with a change over a large part of the image goes out whole, but shows nothing that is still waiting'() {
+        const pixels = await chrome();
+        const swarm = { fx: 'swarm', zone: [60, 0, 580, 480], node: -1, every: 3, count: 400 };
+        const movers = (n, w) => [Array.from({ length: n }, (_, i) => ({ x: i * 337 % (w - 40), y: i * 97 % 440, w: 24, h: 24, fill: RED, node: i })), Array.from({ length: n }, (_, i) => node('float', { by: 40, every: 2 + i / n }))];
+        const crowd = movers(48, 640);
+        for (const [name, w, pieces, nodes, whole] of [['few', 1280, ...movers(4, 1280), 0], ['many', 1280, ...movers(90, 1280), 1], ['swarm', 640, [...crowd[0], swarm], crowd[1], 1]]) {
+            const make = () => scene(w, 480, hills, pieces.map(p => ({ ...p })), nodes.map(n => ({ ...n })));
+            const [one, two] = [await show(make()), await show({ ...make(), pixels })];
+            for (let k = 0; k < 60; k += 1) {
+                const band = { from: 0, to: k % 20 > 10 ? .8 : 1 };
+                for (const s of [one, two]) s.tell('show', { on: true, ...band });
+                const { puts, area } = two.canvas;
+                run();
+                same(one.px, two.px, 0, 0, `${name}, frame ${k}`, w);
+                const all = two.canvas.puts === puts + 1 && two.canvas.area === area + w * 480;
+                if (k > 2 && k < 10 && all !== !!whole) fail(`${name}, frame ${k}: ${two.canvas.puts - puts} calls, ${two.canvas.area - area} pixels`);
+            }
+            for (const s of [one, two]) s.tell('drop');
+        }
+    },
     async 'a swarm outside the visible band: when the band returns, there are no old points on it'() {
         const s = await show(scene(1280, 480, NIGHT, [{ fx: 'swarm', zone: [240, 0, 1040, 480], node: -1, every: 7, count: 40 }]));
         for (let k = 1; k < 16; k += 1) {
@@ -841,23 +1018,61 @@ const TESTS = {
         await s.build({ ...make(), scrolled: 1 }); if (where() > mid + 50) fail(`after the rebuild it jumped from ${mid} to ${where()}`);
         run(150); like('arrived', 210);
         s.tell('scroll', { to: 0 }); run(3); s.tell('hold', { on: true }); s.tell('scroll', { to: .5 }); like('scrolled while paused', 110);
+        s.tell('hold', { on: false }); s.tell('scroll', { to: 1 }); run(6); const here = where();
+        s.tell('hold', { on: true }); s.tell('seek', { time: 3 }); like('seek while paused', here);
+        s.tell('scroll', { to: 0 }); like('scrolled while paused after seek', 10);
+        s.tell('hold', { on: false }); s.tell('seek', { time: false }); s.tell('scroll', { to: 1 }); run(6); s.tell('slow', { to: 5 }); like('level 5', 210);
     },
-    async 'a scene taken over from another painter: a motion on a signal goes on, and a signal while building is not lost'() {
-        const make = () => scene(300, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [node('cue', { cue: 'p', every: 1, delay: .1, keys: keys([0], [1, { x: 200 }]) })]);
-        for (const [what, again, least, most] of [['halfway there', false, 100, 130], ['the signal anew', true, 10, 60]]) {
-            const old = await show(make());
-            old.tell('play', { name: 'p' }); run(35);
-            const s = stage();
-            s.tell('back', { layers: [make().back] });
-            const built = s.send({ ...make(), cues: { p: true }, past: structuredClone(old.tell('drop')) });
-            if (again) s.tell('play', { name: 'p' });
-            await built;
-            run(6);
-            const { x } = spot(s.px, 300, red);
-            if (x < least || x > most) fail(`${what}: the element at ${x}, but should be between ${least} and ${most}`);
-            run(90);
-            if (spot(s.px, 300, red).x !== 210) fail(`${what}: did not arrive, stands at ${spot(s.px, 300, red).x}`);
+    async 'a scroll motion added by refresh() stands at once where the page is, also in a frozen scene and with a new painter'() {
+        const make = kind => scene(300, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [node(kind, kind === 'scroll' ? { keys: keys([0], [1, { x: 200 }]) } : { by: 0 })], kind === 'scroll' ? { scrolls: true, scrolled: .75 } : {});
+        for (const frozen of [false, true]) for (const moved of [false, true]) {
+            const old = await show(make('float'));
+            run(5); if (frozen) old.tell('seek', { time: 1 });
+            let s = old;
+            if (moved) { s = stage(); await s.build({ ...make('scroll'), past: structuredClone(old.tell('drop')) }); if (frozen) s.tell('seek', { time: 1 }); } else await old.build(make('scroll'));
+            for (const frames of [0, 1, 30]) { run(frames); const { x } = spot(s.px, 300, red); if (x !== 160) fail(`${frozen ? 'frozen' : 'moving'}${moved ? ', a new painter' : ''}, after ${frames} frames at ${x} instead of 160`); }
         }
+    },
+    async 'a scene taken over from another painter: every frame as if it had never been given up, also after cues that came in the meantime'() {
+        // Two independent motions on a cue, and sparks. The cue comes before the scene is given up, right after the scene (the page held it while
+        // waiting for the old painter), during the build, or to a painter that is about to give the scene up itself.
+        const make = () => scene(300, 90, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 10, y: 50, w: 20, h: 20, fill: GREEN, node: 1 }, { x: 150, y: 40, w: 6, h: 6, fill: [40, 60, 250], node: 2 }],
+            [node('cue', { cue: 'a', every: 2, delay: .1, keys: keys([0], [1, { x: 200 }]) }), node('cue', { cue: 'b', every: 1, delay: .2, keys: keys([0], [1, { x: 200 }]) }), node('burst', { cue: 'c', every: 3, by: 40, count: 5 })]);
+        const ways = { 'no cue': [], 'b for the first time': [['b']], 'a from the beginning': [['a']], 'a backwards': [['a', { back: true }]], 'b there and back': [['b'], ['b', { back: true }]], 'a straight to the end': [['a', { jump: true }]], 'a twice': [['a'], ['a']] };
+        for (const [what, signals] of Object.entries(ways)) for (const when of ['before giving up', 'right after the scene', 'while building', 'one at a time', 'on the way']) for (const frozen of [false, true]) {
+            const films = [];
+            for (const moved of [false, true]) {
+                clean();
+                let s = await show(make());
+                const list = signals.map(([name, rest]) => ({ name, ...rest }));
+                const cues = { a: true, c: true };
+                const play = (...some) => { for (const { name, ...rest } of some) { cues[name] = !rest.back; s.tell('play', { name, ...rest }); } };
+                const move = () => { const past = structuredClone(s.tell('drop')); s = stage(); s.tell('back', { layers: [make().back] }); for (const one of past.late || []) one.id = s.id; return past; };
+                play({ name: 'a' }, { name: 'c' }); run(35);
+                if (frozen) s.tell('seek', { time: null });
+                if (!moved) play(...list);
+                else {
+                    if (when === 'before giving up') play(...list.splice(0));
+                    let past = move();
+                    if (when === 'on the way') { s.send({ ...make(), cues: { ...cues }, past }); play(...list.splice(0)); past = move(); }
+                    const early = when === 'right after the scene' ? list.splice(0) : when === 'one at a time' ? list.splice(0, 1) : [];
+                    const built = s.send({ ...make(), cues: { ...cues, ...Object.fromEntries(early.map(({ name, back }) => [name, !back])) }, past });
+                    play(...early, ...list);
+                    await built;
+                }
+                films.push([0, 1, 1, 1, 3, 10, 30, 90].map((n, i) => { if (frozen && i === 4) s.tell('seek', { time: false }); run(n); return s.px; }));
+            }
+            films[0].forEach((px, i) => same(films[1][i], px, 24, .001, `${what}, ${when}${frozen ? ', stopped' : ''}, shot ${i}`, 300));
+        }
+    },
+    async 'seek without a time tells at which second the picture stopped'() {
+        const s = await show(scene(300, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [node('keys', { every: 10, keys: keys([0], [1, { x: 200 }]) })]));
+        run(60);
+        const time = s.tell('seek', { time: null });
+        const { x } = spot(s.px, 300, red);
+        if (!(Math.abs(time - 1) < .05)) fail(`stopped at ${time}`);
+        run(30); s.tell('seek', { time: 5 }); s.tell('seek', { time });
+        if (spot(s.px, 300, red).x !== x) fail(`at second ${time} the element at ${spot(s.px, 300, red).x} instead of ${x}`);
     },
     async 'the curve of a single value works for draw and wipe too'() {
         const move = MOVES.keys({ every: 1, keys: keys([0, { draw: 0, x: 0, own: { draw: 'ease-in', wipe: 'step' } }], [1, { x: 100, wipe: 60 }]) });

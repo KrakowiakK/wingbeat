@@ -45,6 +45,9 @@ const clamp = (v, a, b) => max(a, min(b, v));
  */
 // At every putImageData Safari copies the whole array it was given: eighty small places per frame on a dense screen made it 20 frames per second.
 const WEBKIT = /AppleWebKit(?!.*Chrome)/.test(navigator.userAgent);
+// From this share of the image on, Chrome takes the whole of it more cheaply than many places (measured at densities 1 and 2). Firefox gains nothing
+// from it.
+const WHOLE = /Chrome/.test(navigator.userAgent) ? .6 : Infinity;
 let shared = null;
 function openCard() {
     if (shared) return shared;
@@ -70,7 +73,7 @@ export function createScreen(canvas, card, lost) {
         const strips = new Map();
         return {
             // The cost of a call, in pixels (Chrome about 5000, Firefox 400). Safari gets whole strips.
-            call: 2048, strips: WEBKIT,
+            call: 2048, strips: WEBKIT, whole: WHOLE,
             put(bytes, W, H, rects) {
                 if (this.fresh) { canvas.width = 1; canvas.width = W; rects = [[0, 0, W, H]]; } // new buffers, see rolling in painter.js
                 if (ready?.data !== bytes) { ready = new ImageData(bytes, W, H); strips.clear(); }
@@ -850,7 +853,11 @@ export async function createPixels(data) {
             // still. A swarm wipes its points also outside the visible band: that waits until it can be seen.
             K.merge(owed, below, tiles);
             const rects = gather(debt, stages.at(-1).done, ...seen, screen);
-            if (rects.length) screen?.put(ready, W, H, rects);
+            if (!rects.length || !screen) return;
+            // A separate rectangle costs Chrome as much as about 4096 pixels. The whole image may be handed over only when nothing outside the
+            // visible band is waiting.
+            const cost = rects.reduce((sum, [x0, y0, x1, y1]) => sum + (x1 - x0) * (y1 - y0) + 4096, 0);
+            if (cost > screen.whole * W * H && !debt.includes(1)) this.show(screen); else screen.put(ready, W, H, rects);
         },
         /**
          * A look at the cost, see stats(svg): from now on counts in how many tiles per frame, on average, each piece is painted. Returns a function
@@ -869,6 +876,8 @@ export async function createPixels(data) {
             }
             return () => { for (const put of undo) put(); return rows.map(({ tiles: n, bytes }) => ({ tiles: n / (frames || 1), bytes })); };
         },
+        /** The next build compiles the kernels anew. */
+        forget() { compiled.clear(); },
         /** Hands over the whole image as it is: the canvas was empty or asleep. */
         show(screen) { screen.put(ready, W, H, [[0, 0, W, H]]); },
     };

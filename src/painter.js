@@ -45,6 +45,14 @@ const keyed = ({ keys }) => {
         return q;
     };
 };
+/** A path: (place 0..1, which way it flies) => where the element is and how it tilts there. */
+export const lane = ({ points, turn }) => (p, way = 1) => {
+    const n = points.length / 2 - 1;
+    const i = Math.max(0, Math.min(n - 1, Math.floor(p * n)));
+    const f = p * n - i;
+    const [x, y, u, v] = points.slice(i * 2, i * 2 + 4);
+    return { x: x + (u - x) * f, y: y + (v - y) * f, turn: turn ? Math.atan2((v - y) * way, (u - x) * way) * 180 / Math.PI : 0 };
+};
 /** The phase of a continuous motion: 0..1. */
 const phase = (t, every) => ((t / every) % 1 + 1) % 1;
 
@@ -83,14 +91,8 @@ export const MOVES = {
             return { x: rx * Math.cos(a) - x0, y: ry * depth - y0, sx: s, sy: s, alpha: 1 - fade * (1 - depth) / 2, back: depth < 0 };
         };
     },
-    path: ({ points, turn = false, idle = 0, every, keys }) => {
-        const n = points.length / 2 - 1;
-        const at = (p, way = 1) => {
-            const i = Math.max(0, Math.min(n - 1, Math.floor(p * n)));
-            const f = p * n - i;
-            const [x, y, u, v] = points.slice(i * 2, i * 2 + 4);
-            return { x: x + (u - x) * f, y: y + (v - y) * f, turn: turn ? Math.atan2((v - y) * way, (u - x) * way) * 180 / Math.PI : 0 };
-        };
+    path: ({ points, turn, idle = 0, every, keys }) => {
+        const at = lane({ points, turn });
         if (keys) { // the author's timetable of the flight: where it is and when, and all the rest of the pose
             const plan = keyed({ keys });
             const ways = [];
@@ -102,7 +104,7 @@ export const MOVES = {
             };
         }
         // On an open route the object fades out at the end and appears at the beginning instead of jumping.
-        const open = Math.hypot(points[0] - points[n * 2], points[1] - points[n * 2 + 1]) > 1;
+        const open = Math.hypot(points[0] - points.at(-2), points[1] - points.at(-1)) > 1;
         return (t) => {
             const u = phase(t, every);
             const p = u / (1 - idle);
@@ -569,7 +571,7 @@ export function cardless() {
  * hardware.
  * shown(id, job, bytes): the first frame of this build is on the canvas, and the finished scene takes this much memory;
  * problem(id, description, lost): the pixel painter did not start; with lost = true the card merely took its WebGL context away, with lost = 'memory'
- * this one scene ran out of memory, and with lost = 'scene' it failed altogether;
+ * this one scene ran out of memory, with lost = 'again' it waits here for one build from scratch, and with lost = 'scene' it failed altogether;
  * answer(ticket, result, error): the answer to the message with the number ticket.
  */
 export function createPainter({ report = () => {}, doubt = () => {}, problem = () => {}, shown = () => {}, answer = () => {} } = {}) {
@@ -594,7 +596,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     let hush = false; // the page is measuring the screen alone: ticks go on, but for a moment nobody paints
     const pace = { since: 0, frames: 0, busy: 0, late: false, bad: 0, last: 0, born: performance.now() };
     /** The clock stands still: whatever changes has to be painted at once. While the page scrolls, only scenes not led by the scrolling stand still. */
-    const stops = (s) => hold === true || level >= STEPS.length || (hold && !!s && !s.data?.scrolls);
+    const stops = (s) => hold === true || level >= STEPS.length || (hold && !!s && !s.scrolls);
     const live = (s) => s.on && s.data && !s.frozen && !away && !stops(s);
     const active = () => [...scenes.values()].filter(live);
     const [next, cancel] = globalThis.requestAnimationFrame ? [(f) => requestAnimationFrame(f), (id) => cancelAnimationFrame(id)] : [(f) => setTimeout(() => f(performance.now()), 16), clearTimeout];
@@ -688,11 +690,24 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         pace.born = Math.max(pace.born, performance.now() - (rebuilt ? 500 : 2200)); // when the density changes, the scenes are rebuilt: a moment to catch the pace
     }
 
-    /** An error in one scene: a plain SVG remains of it, and the others go on painting. */
+    /**
+     * How far the page is scrolled. When the clock stands still nothing will travel there, so the motion is put there at once; one stopped halfway,
+     * without any scrolling, stays where it is.
+     */
+    const aim = (s, to) => { if (stops(s) && to !== s.scrolled) s.scroll = to; s.scrolled = to; };
+    /**
+     * An error in one scene: a plain SVG is left in its place, and the others go on painting. Safari, however, can miscompile a kernel that has been
+     * running for a while, so after the first error in a kernel the scene is built anew on a fresh one. Everything but the image waits here, and the
+     * last frame stays on the canvas.
+     */
     const draw = (s, ...how) => {
-        // When paused nothing glides to its target.
-        if (stops(s)) s.scroll = s.scrolled;
-        try { paint(s, ...how); return true; } catch (error) { commands.drop(s); problem(s.id, String(error.stack || error), 'scene'); return false; }
+        try { paint(s, ...how); return true; } catch (error) {
+            const again = s.data.engine && !s.healed && error instanceof WebAssembly.RuntimeError;
+            // A build already under way still took the old kernel: it is dropped, and the page is about to send the next one anyway.
+            if (again) { s.data.engine.forget(); Object.assign(s, { healed: true, data: null, job: s.job + 1 }); } else commands.drop(s);
+            problem(s.id, String(error.stack || error), again ? 'again' : 'scene');
+            return false;
+        }
     };
     const free = (s) => { s?.data?.sheet?.close?.(); s?.screen?.free(); s?.glue?.free(); };
     const extra = ({ veil, sw, sh }) => (veil ? veil.bytes + sw * sh * 8 : 0); // on a plain canvas: the map of moments and two copies of the bitmap
@@ -751,13 +766,14 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (canvas) {
                 // Also in place of an old one (from transparent to opaque): the motion then goes on from the same moment.
                 free(s);
-                s = { look: { x: 0, y: 0, tx: 0, ty: 0 }, time: stops() ? data.still || 0 : 0, until: 0, on: true, band: [0, 1], scroll: 0, ...data.past, ...s, id, canvas, rest: false, data: null, screen: null, glue: null, ctx: null };
+                s = { look: { x: 0, y: 0, tx: 0, ty: 0 }, time: stops() ? data.still || 0 : 0, until: 0, on: true, band: [0, 1], scroll: 0, late: [], ...data.past, ...s, id, canvas, rest: false, data: null, screen: null, glue: null, ctx: null };
                 scenes.set(id, s);
                 // The browser lost the canvas (the card failed) and gave back an empty one: a scene that stands still or sleeps would not fill it by
                 // itself.
                 canvas.addEventListener?.('contextrestored', () => { if (scenes.get(id) === s) { wake(); doze(s, true); } });
             }
-            Object.assign(s, { state: data.state, cues: { ...data.cues }, bed: !!data.bed, scrolled: data.scrolled }); // at once: whatever comes while building is newer
+            aim(s, data.scrolled);
+            Object.assign(s, { state: data.state, cues: { ...data.cues }, bed: !!data.bed }); // at once: whatever comes while building is newer
             const job = s.job = (s.job || 0) + 1;
             const stale = () => scenes.get(id) !== s || s.job !== job;
             const back = backs.get(id); // at once too: the background of the next build may arrive any moment
@@ -786,11 +802,12 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                         if (p.shapes) p.shapes = p.shapes.map(q => (typeof q === 'string' ? q : read(stack([q]))));
                     }
                     const { createPixels, createScreen } = await import(data.pixels);
+                    data.engine = await createPixels(Object.assign(data, { hash, mul, invert, pose, near, bitmap, particle, crest, upright, knot, swell, crease }));
+                    // Only now: an opaque canvas is black as long as nothing is on it.
                     if (stale()) return;
                     s.screen ||= createScreen(s.canvas, data.card, () => problem(id, 'the card took the WebGL context away', true));
-                    data.engine = await createPixels(Object.assign(data, { hash, mul, invert, pose, near, bitmap, particle, crest, upright, knot, swell, crease }));
                 } catch (error) {
-                    if (!stale()) problem(id, String(error), error instanceof RangeError && 'memory');
+                    if (!stale()) problem(id, String(error), error instanceof RangeError ? 'memory' : s.healed && 'scene'); // after a repair only this scene can be to blame
                     return;
                 }
             } else {
@@ -818,13 +835,17 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                 const { at = +!!s.cues[n.cue], run = null, was = null, banked = 0 } = before.splice(before.findIndex(o => o.cue === n.cue && o.kind === n.kind) >>> 0, 1)[0] || {};
                 Object.assign(n, { at, run, was, banked });
             }
-            if (!s.nodes) s.scroll = s.scrolled;
+            // Nothing has followed the scrolling yet, so there is nowhere to come from.
+            if (!s.scrolls) s.scroll = s.scrolled;
+            s.scrolls = data.scrolls;
             if (s.canvas.width !== data.w || s.canvas.height !== data.h) Object.assign(s.canvas, { width: data.w, height: data.h });
             s.data = data;
             s.nodes = data.nodes;
             s.rest = false;
             s.passing = data.pieces.filter(p => p.flip >= 0);
             if (!draw(s)) return;
+            // The cues from the time of the takeover: only now are the poses known from which they are to start.
+            for (const signal of s.late.splice(0)) { commands.play(signal); s.stirred = true; }
             pace.since = 0; // building stopped the clock, and that is not being out of breath
             doze(s);
             start();
@@ -853,11 +874,14 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
          * A motion on a cue: from the start, or with back = true back from where it is. jump: the clock stands still, so straight to the final pose.
          * The signal stays in cues: a scene still being built will start from its end.
          */
-        play({ id, name, back, jump }) {
+        play(signal) {
+            const { id, name, back } = signal;
             const s = scenes.get(id);
             if (!s) return;
             s.cues[name] = !back;
-            jump ||= level >= STEPS.length;
+            // Taken over from another painter and not built yet.
+            if (s.nodes && !s.data) { s.late.push(signal); return; }
+            const jump = signal.jump || level >= STEPS.length;
             for (const n of s.nodes || []) {
                 if (n.cue !== name) continue;
                 if (jump) { finish(n, +!back); continue; }
@@ -870,7 +894,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             }
             if (jump && s.data) draw(s, 0, true);
         },
-        scroll({ id, to }) { const s = scenes.get(id); if (!s) return; s.scrolled = to; if (s.data && stops(s)) draw(s); },
+        scroll({ id, to }) { const s = scenes.get(id); if (!s) return; aim(s, to); if (s.data && stops(s)) draw(s); },
         /** The page has started moving or stopped, see rolling. */
         roll({ on }) { rolling = on; },
         /** on: true stops everything, 'brief' only while the page scrolls. */
@@ -878,17 +902,20 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         away({ on }) { away = on; start(); },
         hush({ on }) { hush = on; },
         cap({ to }) { cap = to; gaps.length = 0; }, // ticks from the time of the measurement, when nobody painted, say nothing
-        /** Stops the scene at the given second (without one: at the current) and paints it exactly; time = false lets it go on. */
+        /** Stops the scene at the given second (null: at the current one), paints it exactly and returns that second; time = false lets it go on. */
         seek({ id, time }) {
             const s = scenes.get(id);
-            if (!s) return;
+            if (!s) return null;
             s.frozen = time !== false;
-            if (!s.frozen) { start(); return; }
+            if (!s.frozen) { start(); return null; }
             s.time = time ?? s.time;
-            if (!s.data) return; // the very first frame will stop
-            s.bed = false; // for screenshots, also of the whole page at once
-            doze(s);
-            if (draw(s, 0, true)) ready(s);
+            // A scene that is still being built is stopped by its very first frame.
+            if (s.data) {
+                s.bed = false; // for screenshots, also of the whole page at once
+                doze(s);
+                if (draw(s, 0, true)) ready(s);
+            }
+            return s.time;
         },
         /** redraw: the page is about to send the scenes in another density. */
         slow({ to, redraw }) {
@@ -897,6 +924,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             // half of the way.
             if (to >= STEPS.length) for (const s of scenes.values()) {
                 for (const n of s.nodes || []) if (n.run) finish(n, +(n.run.way > 0));
+                s.scroll = s.scrolled;
                 if (s.on && s.data && !s.frozen) draw(s, 0, true);
             }
             start();
@@ -907,7 +935,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             free(s);
             scenes.delete(id);
             backs.delete(id);
-            return s && { time: s.time, scroll: s.scroll, look: s.look, point: s.point, nodes: s.nodes?.filter(n => n.cue).map(({ cue, kind, delay, at, run, was, banked }) => ({ cue, kind, delay, at, run, was, banked })) };
+            return s && { time: s.time, frozen: s.frozen, scroll: s.scroll, scrolled: s.scrolled, scrolls: s.scrolls, look: s.look, point: s.point, late: s.late, nodes: s.nodes?.filter(n => n.cue).map(({ cue, kind, delay, at, run, was, banked }) => ({ cue, kind, delay, at, run, was, banked })) };
         },
         /**
          * The cost of the whole scene and of its pieces, counted for one second. A plain canvas pastes everything in every frame, so there the size
