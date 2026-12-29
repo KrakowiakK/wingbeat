@@ -1,0 +1,195 @@
+// Disposable browsers for the tests. No dependencies, Node 22+:
+//   chrome      without a graphics card (CDP)
+//   chrome-gpu  the same Chrome with a card: checks the route through WebGL
+//   firefox     WebDriver BiDi
+//   webkit      Safari's engine from Playwright, if it is installed globally or pointed to by PLAYWRIGHT=path
+// COVER=directory: both Chromes save there which parts of the scripts they ran; cover.mjs puts the result together.
+import { execSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const mac = process.platform === 'darwin';
+export const PATHS = {
+    chrome: process.env.CHROME || (mac ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome'),
+    firefox: process.env.FIREFOX || (mac ? '/Applications/Firefox.app/Contents/MacOS/firefox' : '/usr/bin/firefox'),
+};
+PATHS['chrome-gpu'] = PATHS.chrome;
+const playwright = () => {
+    const here = createRequire(import.meta.url);
+    let npm = '';
+    try { npm = execSync('npm root -g', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* no npm */ }
+    for (const path of [process.env.PLAYWRIGHT, `${npm}/playwright`, `${npm}/playwright-core`]) {
+        try { const { webkit } = here(path); if (existsSync(webkit.executablePath())) return webkit; } catch { /* not there */ }
+    }
+    return null;
+};
+export const available = () => [...Object.keys(PATHS).filter(k => existsSync(PATHS[k]) && (k !== 'chrome-gpu' || mac)), ...(playwright() ? ['webkit'] : [])];
+export const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+// Browsers still alive: process -> its directory. A test interrupted by a signal or an exception closes them itself; Playwright cleans up its WebKit
+// the same way.
+const alive = new Map();
+const bury = (child) => { child.kill('SIGKILL'); try { rmSync(alive.get(child), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temporary directory */ } alive.delete(child); };
+process.on('exit', () => { for (const child of [...alive.keys()]) bury(child); });
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(1));
+
+/**
+ * A script taken from V8's compilation cache counts only function calls, without the branches inside: a page loaded for the second time would look
+ * fully covered.
+ */
+const NOCACHE = '--js-flags=--no-compilation-cache';
+/**
+ * V8 counters on the page and in its workers. They are lost with the worker and when moving to another page, so we collect them every 100 ms and
+ * before every move; each read resets them in the browser, and here they add up. A worker waits for its counters to be switched on before it starts.
+ */
+async function counters(send, on) {
+    const seen = new Map(); // the script's address, the function and the shape of its ranges -> how many times each range ran
+    const threads = new Map(); // session (undefined is the page) -> a promise that the thread is gone
+    const watch = (session) => {
+        let bye;
+        threads.set(session, Object.assign(new Promise((r) => { bye = r; }), { bye }));
+        const all = [['Profiler.enable'], ['Profiler.startPreciseCoverage', { callCount: true, detailed: true }], ['Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }], ...(session ? [['Runtime.runIfWaitingForDebugger']] : [])];
+        return Promise.all(all.map(([method, params]) => Promise.race([threads.get(session), send(method, params, session).catch(() => {})])));
+    };
+    const take = () => Promise.all([...threads].map(async ([session, gone]) => {
+        const read = await Promise.race([gone, send('Profiler.takePreciseCoverage', {}, session).catch(() => {})]);
+        for (const { url, functions } of read?.result || []) if (url.includes('.js')) for (const { functionName, isBlockCoverage, ranges } of functions) {
+            const key = JSON.stringify([url, functionName, isBlockCoverage, ranges.map(r => [r.startOffset, r.endOffset, +(r.count > 0)])]);
+            const sums = seen.get(key) || seen.set(key, ranges.map(() => 0)).get(key);
+            ranges.forEach((r, i) => { sums[i] += r.count; });
+        }
+    }));
+    on['Target.attachedToTarget'] = ({ sessionId }) => watch(sessionId);
+    on['Target.detachedFromTarget'] = ({ sessionId }) => { threads.get(sessionId)?.bye(); threads.delete(sessionId); };
+    await watch();
+    let going = true;
+    const loop = (async () => { while (going) { await take(); await sleep(100); } })();
+    /** The last read, saved in the file layout of NODE_V8_COVERAGE. */
+    const save = async (file) => {
+        going = false;
+        await loop; await take();
+        const scripts = {};
+        for (const [key, sums] of seen) { const [url, functionName, isBlockCoverage, ranges] = JSON.parse(key); (scripts[url] ||= []).push({ functionName, isBlockCoverage, ranges: ranges.map(([startOffset, endOffset], i) => ({ startOffset, endOffset, count: sums[i] })) }); }
+        mkdirSync(process.env.COVER, { recursive: true });
+        writeFileSync(join(process.env.COVER, file), JSON.stringify({ result: Object.entries(scripts).map(([url, functions]) => ({ url, functions })) }));
+    };
+    return { take, save };
+}
+
+async function openWebkit(width, height, dpr) {
+    const browser = await playwright().launch();
+    const logs = [];
+    const scripts = [];
+    let page = null;
+    const view = async (w, h, d, javaScriptEnabled = true) => { // the density of the screen is set when the tab is opened
+        await page?.context().close();
+        page = await (await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: d, javaScriptEnabled })).newPage();
+        for (const content of scripts) await page.addInitScript({ content });
+        page.on('console', m => logs.push(m.text()));
+        page.on('pageerror', e => logs.push(`EXCEPTION ${e.message}`));
+    };
+    await view(width, height, dpr);
+    return {
+        kind: 'webkit', logs, view,
+        close: () => browser.close(),
+        before: async (source) => { scripts.push(source); await page.addInitScript({ content: source }); },
+        scripts: on => view(width, height, dpr, on),
+        calm: on => page.emulateMedia({ reducedMotion: on ? 'reduce' : 'no-preference' }),
+        print: on => page.emulateMedia({ media: on ? 'print' : null }),
+        go: to => page.goto(to),
+        run: code => page.evaluate(`(async()=>(${code}))()`),
+        shot: async () => (await page.screenshot()).toString('base64'),
+    };
+}
+
+/** prefs: additional Firefox settings (lines of the user.js file). */
+export async function open(kind, { width = 1000, height = 700, dpr = 1, prefs = '' } = {}) {
+    if (kind === 'webkit') return openWebkit(width, height, dpr);
+    const dir = mkdtempSync(join(tmpdir(), 'motion-test-'));
+    const chrome = kind.startsWith('chrome');
+    if (!chrome) writeFileSync(join(dir, 'user.js'), 'user_pref("remote.active-protocols", 1);user_pref("datareporting.policy.dataSubmissionEnabled", false);user_pref("browser.shell.checkDefaultBrowser", false);' + prefs);
+    const child = spawn(PATHS[kind], chrome
+        ? ['--headless=new', ...(kind === 'chrome' ? ['--disable-gpu'] : []), ...(process.env.COVER ? [NOCACHE] : []), '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--hide-scrollbars', 'about:blank']
+        : ['--headless', '--no-remote', '--profile', dir, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    alive.set(child, dir);
+    const base = await new Promise((done, bad) => {
+        let text = '';
+        child.stderr.on('data', (d) => { text += d; const m = text.match(/ws:\/\/([\d.:]+)/); if (m) done(m[1]); });
+        setTimeout(() => { bad(new Error(`${kind} does not answer`)); if (!text.includes('ws://')) bury(child); }, 25000).unref();
+    });
+    const url = chrome ? (await (await fetch(`http://${base}/json`)).json()).find(t => t.type === 'page').webSocketDebuggerUrl : `ws://${base}/session`;
+    const ws = new WebSocket(url);
+    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+    let id = 0;
+    const waiting = new Map();
+    const logs = [];
+    let frame = null;
+    const on = {};
+    ws.onmessage = ({ data }) => {
+        const m = JSON.parse(data);
+        if (m.id != null) { const [ok, bad] = waiting.get(m.id); waiting.delete(m.id); (m.error ? bad(new Error(JSON.stringify(m.error) + (m.message || ''))) : ok(m.result)); return; }
+        if (m.method === 'Runtime.consoleAPICalled') logs.push(m.params.args.map(a => a.value ?? a.description).join(' '));
+        if (m.method === 'Runtime.exceptionThrown') logs.push(`EXCEPTION ${m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text}`);
+        if (m.method === 'Page.screencastFrame') frame?.(m.params);
+        on[m.method]?.(m.params);
+        if (m.method === 'log.entryAdded') logs.push(`${m.params.type === 'javascript' ? 'EXCEPTION ' : ''}${m.params.text}`);
+    };
+    const send = (method, params = {}, sessionId = undefined) => new Promise((ok, bad) => { id += 1; waiting.set(id, [ok, bad]); ws.send(JSON.stringify({ id, method, params, sessionId })); });
+    let cover = null;
+    const close = async () => {
+        await cover?.save(`${kind}-${process.pid}-${child.pid}.json`);
+        const gone = new Promise((r) => { child.once('exit', r); });
+        ws.close(); child.kill();
+        await Promise.race([gone, sleep(4000)]);
+        bury(child);
+    };
+    if (chrome) {
+        await send('Page.enable'); await send('Runtime.enable');
+        if (process.env.COVER) cover = await counters(send, on);
+        const view = (w, h, d) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: d, mobile: false });
+        await view(width, height, dpr);
+        return {
+            kind, logs, close, view,
+            before: (source) => send('Page.addScriptToEvaluateOnNewDocument', { source }),
+            scripts: (on) => send('Emulation.setScriptExecutionDisabled', { value: !on }),
+            /** What a screen reader will read. */
+            read: async () => (await send('Accessibility.getFullAXTree')).nodes.filter(n => !n.ignored && n.role?.value === 'StaticText').map(n => n.name.value),
+            calm: (on) => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] }),
+            print: (on) => send('Emulation.setEmulatedMedia', { media: on ? 'print' : '' }),
+            crash: () => send('Browser.crashGpuProcess'),
+            /** All the frames the browser showed in the meantime. */
+            film: async (work) => {
+                const frames = [];
+                frame = ({ data, sessionId }) => { frames.push(data); send('Page.screencastFrameAck', { sessionId }); };
+                await send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+                await work();
+                await send('Page.stopScreencast');
+                return frames;
+            },
+            go: async (to) => { await cover?.take(); await send('Page.navigate', { url: to }); await sleep(350); },
+            run: async (code) => { const r = await send('Runtime.evaluate', { expression: `(async()=>(${code}))()`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; },
+            shot: async () => (await send('Page.captureScreenshot')).data,
+        };
+    }
+    await send('session.new', { capabilities: {} });
+    await send('session.subscribe', { events: ['log.entryAdded'] });
+    const { context } = (await send('browsingContext.getTree')).contexts[0];
+    const view = (w, h, d) => send('browsingContext.setViewport', { context, viewport: { width: w, height: h }, devicePixelRatio: d });
+    await view(width, height, dpr);
+    return {
+        kind, logs, close, view,
+        before: (source) => send('script.addPreloadScript', { functionDeclaration: `()=>{${source}}` }),
+        go: async (to) => { await send('browsingContext.navigate', { context, url: to, wait: 'complete' }); },
+        run: async (code) => { const r = await send('script.evaluate', { expression: `(async()=>JSON.stringify(await (${code})))()`, target: { context }, awaitPromise: true }); if (r.type === 'exception') throw new Error(r.exceptionDetails.text); return r.result.value === undefined ? undefined : JSON.parse(r.result.value); },
+        // Firefox sometimes deadlocks on a screenshot with a worker: it stands still for an even 10 s and returns an empty canvas. The next picture
+        // is fine.
+        shot: async () => {
+            for (let i = 0; ; i += 1) {
+                const began = Date.now();
+                const { data } = await send('browsingContext.captureScreenshot', { context });
+                if (Date.now() - began < 9500 || i === 2) return data;
+            }
+        },
+    };
+}

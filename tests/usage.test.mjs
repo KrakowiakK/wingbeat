@@ -1,0 +1,167 @@
+// The way people use the library, in real browsers: every example, every snippet from the README and the docs, loading from different places.
+// node tests/usage.test.mjs [chrome|chrome-gpu|firefox|webkit] [part of a test name]; SHOTS=directory saves a picture of every example
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { serve } from '../tools/serve.mjs';
+import { available, open, sleep } from './browsers.mjs';
+
+const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const DOCS = ['README.md', 'README.pl.md', 'docs/guide.md', 'docs/internals.md'];
+/** Blocks of code from the documentation: { file, line, kind, code }. */
+const snippets = DOCS.flatMap(file => [...read(file).matchAll(/^```(\w*)\n([^]*?)^```$/gm)].map(m => ({ file, line: read(file).slice(0, m.index).split('\n').length, kind: m[1], code: m[2] })));
+const HEAD = '<link rel="stylesheet" href="/wingbeat/motion.css"><script type="module" src="/wingbeat/wingbeat.js"></script>';
+const PICTURE = '<svg data-motion viewBox="0 0 400 300" style="width:400px;display:block"><rect width="400" height="300" fill="#0c1530"/><g data-move="float"><circle cx="200" cy="150" r="40" fill="#fc3"/></g><rect data-move="water" y="220" width="400" height="80" fill="#0a1a30"/></svg>';
+const html = (body, head = HEAD) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title>${head}<body>${body}`;
+
+const pages = new Map(); // path -> { body, headers }
+const guarded = { 'content-security-policy': '' }; // the headers of the engine's files under /guarded/: a worker obeys the policy of its own file
+const { server, root } = await serve(0, (path) => {
+    const [, where, file] = path.match(/^\/(deep\/site\/v1|deep\/libs\/v1|guarded)\/wingbeat(\/.*)/) ?? [];
+    return pages.get(path) ?? (file ? { path: `/dist${file}`, headers: where === 'guarded' ? guarded : {} } : null);
+});
+const { server: stranger, root: cdn } = await serve(0, () => null, { 'access-control-allow-origin': '*' }); // another port is another origin
+const fail = (text) => { throw new Error(text); };
+const page = (path, body, headers = {}) => { pages.set(path, { body, headers }); return root + path.slice(1); };
+const until = async (what, test, ms = 15000) => { for (const end = Date.now() + ms; ;) { const got = await test(); if (got) return got; if (Date.now() > end) fail(`waited ${ms / 1000} s for: ${what}`); await sleep(60); } };
+const said = async (b, from) => [...b.logs.slice(from).filter(line => /EXCEPTION|wingbeat:/.test(line)), ...await b.run('window.blocked')];
+/** Every page also writes down what its Content-Security-Policy has blocked. */
+const start = async (kind) => { const b = await open(kind); await b.before("window.blocked=[];addEventListener('securitypolicyviolation',e=>blocked.push(`blocked: ${e.violatedDirective} ${e.blockedURI} ${e.sourceFile}:${e.lineNumber}`))"); return b; };
+
+/** Opens a page, brings every picture on screen and waits for the engine to take it over. Gives what stats() says. */
+async function check(b, address, { api = '/wingbeat/wingbeat.js', quiet = true, each = null } = {}) {
+    const from = b.logs.length;
+    await b.go(address);
+    const count = await b.run("document.querySelectorAll('svg[data-motion]').length");
+    if (!count) fail('no picture on the page');
+    for (let i = 0; i < count; i += 1) {
+        const at = `document.querySelectorAll('svg[data-motion]')[${i}]`;
+        await b.run(`(${at}.scrollIntoView({block:'center',behavior:'instant'}),1)`);
+        await until(`picture ${i + 1} of ${count} (${await b.run(`${at}.getAttribute('aria-label')||${at}.querySelector('[data-move]').dataset.move`)})`, () => b.run(`${at}.classList.contains('is-motion')`));
+        const layer = await b.run(`(()=>{const s=${at},r=s.getBoundingClientRect(),l=s.nextElementSibling;if(!l?.classList.contains('motion-layer'))return 'no layer after the picture';const c=getComputedStyle(l);return getComputedStyle(s).opacity==='0'&&c.position==='absolute'&&r.width>9&&r.height>9?'':'the styles are missing: '+[getComputedStyle(s).opacity,c.position,r.width,r.height]})()`);
+        if (layer) fail(layer);
+        await each?.(i);
+    }
+    const lines = await said(b, from);
+    if (quiet && lines.length) fail(`the console says: ${lines.join(' | ')}`);
+    return b.run(`import('${api}').then(m=>m.stats())`);
+}
+/** Does a picture really change on screen? */
+const moves = async (b, api = '/wingbeat/wingbeat.js') => {
+    const drawn = () => b.run(`import('${api}').then(m=>m.stats()).then(s=>s.drawn)`);
+    const from = await drawn();
+    await until('frames of motion', async () => await drawn() > from + 5);
+};
+const threaded = (b, stats) => { if (!stats.worker) fail('painted without a worker'); };
+
+const TESTS = {};
+for (const file of readdirSync(new URL('../examples/', import.meta.url)).filter(f => f.endsWith('.html') && f !== 'index.html')) TESTS[`example ${file}`] = async (b) => {
+    const stats = await check(b, `${root}examples/${file}`, {
+        api: '/dist/wingbeat.js',
+        each: async (i) => { if (process.env.SHOTS) { await sleep(2600); writeFileSync(`${process.env.SHOTS}/${b.kind}-${file.replace('.html', '')}-${i}.png`, Buffer.from(await b.shot(), 'base64')); } },
+    });
+    if (file !== 'own-motion.html') threaded(b, stats); // a motion of the page's own is painted on the main thread
+    if (!/entrances|scroll|signals/.test(file)) await moves(b, '/dist/wingbeat.js');
+};
+TESTS['the list of examples leads to all of them'] = async (b) => {
+    await b.go(`${root}examples/`);
+    const links = await b.run("[...document.querySelectorAll('a')].map(a=>a.getAttribute('href')).sort().join()");
+    const files = readdirSync(new URL('../examples/', import.meta.url)).filter(f => f.endsWith('.html') && f !== 'index.html').sort().join();
+    if (links !== files) fail(`${links} instead of ${files}`);
+};
+TESTS['the example with signals: a click, a state, the button that stops everything'] = async (b) => {
+    await check(b, `${root}examples/signals.html`, { api: '/dist/wingbeat.js' });
+    await sleep(300);
+    const shot = async () => { await sleep(500); return b.shot(); };
+    const ids = await b.run("(document.querySelector('[data-motion-toggle]').click(),document.querySelector('[data-motion-toggle]').getAttribute('aria-pressed'))");
+    if (ids !== 'true') fail('the pause button is not pressed');
+    const awake = await shot();
+    await b.run("(document.querySelector('#sleep').click(),1)");
+    if (await shot() === awake) fail('the state changed nothing');
+    if (await b.run("document.querySelector('#sleep').getAttribute('aria-pressed')") !== 'true') fail('the state button is not pressed');
+};
+
+const WITH = s => /<svg data-motion/.test(s.code);
+for (const s of snippets.filter(({ kind }) => kind === 'html')) TESTS[`snippet ${s.file}:${s.line}`] = async (b) => {
+    const own = s.code.includes('<script'); // a snippet with its own way of loading the engine
+    const to = page('/snippet.html', html(`<style>svg{display:block;width:min(100%,900px)}</style>${WITH(s) ? s.code : `${s.code}${PICTURE}`}`, own ? '' : HEAD));
+    threaded(b, await check(b, to));
+    if (!/data-cue="view"|data-move="scroll"/.test(s.code)) await moves(b);
+};
+for (const s of snippets.filter(({ kind }) => kind === 'js')) TESTS[`snippet ${s.file}:${s.line}`] = async (b) => {
+    const setup = `<div id="here" style="position:relative">${PICTURE.replace('data-move="float"', 'data-move="hop" data-every="3"')}</div><div id="card" style="width:200px;height:90px;background:#fff">a card</div><button id="stop">stop</button>
+        <script>window.svg=document.querySelector('svg');window.card=document.querySelector('#card')</script>`;
+    const hop = s.code.includes("addMove('hop'") ? '' : "<script type=\"module\">import {addMove} from '/wingbeat/wingbeat.js';addMove('hop',()=>t=>({y:9*Math.sin(t)}));</script>";
+    await check(b, `${page('/script.html', html(`${setup}${hop}<script type="module">${s.code}\n;window.finished=1</script>`))}?fx=slow`); // light mode: ground() works only there
+    await until('the end of the snippet', () => b.run('window.finished'));
+};
+TESTS['keyframes quoted in the guide'] = async (b) => {
+    const keys = [...read('docs/guide.md').replace(/^```[^]*?^```$/gm, '').matchAll(/"(0[ ;][^"`]*;[^"`]*)"/g)].map(m => m[1]);
+    if (keys.length < 4) fail(`only ${keys.length} found`);
+    const body = keys.map(k => `<svg data-motion viewBox="0 0 400 300" style="width:300px;display:block"><rect width="400" height="300" fill="#123"/><path id="way${keys.indexOf(k)}" d="M50 200H350" fill="none"/><path data-move="${/\bat:/.test(k) ? `path" data-along="#way${keys.indexOf(k)}` : 'keys'}" ${/draw:|wipe:/.test(k) ? 'data-draw' : ''} data-keys="${k}" d="M50 200H150" stroke="#fc3" stroke-width="20" fill="none"/></svg>`).join('');
+    await check(b, page('/keys.html', html(body)));
+    await moves(b);
+};
+
+// ---------- where the files lie ----------
+for (const [name, path, address] of [
+    ['a page deep in directories, the engine by a relative address', '/deep/site/blog/2026/page.html', '../../v1/wingbeat/'],
+    ['the engine in another directory, by a full path', '/deep/other/page.html', '/deep/libs/v1/wingbeat/'],
+    ['an address without a file name', '/deep/site/about/', '../v1/wingbeat/'],
+]) TESTS[`loading: ${name}`] = async (b) => {
+    const to = page(path, html(PICTURE, `<script type="module" src="${address}wingbeat.js"></script>`)); // the script alone, without the stylesheet
+    const api = new URL(`${address}wingbeat.js`, to).pathname;
+    threaded(b, await check(b, to, { api }));
+    await moves(b, api);
+};
+TESTS['loading: a page with <base>'] = async (b) => {
+    const to = page('/deep/based.html', html(PICTURE, '<base href="/deep/libs/"><script type="module" src="v1/wingbeat/wingbeat.js"></script>'));
+    threaded(b, await check(b, to, { api: '/deep/libs/v1/wingbeat/wingbeat.js' }));
+};
+TESTS['loading: from another domain it moves without a worker'] = async (b) => {
+    const stats = await check(b, page('/cdn.html', html(PICTURE, `<script type="module" src="${cdn}wingbeat/wingbeat.js"></script>`)), { api: `${cdn}wingbeat/wingbeat.js`, quiet: false });
+    if (stats.worker) fail('a worker from another domain?');
+    await moves(b, `${cdn}wingbeat/wingbeat.js`);
+};
+TESTS['loading: the stylesheet and the script together give the same picture as the script alone'] = async (b) => {
+    const shots = [];
+    for (const head of [HEAD, '<script type="module" src="/wingbeat/wingbeat.js"></script>']) {
+        await check(b, page('/both.html', html(PICTURE, head)));
+        await b.run("import('/wingbeat/wingbeat.js').then(m=>{m.pause(true);m.seek(document.querySelector('svg'),1.5)})"); await sleep(700);
+        shots.push(await b.run("[...document.querySelectorAll('svg,.motion-layer')].map(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [e.localName,r.x,r.y,r.width,r.height,c.opacity,c.position]}).join('/')"));
+    }
+    if (shots[0] !== shots[1]) fail(shots.join('\n'));
+};
+TESTS['the Content-Security-Policy from the guide, with no inline styles allowed'] = async (b) => {
+    const policy = snippets.find(s => s.code.startsWith('script-src'))?.code.trim() ?? fail('not found in the guide');
+    guarded['content-security-policy'] = `default-src 'none'; ${policy}; style-src 'self'; connect-src 'self'`;
+    const seen = {};
+    for (const [name, headers, at] of [['with', guarded, '/guarded/wingbeat/'], ['without', {}, '/wingbeat/']]) {
+        const stats = await check(b, page('/csp.html', html(PICTURE.replace(/ style="[^"]*"/, ''), HEAD.replaceAll('/wingbeat/', at)), headers), { api: `${at}wingbeat.js` });
+        threaded(b, stats);
+        await b.run(`import('${at}wingbeat.js').then(m=>{m.pause(true);m.seek(document.querySelector('svg'),1.5)})`); await sleep(700);
+        const blocked = await b.run('blocked.join()');
+        if (blocked) fail(blocked);
+        seen[name] = await b.shot();
+    }
+    const same = seen.with === seen.without || await (async () => { // the pictures may differ by a rounding, so count
+        await b.go(page('/plain.html', html('')));
+        return await b.run(`(async()=>{const [a,z]=await Promise.all(${JSON.stringify([seen.with, seen.without])}.map(async d=>{const i=new Image();i.src='data:image/png;base64,'+d;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,i.width,i.height).data}));let far=0;for(let k=0;k<a.length;k++)far+=Math.abs(a[k]-z[k])>12;return far})()`) < 200;
+    })();
+    if (!same) fail('the picture looks different under the policy');
+};
+
+const kinds = process.argv[2] ? [process.argv[2]] : available();
+let failed = 0;
+for (const kind of kinds) {
+    if (!available().includes(kind)) { console.log(`✗ ${kind}: not found on this computer, see CONTRIBUTING.md`); failed += 1; continue; }
+    let b = await start(kind);
+    for (const [name, run] of Object.entries(TESTS).filter(([n]) => n.includes(process.argv[3] ?? ''))) {
+        const began = Date.now();
+        try { await run(b); console.log(`✓ ${kind}: ${name} (${((Date.now() - began) / 1000).toFixed(1)} s)`); } catch (e) {
+            failed += 1; console.log(`✗ ${kind}: ${name}\n    ${e.message.slice(0, 600)}`);
+            await b.close(); b = await start(kind);
+        }
+    }
+    await b.close();
+}
+server.close(); stranger.close();
+process.exit(failed ? 1 : 0);
