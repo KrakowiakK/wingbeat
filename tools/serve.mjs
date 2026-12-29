@@ -31,6 +31,10 @@ export function serve(port = 0, extra = () => null, headers = {}) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-    const { root } = await serve(Number(process.argv[2] ?? 8080));
+    const port = Number(process.argv[2] ?? 8080);
+    const { root } = await serve(port).catch((error) => {
+        console.error(error.code === 'EADDRINUSE' ? `port ${port} is taken, choose another one: npm run serve -- ${port + 1}` : error.message);
+        process.exit(1);
+    });
     console.log(`${root}examples/`);
 }
