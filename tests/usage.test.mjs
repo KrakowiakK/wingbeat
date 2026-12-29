@@ -14,16 +14,19 @@ const html = (body, head = HEAD) => `<!doctype html><html lang="en"><meta charse
 
 const pages = new Map(); // path -> { body, headers }
 const guarded = { 'content-security-policy': '' }; // the headers of the engine's files under /guarded/: a worker obeys the policy of its own file
-const asked = []; // the engine's files that pages have asked for
+let used = 0; // how many addresses fresh() has given
+const asked = []; // the files asked for under the last of them
 const held = new Map(); // path -> a promise that its answer waits for
 const { server, root } = await serve(0, async (path) => {
-    if (path.startsWith('/wingbeat/')) asked.push(path.slice(10));
+    const [, where, file] = path.match(/^\/(deep\/site\/v1|deep\/libs\/v1|guarded|fresh\d+)\/wingbeat(\/.*)/) ?? [];
+    if (where === `fresh${used}`) asked.push(file.slice(1));
     await held.get(path);
-    const [, where, file] = path.match(/^\/(deep\/site\/v1|deep\/libs\/v1|guarded)\/wingbeat(\/.*)/) ?? [];
     return pages.get(path) ?? (file ? { path: `/dist${file}`, headers: where === 'guarded' ? guarded : {} } : null);
 });
 const { server: stranger, root: cdn } = await serve(0, () => null, { 'access-control-allow-origin': '*' }); // another port is another origin
 const fail = (text) => { throw new Error(text); };
+/** An address of the engine that no page has used yet: WebKit takes files announced with modulepreload from its memory, even with no-store. */
+const fresh = () => { asked.length = 0; return `/fresh${used += 1}/wingbeat/`; };
 const page = (path, body, headers = {}) => { pages.set(path, { body, headers }); return root + path.slice(1); };
 const until = async (what, test, ms = 15000) => { for (const end = Date.now() + ms; ;) { const got = await test(); if (got) return got; if (Date.now() > end) fail(`waited ${ms / 1000} s for: ${what}`); await sleep(60); } };
 const said = async (b, from) => [...b.logs.slice(from).filter(line => /EXCEPTION|wingbeat:/.test(line)), ...await b.run('window.blocked')];
@@ -135,15 +138,15 @@ TESTS['loading: the stylesheet and the script together give the same picture as 
     if (shots[0] !== shots[1]) fail(shots.join('\n'));
 };
 TESTS['loading: painter.js is asked for together with motion.js, not after it'] = async (b) => {
-    await b.go(page('/plain.html', html('', ''))); await sleep(200); asked.length = 0;
+    const at = fresh();
     let late = false;
-    held.set('/wingbeat/motion.js', (async () => { for (const end = Date.now() + 5000; !asked.includes('painter.js');) { if (Date.now() > end) { late = true; return; } await sleep(20); } })());
-    try { await check(b, page('/together.html', html(PICTURE))); } finally { held.clear(); }
+    held.set(`${at}motion.js`, (async () => { for (const end = Date.now() + 5000; !asked.includes('painter.js');) { if (Date.now() > end) { late = true; return; } await sleep(20); } })());
+    try { await check(b, page('/together.html', html(PICTURE, HEAD.replaceAll('/wingbeat/', at))), { api: `${at}wingbeat.js` }); } finally { held.clear(); }
     if (late) fail('painter.js was asked for only after motion.js had come');
 };
 TESTS['loading: a page without a picture downloads neither the pixel painter nor the effects'] = async (b) => {
-    await b.go(page('/plain.html', html('', ''))); await sleep(200); asked.length = 0;
-    await b.go(page('/empty.html', html('<p>Text</p>'))); await b.run("import('/wingbeat/wingbeat.js').then(m=>m.stats())"); await sleep(500);
+    const at = fresh();
+    await b.go(page('/empty.html', html('<p>Text</p>', HEAD.replaceAll('/wingbeat/', at)))); await b.run(`import('${at}wingbeat.js').then(m=>m.stats())`); await sleep(500);
     const got = [...new Set(asked)].sort().join(' ');
     if (got !== 'motion.css motion.js painter.js style.js wingbeat.js') fail(`downloaded ${got}`);
 };
@@ -160,9 +163,9 @@ TESTS['the sizes in the README: a page downloads exactly the files counted there
         'Motions, when every picture has `data-motion="canvas"`': [paper + move('float'), move('float')],
     };
     for (const { name, files } of JSON.parse(read('docs/sizes.json')).pages) for (const inside of PICTURES[name] ?? fail(`no picture for "${name}"`)) {
-        const to = page('/size.html', html(`<svg data-motion${name.includes('canvas') ? '="canvas"' : ''} viewBox="0 0 400 300" style="width:400px;display:block">${inside}</svg>`, '<script type="module" src="/wingbeat/wingbeat.js"></script>'));
-        await b.go(page('/plain.html', html('', ''))); await sleep(200); asked.length = 0;
-        await check(b, to); await sleep(500);
+        const at = fresh();
+        const to = page('/size.html', html(`<svg data-motion${name.includes('canvas') ? '="canvas"' : ''} viewBox="0 0 400 300" style="width:400px;display:block">${inside}</svg>`, `<script type="module" src="${at}wingbeat.js"></script>`));
+        await check(b, to, { api: `${at}wingbeat.js` }); await sleep(500);
         const [got, want] = [asked, files].map(list => [...new Set(list)].sort().join(' '));
         if (got !== want) fail(`${name}: downloaded ${got} instead of ${want}`);
     }
