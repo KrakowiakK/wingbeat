@@ -15,8 +15,10 @@ const html = (body, head = HEAD) => `<!doctype html><html lang="en"><meta charse
 const pages = new Map(); // path -> { body, headers }
 const guarded = { 'content-security-policy': '' }; // the headers of the engine's files under /guarded/: a worker obeys the policy of its own file
 const asked = []; // the engine's files that pages have asked for
-const { server, root } = await serve(0, (path) => {
+const held = new Map(); // path -> a promise that its answer waits for
+const { server, root } = await serve(0, async (path) => {
     if (path.startsWith('/wingbeat/')) asked.push(path.slice(10));
+    await held.get(path);
     const [, where, file] = path.match(/^\/(deep\/site\/v1|deep\/libs\/v1|guarded)\/wingbeat(\/.*)/) ?? [];
     return pages.get(path) ?? (file ? { path: `/dist${file}`, headers: where === 'guarded' ? guarded : {} } : null);
 });
@@ -131,6 +133,19 @@ TESTS['loading: the stylesheet and the script together give the same picture as 
         shots.push(await b.run("[...document.querySelectorAll('svg,.motion-layer')].map(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [e.localName,r.x,r.y,r.width,r.height,c.opacity,c.position]}).join('/')"));
     }
     if (shots[0] !== shots[1]) fail(shots.join('\n'));
+};
+TESTS['loading: painter.js is asked for together with motion.js, not after it'] = async (b) => {
+    await b.go(page('/plain.html', html('', ''))); await sleep(200); asked.length = 0;
+    let late = false;
+    held.set('/wingbeat/motion.js', (async () => { for (const end = Date.now() + 5000; !asked.includes('painter.js');) { if (Date.now() > end) { late = true; return; } await sleep(20); } })());
+    try { await check(b, page('/together.html', html(PICTURE))); } finally { held.clear(); }
+    if (late) fail('painter.js was asked for only after motion.js had come');
+};
+TESTS['loading: a page without a picture downloads neither the pixel painter nor the effects'] = async (b) => {
+    await b.go(page('/plain.html', html('', ''))); await sleep(200); asked.length = 0;
+    await b.go(page('/empty.html', html('<p>Text</p>'))); await b.run("import('/wingbeat/wingbeat.js').then(m=>m.stats())"); await sleep(500);
+    const got = [...new Set(asked)].sort().join(' ');
+    if (got !== 'motion.css motion.js painter.js style.js wingbeat.js') fail(`downloaded ${got}`);
 };
 TESTS['the sizes in the README: a page downloads exactly the files counted there'] = async (b) => {
     const paper = '<rect width="400" height="300" fill="#123"/>';

@@ -9,12 +9,15 @@ import { fileURLToPath } from 'node:url';
 const ROOT = new URL('../', import.meta.url);
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2', md: 'text/plain; charset=utf-8', txt: 'text/plain; charset=utf-8' };
 
-/** For the tests. extra: path -> { body, headers } of a page made on the fly or { path, headers } of a file to serve instead; headers: added to every answer. */
+/**
+ * For the tests. extra: path -> { body, headers } of a page made on the fly or { path, headers } of a file to serve instead, or a promise of one;
+ * headers: added to every answer.
+ */
 export function serve(port = 0, extra = () => null, headers = {}) {
     const server = createServer(async (question, answer) => {
         for (const [name, value] of Object.entries(headers)) answer.setHeader(name, value);
         let path = decodeURIComponent(new URL(question.url, 'http://localhost').pathname);
-        const made = extra(path);
+        const made = await extra(path);
         if (made?.path) { path = made.path; for (const [name, value] of Object.entries(made.headers ?? {})) answer.setHeader(name, value); } else if (made) { answer.writeHead(200, { 'content-type': TYPES.html, 'cache-control': 'no-store', ...made.headers }).end(made.body); return; }
         let file = new URL(`.${path.replace(/^\/wingbeat\//, '/dist/')}`, ROOT);
         try {
