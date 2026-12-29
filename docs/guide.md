@@ -10,7 +10,7 @@ You draw a plain SVG and add attributes. The engine turns the picture into bitma
 - [Windows, light and shade](#windows-light-and-shade)
 - [Special effects](#special-effects)
 - [A frame for phones and a pose for standing still](#a-frame-for-phones-and-a-pose-for-standing-still)
-- [What shows before the start](#what-shows-before-the-start)
+- [What shows before the start](#what-shows-before-the-start) and [a faster first frame](#a-faster-first-frame)
 - [Recipes](#recipes)
 - [What not to combine](#what-not-to-combine)
 - [When something does not move: the console](#when-something-does-not-move-the-console)
@@ -218,6 +218,45 @@ The element only marks the area; its `fill` shows without JS. `#symbol` is a `<s
 | `data-when` | all the states at once, so add a CSS rule that hides the ones that do not match |
 | `frames`; `data-narrow` | the first frame; the ordinary `viewBox` |
 | `prefers-reduced-motion` | the image stands at `data-still`, entrances are over, lines in `keys` and `scroll` are whole (hide a line that shows only for a moment with `alpha:0` outside that moment), `scroll` stands at `data-still-scroll` |
+
+### A faster first frame
+
+`wingbeat.js` asks at once for `motion.js` and `painter.js`. `pixels.js` and the files of the effects come one step later, when the engine has seen that a picture needs them. If a picture is the most important thing on the first screen, announce all of them in the HTML of that page, and they will not wait for one another:
+
+```html
+<link rel="stylesheet" href="/wingbeat/motion.css">
+<link rel="modulepreload" href="/wingbeat/motion.js">
+<link rel="modulepreload" href="/wingbeat/painter.js">
+<link rel="modulepreload" href="/wingbeat/pixels.js">
+<link rel="modulepreload" href="/wingbeat/fields.js">
+<link rel="modulepreload" href="/wingbeat/effects.js">
+<link rel="modulepreload" href="/wingbeat/style.js">
+<script type="module" src="/wingbeat/wingbeat.js"></script>
+```
+
+The first three links are for every picture (`data-motion="canvas"` does without `pixels.js`), the next two for the effect used here, and the last one is for a small file that the start waits for as well. Which files an effect needs:
+
+| The picture has | Its files |
+|---|---|
+| `mesh`, `aurora`, `fog` | `fields.js`, `effects.js` |
+| `swarm` | `fields.js`, `swarm.js` |
+| `fluid` | `fields.js`, `fluid.js` |
+| `water`, `globe`, `relief` | `water.js`, `globe.js`, `relief.js` |
+| `data-draw` | `draw.js` |
+
+From opening a page with one `aurora` scene to its `motion:ready` event, with an empty cache:
+
+| Connection | Chrome, no hints | Chrome, with hints | Firefox, no hints | Firefox, with hints |
+|---|---:|---:|---:|---:|
+| 10 Mbit/s | 304 ms | 242 ms | 320 ms | 245 ms |
+| 1.6 Mbit/s | 1070 ms | 783 ms | 1097 ms | 808 ms |
+
+Medians of 11 visits without a window, on an Apple M4 Max with Chrome 159 and Firefox 162. The connection was simulated by a local server: gzip, 40 ms added to every request at 10 Mbit/s and 150 ms at 1.6 Mbit/s. The page held nothing but the picture.
+
+- **The files have to be cacheable**, with `Cache-Control: max-age=…` for example. The painter runs in a worker, which takes them from the browser's cache. With `no-store` it downloads them a second time, and the hints only add traffic.
+- On a slow connection the hints compete with the styles and photos of the page. Leave them out where the picture is further down.
+- With an import map, put the links after it and give the addresses with hashes.
+- In Playwright's WebKit, which keeps no cache on disk, the worker downloaded the files again and little was gained. Safari itself has not been measured. A few seconds after the start it also wrote in the console that the files used only by the worker had been preloaded and not used: this is not an error.
 
 ## Recipes
 
