@@ -1,0 +1,7 @@
+* text=auto eol=lf
+# The kernels sit in these files as strings full of control characters, so say outright that this is text.
+*.js text eol=lf
+*.png binary
+*.woff2 binary
+dist/** linguist-generated=true
+src/style.js linguist-generated=true

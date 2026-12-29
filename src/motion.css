@@ -1,0 +1,67 @@
+/* The SVG stays in the page layout and for screen readers; what you see are layers with bitmaps. */
+svg.is-motion,
+svg.is-waiting {
+    opacity: 0;
+}
+
+/*
+ * A picture with an entrance must not flash finished before the engine starts. If the engine does not start, it shows after 2.5 s; without JS and
+ * with reduced motion, at once.
+ */
+@media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    svg[data-motion]:not(.is-shown):has([data-move="cue"][data-cue="view"]) {
+        animation: motion-late 0s 2.5s backwards;
+    }
+}
+
+@keyframes motion-late {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Frames of a drawing (data-move="frames"): without the engine the first one shows. */
+[data-move="frames"] > :not(title) ~ * {
+    display: none;
+}
+
+/* The engine reads the look of the picture right after a change, not halfway through a transition. */
+svg[data-motion] * {
+    transition: none !important;
+}
+
+/*
+ * No transform, mask, filter, clip-path, opacity or rounded corners clipping the canvas on the layers and their ancestors, and no backdrop-filter
+ * above them: that is when the browser composites them most cheaply. The rest protects against the page's rules for img and siblings.
+ */
+.motion-layer {
+    position: absolute !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    transition: none !important;
+    pointer-events: none;
+}
+
+/* An SVG with focus is transparent, so the whole scene gets its outline. */
+svg.is-motion:is(:focus-visible, :has(:focus-visible)) + canvas,
+svg.is-motion:is(:focus-visible, :has(:focus-visible)) + img + canvas {
+    outline: auto;
+}
+
+/* On paper goes the plain SVG: sharp, in the print layout, also one that the engine has not built yet. */
+@media print {
+    svg.is-motion,
+    svg.is-waiting {
+        opacity: 1;
+    }
+
+    .motion-layer {
+        display: none !important;
+    }
+}

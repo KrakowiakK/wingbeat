@@ -1,0 +1,32 @@
+{
+  "name": "wingbeat",
+  "version": "0.1.0",
+  "description": "Smooth SVG animation without a graphics card: data attributes, a WebAssembly SIMD painter in a worker, no dependencies.",
+  "keywords": ["svg", "animation", "svg-animation", "wasm", "simd", "cpu", "canvas", "web-worker", "data-attributes"],
+  "license": "MIT",
+  "author": "Kris Krakowiak (https://krakowiak.eu)",
+  "homepage": "https://wingbeat.krakowiak.eu",
+  "repository": { "type": "git", "url": "git+https://github.com/KrakowiakK/wingbeat.git" },
+  "bugs": "https://github.com/KrakowiakK/wingbeat/issues",
+  "type": "module",
+  "main": "./dist/wingbeat.js",
+  "exports": {
+    ".": "./dist/wingbeat.js",
+    "./motion.css": "./dist/motion.css",
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "src", "docs/guide.md", "CHANGELOG.md"],
+  "sideEffects": true,
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "numbers": "node tools/numbers.mjs",
+    "serve": "node tools/serve.mjs",
+    "test": "node tests/run.mjs node",
+    "test:chrome": "node tests/run.mjs chrome",
+    "test:firefox": "node tests/run.mjs firefox",
+    "test:webkit": "node tests/run.mjs webkit",
+    "coverage": "node tests/cover.mjs",
+    "prepublishOnly": "node tools/build.mjs --check && node tests/run.mjs node"
+  }
+}
