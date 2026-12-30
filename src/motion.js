@@ -1299,6 +1299,10 @@ const photo = (url) => {
     return photos.get(url);
 };
 const arrived = new Set(); // addresses whose outcome is already known
+/** The build failed: whatever of these did not arrive will be asked for anew after refresh(). */
+const evict = (urls) => {
+    for (const url of urls) { const file = photos.get(url); file?.catch(() => { if (photos.get(url) === file) { photos.delete(url); arrived.delete(url); } }); }
+};
 const XLINK = 'http://www.w3.org/1999/xlink';
 const address = (el) => { const href = el.getAttribute('href') || el.getAttributeNS(XLINK, 'href'); return href && !href.startsWith('data:') ? Object.assign(document.createElement('a'), { href }).href : ''; };
 // ---------- typefaces ----------
@@ -1320,15 +1324,19 @@ async function fontRules() {
     return found;
 }
 const bare = (text) => text.replace(/["']|normal|U\+0-10FFFF/gi, '').toLowerCase();
-/** The typefaces of these texts: { style: what to add to the image, lost: something could not be written in }. */
-async function lettering(words) {
-    const miss = (family, why) => hint(words[0], `the typeface ${family} is missing from the image, so the text gets a fallback: ${why}. The simplest way is to keep fonts on your own domain`);
-    const used = new Map(); // typeface -> characters
+/** What these texts are set in: typeface -> characters. */
+const styled = (words) => {
+    const used = new Map();
     for (const el of words.flatMap(text => [text, ...text.querySelectorAll('*')])) {
         const css = getComputedStyle(el);
         const font = `${css.fontStyle} ${css.fontWeight} 16px ${css.fontFamily}`;
         used.set(font, `${used.get(font) || ''}${el.textContent}${css.textTransform === 'none' ? '' : el.textContent.toUpperCase()}`);
     }
+    return used;
+};
+/** The typefaces of these texts: { style: what to add to the image, lost: something could not be written in }. */
+async function lettering(words, used) {
+    const miss = (family, why) => hint(words[0], `the typeface ${family} is missing from the image, so the text gets a fallback: ${why}. The simplest way is to keep fonts on your own domain`);
     const faces = new Set((await Promise.all([...used].map(([font, chars]) => document.fonts.load(font, chars).catch(() => { // the page then shows the next one on the list
         miss(font.replace(/.*16px /, ''), 'the file did not load, or the other domain does not send Access-Control-Allow-Origin');
         return [...document.fonts].filter(f => f.status === 'loaded' && bare(font).includes(bare(f.family)));
@@ -1400,7 +1408,7 @@ async function raster(cells, width, height, svg, pen, whole = svg.viewBox.baseVa
     for (const el of shots) {
         const { url } = el.dataset;
         delete el.dataset.url;
-        try { el.setAttribute('href', await photo(url)); } catch (error) { photos.delete(url); arrived.delete(url); throw error; } // refresh() will try again
+        el.setAttribute('href', await photo(url));
     }
     if (pen.type?.style && doc.querySelector('text')) doc.prepend(pen.type.style.cloneNode(true));
     // Letters smoothed in colour come out up to a third bolder on a transparent bitmap than on the page. In a blended layer Chrome smooths them in
@@ -1825,10 +1833,21 @@ class Scene {
         return urls.length + words.length > 0;
     }
 
-    /** Downloads beside the queue. When the outcome of every file is known, the scene goes back to it. */
+    /**
+     * Downloads beside the queue. When the outcome of every file is known, the scene goes back to it. Only the latest list counts, because it says all
+     * that the picture needs now: a file that the page has already taken back holds nobody up, and asking for the same ones again adds nothing.
+     */
     fetch(urls, words = []) {
-        if (words.length) this.typing ||= lettering(words).catch(() => ({})).then((type) => { this.type = type; this.typing = null; });
-        Promise.allSettled([this.typing, ...urls.map(photo)]).then(() => { if (scenes.get(this.svg) === this) this.build(this.force); });
+        const used = styled(words);
+        const key = JSON.stringify([urls, ...used]);
+        if (this.wait?.key === key) return;
+        const wait = this.wait = { key };
+        Promise.allSettled([words.length && lettering(words, used).catch(() => ({})), ...urls.map(photo)]).then(([type]) => {
+            if (this.wait !== wait || scenes.get(this.svg) !== this) return;
+            this.wait = null;
+            if (words.length) this.type = type.value;
+            this.build(this.force);
+        });
     }
 
     /** The layers lie beside the SVG, so they disappear together with it only when we tell them to (display: none, remove()). */
@@ -1894,7 +1913,7 @@ class Scene {
         this.failed = false;
         const { css, edge: [ml, mt, mr, mb], width, height, rect, shut } = frameOf(svg);
         if (shut) { // refresh() will wait until it is visible
-            if (force) this.peek();
+            if (force) { this.lay(null); this.peek(); }
             return;
         }
         this.force = false;
@@ -1937,8 +1956,9 @@ class Scene {
         if (SAFARI) unzoom(svg);
         // Photos that come to light only now: the page has just added them, or they lie in another SVG that the picture refers to. The queue does not
         // wait for them: the scene comes back to it when it has them.
-        const wanted = [];
+        const [wanted, asked] = [[], []];
         const need = (urls) => {
+            asked.push(...urls);
             const missing = urls.filter(u => !arrived.has(u));
             wanted.push(...missing);
             if (missing.length) throw STALE;
@@ -2172,6 +2192,7 @@ class Scene {
         } catch (error) {
             if (job !== this.job) return; // already cleaned up
             if (!svg.isConnected) { this.rest(); return; }
+            if (error !== STALE) evict(asked);
             if (error === STALE) { this.lay(null); this.force = true; if (wanted.length) this.fetch([...wanted]); else { this.spoiled += 1; this.build(true); } } // a hidden one will wait until it is visible
             if (this.force) { if (this.since === job) this.clear(); return; } // it is about to be built anew, and it would not send again a canvas that the painter never got
             console.warn('wingbeat:', error.message, svg);
@@ -2328,7 +2349,7 @@ export function scan() {
     if (first) hire(seatFor(scenes.get(first)))({ do: 'warm', pixels, extras: extraUrls(kinds, draw) });
 }
 /** After a change of the picture or its colours (e.g. switching the theme): draws the bitmaps anew. */
-export const refresh = (svg) => { for (const s of svg ? [scenes.get(svg)] : scenes.values()) s?.build(true); };
+export const refresh = (svg) => { for (const s of svg ? [scenes.get(svg)] : scenes.values()) if (s) { s.type = null; s.build(true); } };
 /**
  * Starts the data-move="cue" and "burst" motions with this name; back: back to the beginning (e.g. when the cursor leaves). A signal is never lost:
  * when the scene is not built yet, or motion is paused or switched off (reduced motion), the final pose shows at once.

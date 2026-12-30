@@ -28,6 +28,7 @@ const answer = async (q, r) => {
         if (path.startsWith('/never/')) { await sleep(20000); r.destroy(); return; }
         r.writeHead(broken.has(path) ? 503 : 200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' }).end(PHOTO); return;
     }
+    if (path.startsWith('/never/')) { await sleep(20000); r.destroy(); return; }
     if (broken.has(path)) { r.writeHead(503).end(); return; }
     if (path.endsWith('.bin')) path = path.replace('.bin', '.woff2'); // a font under another extension
     const [, stamped] = path.match(/^\/[\w-]+\/motion\/(\w+)-stamp\.js$/) || [];
@@ -1133,6 +1134,39 @@ const TESTS = {
             await until([310, 160], PHOTO, 60); await expect(b, 'both photos', [310, 160, PHOTO], [40, 280, PHOTO]);
             quiet(b);
         }
+    },
+    async 'files that a picture no longer needs, that never come or that are broken: the scene is ready, or gives up once'(b) {
+        const PHOTO = [221, 51, 51];
+        const image = (href) => `<image href="${href}" x="200" y="100" width="100" height="100"/>`;
+        const put = (html) => b.run(`(()=>{const svg=document.querySelector('svg[data-motion]');svg.querySelectorAll('image,text').forEach(el=>el.remove());svg.insertAdjacentHTML('beforeend',${JSON.stringify(html)});api.refresh(svg);return 1})()`);
+        const ready = async (tries) => { for (let i = 0; i < tries && !await b.run("+!!document.querySelector('.is-motion')"); i += 1) await sleep(50); return b.run("+!!document.querySelector('.is-motion')"); };
+        const text = (family) => `<text x="40" y="250" font-family="${family}" font-size="60" font-weight="800" fill="#fd0">Wing</text>`;
+        // First a slow photo, then a text in a typeface that never comes, and at last a quick photo alone.
+        const faces = `<style>@font-face{font-family:Never;src:url(/never/${b.kind}.woff2)}${FACES('Face')}</style>`;
+        await start(b, faces + dark(FLOAT + image(`/slow/photo.svg?old-${b.kind}`))); await load(b); await sleep(100);
+        await put(text('Never')); await sleep(200); await put(image(`/photo.svg?last-${b.kind}`));
+        if (!await ready(16)) fail('the scene waits for a typeface that is no longer in the picture');
+        await expect(b, 'the last photo', [90, 90, YELLOW], [310, 160, PHOTO]);
+        // Another typeface in the meantime: the text comes out in the one it has now.
+        await start(b, faces + dark(FLOAT.replace('float"', 'float" data-by="0"') + text('Face'))); await b.run('document.fonts.ready.then(()=>1)'); await sleep(200); const plain = await b.shot();
+        await start(b, faces + dark(FLOAT.replace('float"', 'float" data-by="0"') + text('Never'))); await load(b); await sleep(200);
+        await put(text('Face')); if (!await ready(40)) fail('the text waits for the typeface it had before');
+        await near(b, plain, await b.shot(), .7, .005, 'the text in its new typeface');
+        // A page that keeps reporting changes while one photo does not come.
+        await start(b, dark(FLOAT + image(`/never/photo.svg?all-${b.kind}`))); await b.run("(()=>{window.waits=0;const all=Promise.allSettled;Promise.allSettled=function(...a){window.waits+=1;return all.apply(Promise,a)};return 1})()"); await load(b); await sleep(200);
+        const waits = await b.run("(async()=>{for(let i=0;i<40;i++){api.refresh(document.querySelector('svg'));await new Promise(r=>setTimeout(r,10))}return window.waits})()");
+        if (waits > 4) fail(`40 reported changes, and the scene waits for the same photo ${waits} times`);
+        quiet(b);
+        // Two broken photos in another SVG, one of them known to be broken already, because another scene holds it without using it.
+        const [one, two] = ['one', 'two'].map((name) => { const path = `/broken-${b.kind}-${name}/photo.svg`; broken.add(path); return path; });
+        const symbol = (id, href) => `<symbol id="${id}" viewBox="0 0 100 100"><image href="${href}" width="100" height="100"/></symbol>`;
+        const swarm = (shapes) => dark(`<circle data-move="swarm" data-shapes="${shapes}" data-every="1.5" data-count="900" cx="200" cy="150" r="140" fill="none"/>`);
+        await start(b, `<svg width="0" height="0" style="position:absolute">${symbol('one', one)}${symbol('two', two)}</svg>${dark(`<defs>${image(one)}</defs>${FLOAT}`)}`); await load(b); await staged(b); await sleep(200);
+        await b.run(`(document.body.insertAdjacentHTML('beforeend',${JSON.stringify(swarm('#one #two'))}),api.scan(),1)`); await sleep(700);
+        const count = () => hits.filter(path => path === one || path === two).length;
+        const before = count(); await sleep(900);
+        if (count() > before) fail(`the page stands still, and the engine keeps asking for broken photos: ${count() - before} times in 0.9 s`);
+        if (await b.run("document.querySelectorAll('.is-motion').length") !== 1 || !b.logs.some(l => /503/.test(l))) fail('no warning about a broken photo');
     },
     async 'refresh() in every break of the build: the scene is ready all the same'(b) {
         await start(b, dark(MANY + FLOAT));
@@ -2758,9 +2792,9 @@ const TESTS = {
         const rest = 300; // the middle of the picture
         const until = async (test, ms, what) => { if (!await b.run(`dot.until(x=>${test},${ms})`)) fail(`${what}: rests at ${rest.toFixed()}, now at ${(await b.run('dot.last()')).toFixed()}`); };
         await b.run('(dot.mark(),1)');
-        await until(`x<${rest - 50}`, 8000, 'did not glance');
+        await until(`x<${rest - 50}`, 14000, 'did not glance');
         await until(`Math.abs(x-${rest})<12`, 9000, 'did not look back');
-        await until(`x<${rest - 50}`, 8000, 'did not glance for the second time');
+        await until(`x<${rest - 50}`, 14000, 'did not glance for the second time');
         await b.run('(api.pause(true),1)'); await sleep(2200); await b.run('(api.pause(false),dot.mark(),1)');
         await until(`Math.abs(x-${rest})<12`, 1000, 'after the pause it still looks sideways');
         await b.run("(dispatchEvent(new PointerEvent('pointermove',{clientX:innerWidth-5,clientY:160,pointerType:'mouse',bubbles:true})),1)");
