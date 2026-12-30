@@ -40,11 +40,33 @@ const kB = n => (n / 1000).toFixed(1);
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map((h, i) => (i ? '---:' : '---')).join('|')}|`, ...rows.map(r => `| ${r.join(' | ')} |`)].join('\n');
 
 const race = JSON.parse(text('docs/benchmarks.json'));
-const PL = { pending: 'Jeszcze nie zmierzone w ostatecznych warunkach. Tabela pojawi się tutaj, gdy wyniki trafią do `docs/benchmarks.json`.' };
-const EN = { pending: 'Not measured yet in the final setup. The table will appear here when the results are in `docs/benchmarks.json`.' };
+const EN = {
+    scenes: { character: 'Character', crowd: 'Crowd', large: 'Large shapes', still: 'Mostly still', line: 'Line drawing', parallax: 'Parallax', morph: 'Shape morph' },
+    head: ['Scene', 'Wingbeat', 'CSS, layers', 'CSS, one SVG', 'Lottie, SVG', 'Lottie, canvas', 'dotLottie', 'Skottie', 'PixiJS, canvas', 'Rive'], number: n => n.toLocaleString('en'),
+    pending: 'Not measured yet in the final setup. The table will appear here when the results are in `docs/benchmarks.json`.', no: 'no', screen: '× screen', rest: 'The other three tables: Chrome on a 2× screen, Firefox on 1× and 2×',
+    legend: 'Million CPU cycles per second above the same page standing still, median of five rounds. Less is better, the least is in bold. \\* with the still background taken out by hand. † fewer than 57 frames per second reached the screen.',
+    small: ['Character, 1× screen, Chrome', 'Download, gzip', 'First moving frame', 'Memory', 'Main thread'],
+};
+const PL = {
+    scenes: { character: 'Postać', crowd: 'Tłum', large: 'Duże kształty', still: 'Prawie nieruchoma', line: 'Rysowana kreska', parallax: 'Panorama', morph: 'Zmiana kształtu' },
+    head: ['Scena', 'Wingbeat', 'CSS, warstwy', 'CSS, jedno SVG', 'Lottie, SVG', 'Lottie, canvas', 'dotLottie', 'Skottie', 'PixiJS, canvas', 'Rive'], number: n => n.toLocaleString('pl').replace(/\s/g, ' '),
+    pending: 'Jeszcze nie zmierzone w ostatecznych warunkach. Tabela pojawi się tutaj, gdy wyniki trafią do `docs/benchmarks.json`.', no: 'nie umie', screen: '×', rest: 'Pozostałe trzy tabele: Chrome przy gęstości 2×, Firefox przy 1× i 2×',
+    legend: 'Miliony cykli procesora na sekundę ponad tę samą stronę bez ruchu, mediana z pięciu serii. Mniej znaczy lepiej, najmniejsza liczba jest pogrubiona. \\* z nieruchomym tłem wydzielonym ręcznie. † na ekran trafiało mniej niż 57 klatek na sekundę.',
+    small: ['Postać, gęstość 1×, Chrome', 'Do pobrania, gzip', 'Pierwsza klatka ruchu', 'Pamięć', 'Główny wątek'],
+};
 const benchmarks = (words) => {
     if (race.status !== 'measured') return `> ${words.pending}`;
-    return [`${race.date}. ${race.conditions.join(' ')}`, '', table(race.columns, race.rows)].join('\n');
+    const ids = race.libraries.map(l => l.id), of = (list, id, more = () => true) => list.find(r => r.library === id && more(r));
+    const cycles = (browser, dpr) => table(words.head, Object.entries(words.scenes).map(([scene, name]) => {
+        const row = race.results.filter(r => r.browser === browser && r.dpr === dpr && r.scene === scene), least = Math.min(...row.filter(r => r.cycles && !r.dropped).map(r => r.cycles.median));
+        return [name, ...ids.map((id) => { const r = of(row, id); if (!r.cycles) return words.no; const n = words.number(r.cycles.median); return `${r.cycles.median === least ? `**${n}**` : n}${r.split ? '\\*' : ''}${r.dropped ? '†' : ''}`; })];
+    }));
+    const title = (browser, dpr) => `**${{ chrome: 'Chrome', firefox: 'Firefox' }[browser]}, ${dpr}${words.screen}**`;
+    const small = table(words.small, race.libraries.map(({ id, name, version }) => {
+        const r = of(race.results, id, x => x.browser === 'chrome' && x.dpr === 1 && x.scene === 'character');
+        return [`${name}${version ? ` ${version}` : ''}`, `${words.number(of(race.download, id).kilobytes)} kB`, `${words.number(of(race.start, id, x => x.browser === 'chrome').ms.median)} ms`, `${r.memory} MB`, `${Math.round(r.main)} ms/s`];
+    }));
+    return [title('chrome', 1), '', cycles('chrome', 1), '', words.legend, '', `<details><summary>${words.rest}</summary>`, '', ...[['chrome', 2], ['firefox', 1], ['firefox', 2]].flatMap(([b, d]) => [title(b, d), '', cycles(b, d), '']), '</details>', '', small].join('\n');
 };
 const BLOCKS = {
     size: ['README.md', () => table(['What the pictures on the page use', 'Download, gzip'], pages.map(p => [p.name, `${kB(p.gzip)} kB`]))],

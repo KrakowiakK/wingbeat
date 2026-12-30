@@ -1,0 +1,32 @@
+{
+  "name": "wingbeat-bench",
+  "private": true,
+  "description": "The race between Wingbeat and other animation libraries in a browser without a graphics card. The versions are the ones that were measured.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node build.mjs",
+    "series": "./series.sh",
+    "summary": "node summary.mjs results/2026-12-30.json"
+  },
+  "dependencies": {
+    "@lottiefiles/dotlottie-web": "0.86.0",
+    "@rive-app/canvas-advanced": "2.61.0",
+    "canvaskit-wasm": "0.42.0",
+    "esbuild": "0.28.1",
+    "lottie-web": "5.13.0",
+    "pixi.js": "8.24.0"
+  },
+  "overrides": {
+    "@xmldom/xmldom": "0.8.15",
+    "colord": "2.14.1",
+    "earcut": "3.3.0",
+    "eventemitter3": "5.0.4",
+    "gifuct-js": "2.1.2",
+    "ismobilejs": "1.1.1",
+    "js-binary-schema-parser": "2.0.3",
+    "parse-svg-path": "0.2.0",
+    "tiny-lru": "11.4.7"
+  }
+}

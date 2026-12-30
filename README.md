@@ -80,9 +80,80 @@ Measured on `dist` by `npm run numbers`, every file compressed separately with g
 
 ## Benchmarks
 
+Seven scenes, each built with every library's own tools, in Chrome 159 and Firefox 162 without a graphics card, on a MacBook with an M4 Max. The author of Wingbeat ran the test. The scripts, the settings of every library and every single visit are in [`bench/`](bench/).
+
+- **Where it wins.** Six scenes, two browsers and two screen densities make 24 comparisons. Wingbeat did the least work in 20 of them, and in 14 it was first in every one of the five rounds. The gap is widest when the whole picture slides (the next best needed 1.6 to 3.2 times as much) and when lines are drawn (1.6 to 2.3 times).
+- **Where it loses.** When almost nothing moves, CSS did about a quarter less work in Chrome. In the crowd in Chrome on a 1× screen PixiJS is a few per cent cheaper, the character in Firefox on a 2× screen is level with CSS. On a 1× screen the character is only 6% ahead of CSS. CSS and Lottie show the first moving frame sooner, CSS takes far less memory (Wingbeat needs the most of all in most scenes, up to 300 MB in Firefox on a 2× screen), and shapes do not morph at all.
+
 <!-- numbers:benchmarks -->
-> Not measured yet in the final setup. The table will appear here when the results are in `docs/benchmarks.json`.
+**Chrome, 1× screen**
+
+| Scene | Wingbeat | CSS, layers | CSS, one SVG | Lottie, SVG | Lottie, canvas | dotLottie | Skottie | PixiJS, canvas | Rive |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Character | **489** | 562 | 518 | 948 | 652\* | 655\* | 1,004\* | 549 | 668\* |
+| Crowd | 652 | 723 | 665 | 1,355 | 1,090 | 713 | 3,771 | **649** | 1,003 |
+| Large shapes | **663** | 869 | 872 | 1,473 | 1,266 | 1,139 | 4,027† | 813 | 1,258 |
+| Mostly still | 172 | **127** | 129 | 318 | 227\* | 211\* | 278\* | 257\* | 194\* |
+| Line drawing | **292** | 948 | 984 | 728 | 632 | 713 | 2,101 | 544 | 679 |
+| Parallax | **473** | 1,143 | 1,130 | 1,562 | 1,381 | 846 | 4,031† | 1,024 | 1,410 |
+| Shape morph | no | 926 | 985 | 886 | 735 | 662 | 2,664 | **641** | 758 |
+
+Million CPU cycles per second above the same page standing still, median of five rounds. Less is better, the least is in bold. \* with the still background taken out by hand. † fewer than 57 frames per second reached the screen.
+
+<details><summary>The other three tables: Chrome on a 2× screen, Firefox on 1× and 2×</summary>
+
+**Chrome, 2× screen**
+
+| Scene | Wingbeat | CSS, layers | CSS, one SVG | Lottie, SVG | Lottie, canvas | dotLottie | Skottie | PixiJS, canvas | Rive |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Character | **563** | 824 | 885 | 1,463 | 998\* | 971\* | 3,491\* | 1,032\* | 971\* |
+| Crowd | **1,263** | 1,714 | 1,794 | 3,486 | 3,231 | 2,054 | 4,067† | 1,611 | 3,082 |
+| Large shapes | **1,461** | 3,183 | 4,442 | 5,002 | 4,314† | 3,751 | 4,025† | 2,816 | 4,322† |
+| Mostly still | 181 | **140** | 226 | 358 | 284\* | 176\* | 295\* | 243\* | 313\* |
+| Line drawing | **525** | 1,861 | 1,874 | 1,476 | 1,991 | 1,919 | 4,079† | 821 | 2,022 |
+| Parallax | **846** | 3,995† | 4,032 | 5,139 | 4,302† | 2,706 | 4,024† | 3,784 | 4,315† |
+| Shape morph | no | 2,030 | 1,972 | 1,994 | 2,381 | 2,049 | 4,062† | **1,912** | 2,399 |
+
+**Firefox, 1× screen**
+
+| Scene | Wingbeat | CSS, layers | CSS, one SVG | Lottie, SVG | Lottie, canvas | dotLottie | Skottie | PixiJS, canvas | Rive |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Character | **496** | 605 | 526 | 1,226 | 866\* | 638\* | 1,345\* | 817\* | 782\* |
+| Crowd | **884** | 1,146 | 1,086 | 2,019 | 1,120 | 1,048 | 4,098† | 1,006 | 1,038 |
+| Large shapes | **972** | 1,085 | 4,296† | 2,053† | 1,119 | 1,334 | 4,046† | 1,046 | 1,090 |
+| Mostly still | **155** | 172 | 337 | 1,270 | 393\* | 176\* | 395\* | 523\* | 554\* |
+| Line drawing | **363** | 1,626 | 1,502† | 1,468 | 971 | 1,096 | 3,579† | 829 | 939 |
+| Parallax | **598** | 985 | 3,170 | 2,101 | 1,163 | 1,212 | 4,072† | 1,026 | 1,186 |
+| Shape morph | no | 1,161 | 1,212 | 1,609 | **975** | 1,033 | 4,120† | 1,014 | 1,090 |
+
+**Firefox, 2× screen**
+
+| Scene | Wingbeat | CSS, layers | CSS, one SVG | Lottie, SVG | Lottie, canvas | dotLottie | Skottie | PixiJS, canvas | Rive |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Character | 984 | **981** | 1,020 | 3,011 | 1,649\* | 1,067\* | 4,595\* | 1,416 | 1,549\* |
+| Crowd | **1,159** | 2,102 | 1,446 | 4,431 | 3,216 | 3,250 | 4,044† | 1,865 | 3,068 |
+| Large shapes | **1,392** | 2,820 | 4,128† | 4,784 | 3,979 | 4,229† | 3,985† | 2,714 | 3,957 |
+| Mostly still | **210** | 217 | 570 | 1,975 | 857\* | 278\* | 1,360\* | 1,187\* | 1,181\* |
+| Line drawing | **888** | 3,628 | 3,134 | 2,684 | 1,778 | 3,116 | 4,141† | 1,410 | 1,815 |
+| Parallax | **1,033** | 2,149 | 4,113† | 5,121 | 3,941 | 4,190 | 4,019† | 3,191 | 3,973 |
+| Shape morph | no | 1,876 | **1,811** | 2,793 | 1,888 | 3,386 | 4,101† | 2,271 | 1,919 |
+
+</details>
+
+| Character, 1× screen, Chrome | Download, gzip | First moving frame | Memory | Main thread |
+|---|---:|---:|---:|---:|
+| Wingbeat 0.1.0 | 69 kB | 182 ms | 38 MB | 4 ms/s |
+| CSS on HTML layers | 3 kB | 55 ms | 4 MB | 4 ms/s |
+| CSS inside one SVG | 2 kB | 52 ms | 0 MB | 3 ms/s |
+| Lottie, SVG 5.13.0 | 51 kB | 145 ms | 32 MB | 50 ms/s |
+| Lottie, canvas 5.13.0 | 59 kB | 155 ms | 16 MB | 156 ms/s |
+| dotLottie 0.86.0 | 533 kB | 554 ms | 25 MB | 9 ms/s |
+| Skottie 0.42.0 | 3,332 kB | 2,934 ms | 35 MB | 286 ms/s |
+| PixiJS, canvas 8.24.0 | 187 kB | 315 ms | 33 MB | 189 ms/s |
+| Rive 2.61.0 | 1,076 kB | 1,010 ms | 33 MB | 155 ms/s |
 <!-- /numbers:benchmarks -->
+
+What to keep in mind: the browsers ran without a window, on one fast Mac that also did other work that night. PixiJS ran its canvas renderer, which its authors treat as a fallback; its main one needs a graphics card. Our test page also made PixiJS do some needless work in the crowd scene: there it is 3 to 5% cheaper than the tables show ([details](bench/README.md#the-race-of-2026-12-30)). Wingbeat skips movements smaller than 0.1 pixel, the others do not. Memory varies by 20 to 40 MB between visits.
 
 ## Browsers
 

@@ -80,9 +80,80 @@ Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na po
 
 ## Porównanie wydajności
 
+Siedem scen, każda zbudowana własnymi środkami danej biblioteki, w Chrome 159 i Firefoksie 162 bez karty graficznej, na MacBooku z M4 Max. Pomiar przeprowadził autor Wingbeat. Skrypty, ustawienia każdej biblioteki i każda pojedyncza wizyta są w [`bench/`](bench/).
+
+- **Gdzie wygrywa.** Sześć scen, dwie przeglądarki i dwie gęstości ekranu dają 24 porównania. W 20 z nich Wingbeat wykonał najmniej pracy, a w 14 był pierwszy w każdej z pięciu serii. Różnica jest największa, gdy przesuwa się cały obraz (następny w kolejności potrzebował 1,6 do 3,2 raza więcej) i gdy rysuje się kreska (1,6 do 2,3 raza).
+- **Gdzie przegrywa.** Gdy prawie nic się nie rusza, CSS wykonał w Chrome o około jedną czwartą mniej pracy. W tłumie w Chrome na ekranie 1× PixiJS jest o kilka procent tańszy, postać w Firefoksie na ekranie 2× to remis z CSS. Na ekranie 1× postać wyprzedza CSS tylko o 6%. CSS i Lottie szybciej pokazują pierwszą klatkę ruchu, CSS zajmuje dużo mniej pamięci (Wingbeat w większości scen potrzebuje jej najwięcej ze wszystkich, do 300 MB w Firefoksie na ekranie 2×), a zmiany kształtu Wingbeat nie umie wcale.
+
 <!-- numbers:benchmarks-pl -->
-> Jeszcze nie zmierzone w ostatecznych warunkach. Tabela pojawi się tutaj, gdy wyniki trafią do `docs/benchmarks.json`.
+**Chrome, 1×**
+
+| Scena | Wingbeat | CSS, warstwy | CSS, jedno SVG | Lottie, SVG | Lottie, canvas | dotLottie | Skottie | PixiJS, canvas | Rive |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Postać | **489** | 562 | 518 | 948 | 652\* | 655\* | 1004\* | 549 | 668\* |
+| Tłum | 652 | 723 | 665 | 1355 | 1090 | 713 | 3771 | **649** | 1003 |
+| Duże kształty | **663** | 869 | 872 | 1473 | 1266 | 1139 | 4027† | 813 | 1258 |
+| Prawie nieruchoma | 172 | **127** | 129 | 318 | 227\* | 211\* | 278\* | 257\* | 194\* |
+| Rysowana kreska | **292** | 948 | 984 | 728 | 632 | 713 | 2101 | 544 | 679 |
+| Panorama | **473** | 1143 | 1130 | 1562 | 1381 | 846 | 4031† | 1024 | 1410 |
+| Zmiana kształtu | nie umie | 926 | 985 | 886 | 735 | 662 | 2664 | **641** | 758 |
+
+Miliony cykli procesora na sekundę ponad tę samą stronę bez ruchu, mediana z pięciu serii. Mniej znaczy lepiej, najmniejsza liczba jest pogrubiona. \* z nieruchomym tłem wydzielonym ręcznie. † na ekran trafiało mniej niż 57 klatek na sekundę.
+
+<details><summary>Pozostałe trzy tabele: Chrome przy gęstości 2×, Firefox przy 1× i 2×</summary>
+
+**Chrome, 2×**
+
+| Scena | Wingbeat | CSS, warstwy | CSS, jedno SVG | Lottie, SVG | Lottie, canvas | dotLottie | Skottie | PixiJS, canvas | Rive |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Postać | **563** | 824 | 885 | 1463 | 998\* | 971\* | 3491\* | 1032\* | 971\* |
+| Tłum | **1263** | 1714 | 1794 | 3486 | 3231 | 2054 | 4067† | 1611 | 3082 |
+| Duże kształty | **1461** | 3183 | 4442 | 5002 | 4314† | 3751 | 4025† | 2816 | 4322† |
+| Prawie nieruchoma | 181 | **140** | 226 | 358 | 284\* | 176\* | 295\* | 243\* | 313\* |
+| Rysowana kreska | **525** | 1861 | 1874 | 1476 | 1991 | 1919 | 4079† | 821 | 2022 |
+| Panorama | **846** | 3995† | 4032 | 5139 | 4302† | 2706 | 4024† | 3784 | 4315† |
+| Zmiana kształtu | nie umie | 2030 | 1972 | 1994 | 2381 | 2049 | 4062† | **1912** | 2399 |
+
+**Firefox, 1×**
+
+| Scena | Wingbeat | CSS, warstwy | CSS, jedno SVG | Lottie, SVG | Lottie, canvas | dotLottie | Skottie | PixiJS, canvas | Rive |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Postać | **496** | 605 | 526 | 1226 | 866\* | 638\* | 1345\* | 817\* | 782\* |
+| Tłum | **884** | 1146 | 1086 | 2019 | 1120 | 1048 | 4098† | 1006 | 1038 |
+| Duże kształty | **972** | 1085 | 4296† | 2053† | 1119 | 1334 | 4046† | 1046 | 1090 |
+| Prawie nieruchoma | **155** | 172 | 337 | 1270 | 393\* | 176\* | 395\* | 523\* | 554\* |
+| Rysowana kreska | **363** | 1626 | 1502† | 1468 | 971 | 1096 | 3579† | 829 | 939 |
+| Panorama | **598** | 985 | 3170 | 2101 | 1163 | 1212 | 4072† | 1026 | 1186 |
+| Zmiana kształtu | nie umie | 1161 | 1212 | 1609 | **975** | 1033 | 4120† | 1014 | 1090 |
+
+**Firefox, 2×**
+
+| Scena | Wingbeat | CSS, warstwy | CSS, jedno SVG | Lottie, SVG | Lottie, canvas | dotLottie | Skottie | PixiJS, canvas | Rive |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Postać | 984 | **981** | 1020 | 3011 | 1649\* | 1067\* | 4595\* | 1416 | 1549\* |
+| Tłum | **1159** | 2102 | 1446 | 4431 | 3216 | 3250 | 4044† | 1865 | 3068 |
+| Duże kształty | **1392** | 2820 | 4128† | 4784 | 3979 | 4229† | 3985† | 2714 | 3957 |
+| Prawie nieruchoma | **210** | 217 | 570 | 1975 | 857\* | 278\* | 1360\* | 1187\* | 1181\* |
+| Rysowana kreska | **888** | 3628 | 3134 | 2684 | 1778 | 3116 | 4141† | 1410 | 1815 |
+| Panorama | **1033** | 2149 | 4113† | 5121 | 3941 | 4190 | 4019† | 3191 | 3973 |
+| Zmiana kształtu | nie umie | 1876 | **1811** | 2793 | 1888 | 3386 | 4101† | 2271 | 1919 |
+
+</details>
+
+| Postać, gęstość 1×, Chrome | Do pobrania, gzip | Pierwsza klatka ruchu | Pamięć | Główny wątek |
+|---|---:|---:|---:|---:|
+| Wingbeat 0.1.0 | 69 kB | 182 ms | 38 MB | 4 ms/s |
+| CSS on HTML layers | 3 kB | 55 ms | 4 MB | 4 ms/s |
+| CSS inside one SVG | 2 kB | 52 ms | 0 MB | 3 ms/s |
+| Lottie, SVG 5.13.0 | 51 kB | 145 ms | 32 MB | 50 ms/s |
+| Lottie, canvas 5.13.0 | 59 kB | 155 ms | 16 MB | 156 ms/s |
+| dotLottie 0.86.0 | 533 kB | 554 ms | 25 MB | 9 ms/s |
+| Skottie 0.42.0 | 3332 kB | 2934 ms | 35 MB | 286 ms/s |
+| PixiJS, canvas 8.24.0 | 187 kB | 315 ms | 33 MB | 189 ms/s |
+| Rive 2.61.0 | 1076 kB | 1010 ms | 33 MB | 155 ms/s |
 <!-- /numbers:benchmarks-pl -->
+
+O czym pamiętać: przeglądarki pracowały bez okna, na jednym szybkim Macu, który tej nocy robił też inne rzeczy. PixiJS używał malarza canvas, który jego autorzy traktują jako zapasowy; główny potrzebuje karty graficznej. Nasza strona testowa kazała też PixiJS robić w tłumie zbędne obliczenia: jest tam o 3 do 5% tańszy, niż pokazują tabele ([szczegóły](bench/README.md#the-race-of-2026-12-30)). Wingbeat pomija przesunięcia mniejsze niż 0,1 piksela, pozostali nie. Pamięć różni się między wizytami o 20 do 40 MB.
 
 ## Przeglądarki
 

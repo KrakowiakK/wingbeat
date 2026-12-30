@@ -26,7 +26,7 @@ npm run serve          # http://localhost:8080/examples/
 
 [docs/internals.md](docs/internals.md) describes how the engine is divided and what to watch for when changing it. A few rules:
 
-- **No dependencies**, also in the tools and tests.
+- **No dependencies**, also in the tools and tests. The one exception is `bench/`, which installs the libraries it compares.
 - **Every change comes with a test** that fails without it. The painter is compared with an exact reference image, the browser tests with the plain SVG.
 - **Speed is measured, not guessed**: CPU instructions in real frames, the old and the new version in turns.
 - **Plain SVG first.** Whatever you add, the picture has to look right without JS and with reduced motion.
