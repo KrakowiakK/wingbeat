@@ -40,6 +40,12 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => p
  */
 const NOCACHE = '--js-flags=--no-compilation-cache';
 /**
+ * Outside a Mac Chrome may smooth small text with coloured edges (LCD, ClearType), but only as long as it stands still: on a moving layer it smooths
+ * in grey, and so does the engine. The reference has to be grey too, otherwise the tests would compare the colour of the edges instead of the
+ * letters. createImageBitmap does not know this switch, so a small still text in the background of a picture keeps its colours, as on a real page.
+ */
+const GREY = '--disable-lcd-text';
+/**
  * V8 counters on the page and in its workers. They are lost with the worker and when moving to another page, so we collect them every 100 ms and
  * before every move; each read resets them in the browser, and here they add up. A worker waits for its counters to be switched on before it starts.
  */
@@ -103,14 +109,20 @@ async function openWebkit(width, height, dpr) {
     };
 }
 
-/** prefs: additional Firefox settings (lines of the user.js file). */
-export async function open(kind, { width = 1000, height = 700, dpr = 1, prefs = '' } = {}) {
+/**
+ * dpr: the density of the screen. view() can change it later, but Chrome chooses at the start whether to fit letters to the pixels (on a dense
+ * screen it does not), and with a density changed later it does so in an SVG image and not on the page. So a test that compares text on a dense
+ * screen opens a browser of its own.
+ * colour: Chrome may smooth letters in colour, if the system says so, see GREY.
+ * prefs: additional Firefox settings (lines of the user.js file).
+ */
+export async function open(kind, { width = 1000, height = 700, dpr = 1, colour = false, prefs = '' } = {}) {
     if (kind === 'webkit') return openWebkit(width, height, dpr);
     const dir = mkdtempSync(join(tmpdir(), 'motion-test-'));
     const chrome = kind.startsWith('chrome');
     if (!chrome) writeFileSync(join(dir, 'user.js'), 'user_pref("remote.active-protocols", 1);user_pref("datareporting.policy.dataSubmissionEnabled", false);user_pref("browser.shell.checkDefaultBrowser", false);' + prefs);
     const child = spawn(PATHS[kind], chrome
-        ? ['--headless=new', ...(kind === 'chrome' ? ['--disable-gpu'] : []), ...(process.env.COVER ? [NOCACHE] : []), '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--hide-scrollbars', 'about:blank']
+        ? ['--headless=new', ...(colour ? [] : [GREY]), ...(dpr === 1 ? [] : [`--force-device-scale-factor=${dpr}`]), ...(kind === 'chrome' ? ['--disable-gpu'] : []), ...(process.env.COVER ? [NOCACHE] : []), '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--hide-scrollbars', 'about:blank']
         : ['--headless', '--no-remote', '--profile', dir, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
     alive.set(child, dir);
     const base = await new Promise((done, bad) => {

@@ -19,6 +19,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const root = document.documentElement;
 const SAFARI = navigator.vendor.startsWith('Apple');
 const GECKO = / Gecko\//.test(navigator.userAgent); // Chrome and Safari write "like Gecko"
+const COLOURED = !SAFARI && !GECKO && !/Mac|Android/.test(navigator.userAgent); // Chrome on systems that may smooth letters in colour (LCD, ClearType)
 /**
  * A Firefox protected against fingerprinting (privacy.resistFingerprinting: Tor Browser, LibreWolf) returns random coloured stripes instead of canvas
  * pixels. Painting and showing a canvas is fine, but nothing there may read one back: no pixel painter with effects, no data-draw, no PNG images.
@@ -1363,17 +1364,18 @@ function print(bitmap) {
 
 /**
  * Draws the cells into one bitmap. The main thread only puts the text of the picture together and loads it: in Chrome createImageBitmap from an SVG
- * image paints on a background thread, and only the painter reads the pixels of the bitmap.
+ * image paints on a background thread, and only the painter reads the pixels of the bitmap. opaque: the cells cover the whole bitmap.
  */
-async function raster(cells, width, height, svg, pen, whole = svg.viewBox.baseVal) {
+async function raster(cells, width, height, svg, pen, whole = svg.viewBox.baseVal, opaque = false) {
     const defs = make('defs', {});
     const { x: left, y: top, width: wide, height: tall } = whole;
     // Percentages refer to the frame of the picture, not to a cell of the atlas.
     const sized = (...content) => make('svg', { x: left, y: top, width: wide, height: tall, viewBox: `${left} ${top} ${wide} ${tall}`, overflow: 'visible' }, ...content);
-    const doc = make('svg', { width, height }, sized(defs));
+    const all = make('g', {});
+    const doc = make('svg', { width, height }, sized(defs), all);
     const refs = new Set();
     for (const { x, y, w, h, box, content, refs: own } of cells) {
-        doc.append(make('svg', { x, y, width: w, height: h, viewBox: box.join(' '), preserveAspectRatio: 'none', overflow: 'hidden' }, sized(...content)));
+        all.append(make('svg', { x, y, width: w, height: h, viewBox: box.join(' '), preserveAspectRatio: 'none', overflow: 'hidden' }, sized(...content)));
         for (const id of own) refs.add(id);
     }
     // Gradients, filters, masks and symbols that someone refers to, also from other SVGs on the page. The loop also sees those added on the way.
@@ -1394,6 +1396,10 @@ async function raster(cells, width, height, svg, pen, whole = svg.viewBox.baseVa
         try { el.setAttribute('href', await photo(url)); } catch (error) { photos.delete(url); arrived.delete(url); throw error; } // refresh() will try again
     }
     if (pen.type?.style && doc.querySelector('text')) doc.prepend(pen.type.style.cloneNode(true));
+    // Letters smoothed in colour come out up to a third bolder on a transparent bitmap than on the page. In a blended layer Chrome smooths them in
+    // grey, as on a moving layer of a page, and over nothing a blend mode changes no colours. In an opaque background the coloured edges are right:
+    // the page shows the same.
+    if (COLOURED && !opaque && doc.querySelector('text, image[*|href^="data:image/svg"]')) all.style.mixBlendMode = 'multiply';
     const image = await load(new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' }));
     // Safari hands over the image before it has loaded the second font file (e.g. Polish letters), and does not say when it finishes. Without this
     // moment "ł" and "Ś" go missing.
@@ -1676,7 +1682,7 @@ function dusk() {
     evening = left > 0 ? setTimeout(dusk, left) : [...scenes.values()].some(s => s.nap(true)) && setTimeout(dusk, 250);
 }
 class Scene {
-    constructor(svg, far) {
+    constructor(svg, far, folded) {
         this.svg = svg;
         this.id = ids += 1;
         this.job = 0;
@@ -1685,7 +1691,7 @@ class Scene {
         this.weight = 0; // in bytes
         this.dear = 12; // bytes per pixel
         this.asleep = far > innerHeight * BED;
-        this.frame();
+        if (!folded) this.frame(); // the width of a folded picture would lay out its section; build() will ask for it
         if (far > 0) svg.classList.add('is-waiting');
         this.band = [0, 1];
         this.old = [];
@@ -1784,9 +1790,10 @@ class Scene {
 
     /**
      * Photos and typefaces are downloaded beside the queue: meanwhile other scenes go on being built, and this one returns when it has everything.
-     * A photo with data-href starts only here.
+     * A photo with data-href starts only here. A hidden picture (display: none) needs nothing yet: there will be no scene until it shows.
      */
     late() {
+        if (!this.svg.getClientRects().length) return false;
         for (const el of this.svg.querySelectorAll('image[data-href]')) { el.setAttribute('href', el.dataset.href); delete el.dataset.href; }
         const urls = [...this.svg.querySelectorAll('image')].map(address).filter(u => u && !arrived.has(u));
         const words = this.type ? [] : texts(this.svg);
@@ -1963,7 +1970,7 @@ class Scene {
                 }
                 if (pixels) {
                     const under = bottom();
-                    const [back] = await Promise.all([under.length ? this.backdrop(under, full, view, pen) : null, sheet || breath().then(sprites)]);
+                    const [back] = await Promise.all([under.length ? this.backdrop(under, full, view, pen, !soil) : null, sheet || breath().then(sprites)]);
                     const earth = await soil?.bitmap;
                     check();
                     this.soil = null;
@@ -2174,9 +2181,10 @@ class Scene {
             .sort((a, b) => b.tiles - a.tiles || b.megabytes - a.megabytes);
     }
 
-    async backdrop(background, area, view, pen) {
+    /** opaque: the canvas will be opaque, so nothing shows through the background. */
+    async backdrop(background, area, view, pen, opaque) {
         const box = [(area.x - view[4]) / view[0], (area.y - view[5]) / view[3], area.w / view[0], area.h / view[3]];
-        return raster([{ x: 0, y: 0, w: area.w, h: area.h, box, content: background.flatMap(p => p.content), refs: background.flatMap(p => [...p.refs]) }], area.w, area.h, this.svg, pen);
+        return raster([{ x: 0, y: 0, w: area.w, h: area.h, box, content: background.flatMap(p => p.content), refs: background.flatMap(p => [...p.refs]) }], area.w, area.h, this.svg, pen, undefined, opaque);
     }
 
     /** What lies under the picture on the page, painted by the page: this lets the canvas be opaque. null: cannot be done. */
@@ -2235,10 +2243,10 @@ export function scan() {
     for (const s of [...scenes.values()]) if (!s.svg.isConnected) s.stop();
     const fresh = [];
     for (const svg of document.querySelectorAll('svg[data-motion]')) if (!scenes.has(svg)) {
-        if (svg.viewBox.baseVal?.width) fresh.push([svg, gap(fold(svg))]);
+        if (svg.viewBox.baseVal?.width) { const spot = fold(svg); fresh.push([svg, gap(spot), spot !== svg]); }
         else hint(svg, 'a picture with data-motion needs viewBox="x y width height"');
     }
-    for (const [svg, far] of fresh) scenes.set(svg, new Scene(svg, far));
+    for (const [svg, far, folded] of fresh) scenes.set(svg, new Scene(svg, far, folded));
     // The worker of the nearest scene also takes the extras of the neighbouring scenes. A plain canvas needs draw.js at most.
     if (!pixelsUrl || workerBroken || !fresh.length) return;
     const kinds = [];

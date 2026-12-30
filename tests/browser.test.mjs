@@ -781,15 +781,20 @@ const TESTS = {
         const hide = on => b.run(`(Object.defineProperty(document,'hidden',{configurable:true,get:()=>${on}}),document.dispatchEvent(new Event('visibilitychange',{bubbles:true})),1)`);
         const slide = dark('<rect x="0" y="100" width="40" height="40" fill="#fd0" data-move="keys" data-every="20" data-keys="0 linear; 100 x:360"/>'); // 27 px per second
         const at = async () => { const row = Array.from({ length: 600 }, (_, x) => [x, 180]); return (await colors(b, row)).findIndex(c => alike(c, YELLOW)); };
+        // Shows the tab for ms, then stops the scene and returns how many px it could have moved at most. The page measures the time and stops the
+        // scene by itself: on a busy computer a message or a screenshot alone can take seconds, and the scene would move on.
+        const look = ms => b.run(`(async()=>{const from=performance.now();Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange',{bubbles:true}));
+            await new Promise(r=>setTimeout(r,${ms}));api.seek(document.querySelector('svg'));await api.stats();return (performance.now()-from)*.027+3})()`);
+        const go = () => b.run("(api.seek(document.querySelector('svg'),false),1)");
         for (const mode of ['', 'canvas']) {
             await start(b, slide.replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b); await sleep(300);
             await hide(true); await sleep(80);
-            const before = await at();
             if (await pace(b) > 0) fail(`${mode}: paints in a hidden tab`);
+            const before = await at(); // only now is the last frame sure to be on the screen
             await sleep(1500);
-            await hide(false); await sleep(200);
-            const now = await at();
-            if (before < 0 || now < before || now > before + 25) fail(`${mode}: before hiding at ${before} px, after the return at ${now}`);
+            const [far, now] = [await look(200), await at()];
+            if (before < 0 || now < before || now > before + far) fail(`${mode}: before hiding at ${before} px, after the return at ${now}, and there was time for ${far.toFixed()}`);
+            await go();
             if (await pace(b) < 10) fail(`${mode}: did not return`);
             await b.run('(api.pause(true),1)'); await hide(true); await hide(false); await sleep(80);
             if (await pace(b) > 0) fail(`${mode}: the return ended the pause`);
@@ -801,9 +806,8 @@ const TESTS = {
             await start(b, slide.replace('data-motion', `data-motion="${mode}" data-still="15"`)); await hide(true); await load(b); await staged(b); await sleep(300);
             await expect(b, `${mode} built while hidden`, [30, 180, YELLOW], [300, 180, NIGHT]);
             if (await pace(b) > 0) fail(`${mode}: built while hidden, it paints`);
-            await hide(false); await sleep(400);
-            const first = await at();
-            if (first < 2 || first > 60) fail(`${mode}: after being shown at ${first} px`);
+            const [most, first] = [await look(400), await at()];
+            if (first < 2 || first > most) fail(`${mode}: after being shown at ${first} px, and there was time for ${most.toFixed()}`);
             quiet(b);
         }
     },
@@ -989,16 +993,19 @@ const TESTS = {
         quiet(b);
     },
     async 'a distant section with content-visibility: auto is laid out only when the turn of its picture comes'(b) {
-        await start(b, ''); await load(b);
-        if (!await b.run("CSS.supports('content-visibility','auto')")) return 'the browser does not know it';
-        const asked = await b.run(`(()=>{const rect=Element.prototype.getBoundingClientRect,seen=[];
-            show(${JSON.stringify(`<div style="height:300vh"></div><section style="content-visibility:auto;contain-intrinsic-size:auto 450px">${dark(FLOAT)}</section>`)});
-            Element.prototype.getBoundingClientRect=function(){seen.push(this.localName);return rect.call(this)};api.scan();Element.prototype.getBoundingClientRect=rect;return seen.join(' ')})()`);
-        if (!asked.includes('section') || asked.includes('svg')) fail(`scan() asks for the place of: ${asked}`);
-        await b.run('(scrollTo(0,1e5),1)'); await staged(b); await seek(b, 0);
-        const { y } = await b.run("(({y})=>({y}))(document.querySelector('svg').getBoundingClientRect())");
-        await expect(b, 'after scrolling', [90, y + 90, YELLOW], [300, y + 225, NIGHT]);
-        quiet(b);
+        for (const narrow of ['', 'data-narrow="0 0 200 150"']) {
+            await start(b, ''); await load(b);
+            if (!await b.run("CSS.supports('content-visibility','auto')")) return 'the browser does not know it';
+            const asked = await b.run(`(()=>{const rect=Element.prototype.getBoundingClientRect,style=getComputedStyle,seen=[];
+                show(${JSON.stringify(`<div style="height:300vh"></div><section style="content-visibility:auto;contain-intrinsic-size:auto 450px">${dark(FLOAT).replace('<svg', `<svg ${narrow}`)}</section>`)});
+                Element.prototype.getBoundingClientRect=function(){seen.push(this.localName);return rect.call(this)};window.getComputedStyle=(el,...more)=>{if(el.localName==='svg')seen.push('svg');return style(el,...more)};
+                api.scan();Element.prototype.getBoundingClientRect=rect;window.getComputedStyle=style;return seen.join(' ')})()`);
+            if (!asked.includes('section') || asked.includes('svg')) fail(`${narrow}: scan() asks for the place or the size of: ${asked}`);
+            await b.run('(scrollTo(0,1e5),1)'); await staged(b); await seek(b, 0);
+            const { y } = await b.run("(({y})=>({y}))(document.querySelector('svg').getBoundingClientRect())");
+            await expect(b, `${narrow} after scrolling`, narrow ? [180, y + 180, YELLOW] : [90, y + 90, YELLOW], [300, y + 225, NIGHT]);
+            quiet(b);
+        }
     },
     async 'a motion on a signal: starts, holds its pose, returns, and a burst disappears'(b) {
         for (const mode of ['', 'canvas']) {
@@ -1218,9 +1225,11 @@ const TESTS = {
         // Draws for 5 s of 15, then stands whole, and in the last third it is gone. The next one starts step seconds later.
         const step = (each, by = '') => `data-move="keys" data-every="15" data-keys="0 linear draw:0; 33.3333 step draw:100; 66.6667 draw:0; 100 draw:0" data-each="${each}" data-draw="${by}"`;
         const line = (i, how = '') => `<path d="M30 ${40 + i * 40}H370" stroke="#0a5" stroke-width="14" ${how}/>`;
-        const word = how => `<text ${how} x="200" y="230" text-anchor="middle" font-size="60" font-weight="800" fill="#fd0">DZIEŃ</text>`;
+        // The typeface of the tests, and in the middle a letter that starts right at the edge of its box: in a system typeface the ink may start so
+        // far from it that nothing shows yet after a tenth of the time.
+        const word = how => `<style>${FACES('Face')}</style><text ${how} x="200" y="230" text-anchor="middle" font-family="Face" font-size="60" font-weight="800" fill="#fd0">patió</text>`;
         await start(b, dark(line(0) + line(1, 'stroke-dasharray="170 999"'))); const lines = await b.shot();
-        await start(b, dark(word(''))); const whole = await b.shot();
+        await start(b, dark(word(''))); await b.run('document.fonts.ready.then(()=>1)'); await sleep(200); const whole = await b.shot();
         const boxes = await b.run("(t=>Array.from({length:5},(_,i)=>{const {x,width}=t.getExtentOfChar(i);return [x,width]}))(document.querySelector('text'))");
         const ink = async (shot) => { const all = await colors(b, boxes.flatMap(([x, w]) => Array.from({ length: 1200 }, (_, i) => [(x + (i % 30 + .5) / 30 * w) * 1.5, (184 + Math.floor(i / 30) * 1.2) * 1.5])), shot); return boxes.map((_, i) => all.slice(i * 1200, (i + 1) * 1200).reduce((n, c) => n + Math.max(0, c[0] - 10), 0)); };
         const full = await ink(whole);
@@ -1859,6 +1868,13 @@ const TESTS = {
         await load(b); await staged(b);
         await expect(b, 'after building', [90, 90, YELLOW], [310, 160, [221, 51, 51]]);
         if (!await b.run(`document.querySelector('image').getAttribute('href')==='${address}'`)) fail('the SVG itself was left without the photo');
+        // A tab of the page that nobody has opened, or the other version of a picture (for phones): no scene, so no photo either.
+        const other = `/${b.kind}-hidden/photo.svg`;
+        await start(b, `${dark(FLOAT)}<div id="tab" style="display:none">${dark(`${FLOAT}<image data-href="${other}" x="200" y="100" width="100" height="100"/>`)}</div>`);
+        await load(b); await staged(b); await sleep(600);
+        if (hits.includes(other)) fail('downloaded for a hidden picture');
+        await b.run("(document.querySelector('.box').remove(),document.getElementById('tab').style.display='',1)"); await staged(b);
+        await expect(b, 'the hidden one, shown', [90, 90, YELLOW], [310, 160, [221, 51, 51]]);
         quiet(b);
     },
     async 'a slow or failed photo does not hold up other scenes'(b) {
@@ -2780,8 +2796,7 @@ const TESTS = {
         quiet(b);
     },
     async 'a text in the page\'s typeface: whole, by letters and by words the same as in the SVG'(b) {
-        for (const dpr of [1, 2]) {
-            await b.view(1000, 700, dpr);
+        const same = async (b, dpr) => {
             await start(b, lettered('')); await b.run('document.fonts.ready.then(()=>1)'); await sleep(200);
             const plain = await b.shot();
             await b.run("(window.wide=[...document.querySelectorAll('text')].map(t=>t.getComputedTextLength()),1)");
@@ -2793,8 +2808,10 @@ const TESTS = {
                 if (b.read && !(await b.read()).includes('Zażółć AVATAR WAT')) fail('a screen reader does not see the whole text');
                 quiet(b);
             }
-        }
-        await b.view(1000, 700, 1);
+        };
+        await same(b, 1);
+        const dense = await open(b.kind, { dpr: 2 });
+        try { await same(dense, 2); } finally { await dense.close(); }
         // The letters move separately: halfway through the entrance the first stands in place, and the last is not there yet.
         await start(b, lettered('data-move="keys" data-every="10" data-each=".5" data-keys="0 alpha:0 step; 10 step; 100"')); await load(b); await staged(b); await seek(b, 2.6);
         const half = await b.shot(); await seek(b, 9.99);
@@ -2805,6 +2822,38 @@ const TESTS = {
             await load(b); await staged(b); await seek(b, 0); await near(b, plain, await b.shot(), .35, .006, whole);
             if (b.logs.filter(l => l.includes('cannot be split')).length !== 1) fail(`${whole}: no warning: ${b.logs.join(' | ')}`);
         }
+    },
+    async 'letters are as heavy as on the page, also where the system smooths them in colour'(b) {
+        // Coloured smoothing (LCD) on a transparent bitmap makes letters bolder, by a fifth to a third. We count the ink of every line, because its
+        // sum is the same with coloured edges and with grey ones.
+        const FLOAT_0 = 'data-move="float" data-by="0"';
+        const FOX = 'font-family="sans-serif" font-size="16">The quick brown fox jumps over the lazy dog</text>';
+        const line = how => `<text x="10" y="24" ${how} ${FOX}`;
+        const file = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="30">${line('')}</svg>`)}`;
+        const words = { 'a still text in the background': line(''), 'a whole text': line(FLOAT_0), 'letters': line(`${FLOAT_0} data-each="0"`), 'a still text above what moves': line('') };
+        const files = Object.fromEntries([1, 2, 3, 4].map(n => [`line ${n}`, `<image href="${file}" width="400" height="30" ${FLOAT_0}/>`]));
+        const paper = '<rect width="400" height="120" fill="#fff"/>';
+        const scenes = Object.entries({ 'on a background': ['', paper, words], 'on a background, plain canvas': ['canvas', paper, words], 'without a background': ['', '', words], 'only in an SVG file': ['', paper, files] });
+        const names = scenes.flatMap(([scene, [, , lines]]) => Object.keys(lines).map(name => `${scene}, ${name}`));
+        const html = scenes.map(([, [mode, back, lines]]) => `<div class="box"><svg data-motion="${mode}" viewBox="0 0 400 120" style="width:400px;height:120px">${back}${Object.values(lines).map((what, i) => `<g transform="translate(0 ${i * 30})">${what}</g>`).join('')}</svg></div>`).join('');
+        const both = async (b) => {
+            await start(b, html); await sleep(200); const plain = await b.shot();
+            await load(b); await staged(b, scenes.length); for (const i of scenes.keys()) await seek(b, 0, i);
+            return [plain, await b.shot()];
+        };
+        const ink = shot => b.run(`(async()=>{const i=new Image();i.src='data:image/png;base64,${shot}';await i.decode();const c=document.createElement('canvas');c.width=400;c.height=480;const g=c.getContext('2d');g.drawImage(i,0,0);return Array.from({length:16},(_,k)=>g.getImageData(0,k*30,400,30).data.reduce((n,v)=>n+255-v,0))})()`);
+        const [plain, now] = await Promise.all((await both(b)).map(ink));
+        const bad = now.map((v, i) => (plain[i] > 1e4 && Math.abs(v / plain[i] - 1) < .05 ? '' : `${names[i]}: ${(100 * v / plain[i]).toFixed(1)} %`)).filter(Boolean);
+        if (bad.length) fail(`ink against the page: ${bad.join('; ')}`);
+        quiet(b);
+        if (b.kind !== 'chrome') return;
+        // With colours allowed a still text in an opaque background keeps them: the same as on the page, to the pixel.
+        const free = await open(b.kind, { colour: true });
+        try {
+            const [page, scene] = await both(free);
+            const [{ most }] = await free.run(`diff(${JSON.stringify(page)}, ${JSON.stringify(scene)}, 0, [[0, 0, 400, 30]])`);
+            if (most) fail(`a still text in the background differs from the page by ${most}`);
+        } finally { await free.close(); }
     },
     async 'a typeface from another domain: with permission the same, without it a warning and a readable text'(b) {
         const page = (name, more) => `${more}<div class="box"><svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px"><rect x="-9" y="-9" width="420" height="320" fill="#fff"/><text x="20" y="100" font-family="${name}, monospace" font-weight="900" font-size="44" data-move="float" data-by="0">Żaba na wozie</text></svg></div>`;
