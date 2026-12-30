@@ -170,14 +170,14 @@ export async function open(kind, { width = 1000, height = 700, dpr = 1, colour =
             calm: (on) => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] }),
             print: (on) => send('Emulation.setEmulatedMedia', { media: on ? 'print' : '' }),
             crash: () => send('Browser.crashGpuProcess'),
-            /** All the frames the browser showed in the meantime. */
+            /** All the frames the browser showed in the meantime. On a busy computer Chrome hands them over in a different order than it showed them. */
             film: async (work) => {
                 const frames = [];
-                frame = ({ data, sessionId }) => { frames.push(data); send('Page.screencastFrameAck', { sessionId }); };
+                frame = ({ data, sessionId, metadata }) => { frames.push([metadata.timestamp, data]); send('Page.screencastFrameAck', { sessionId }); };
                 await send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
                 await work();
                 await send('Page.stopScreencast');
-                return frames;
+                return frames.sort(([a], [z]) => a - z).map(([, data]) => data);
             },
             go: async (to) => {
                 await cover?.take();

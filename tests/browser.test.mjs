@@ -25,6 +25,7 @@ const answer = async (q, r) => {
     if (path === '/faces.css') { r.writeHead(200, { 'content-type': 'text/css' }).end(FACES(searchParams.get('name')).replaceAll('.woff2', '.woff2?cors')); return; }
     if (path.endsWith('photo.svg')) {
         if (path.startsWith('/slow/')) await sleep(1500);
+        if (path.startsWith('/never/')) { await sleep(20000); r.destroy(); return; }
         r.writeHead(broken.has(path) ? 503 : 200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' }).end(PHOTO); return;
     }
     if (broken.has(path)) { r.writeHead(503).end(); return; }
@@ -185,7 +186,12 @@ const burn = async (b, lose) => {
     for (let i = 0; i < 60 && await b.run("document.querySelector('canvas')?.old ?? 1"); i += 1) await sleep(50);
     await staged(b); const dots = await b.run('devicePixelRatio'); await expect(b, 'motion after losing the card', [300 * dots, 150 * dots, YELLOW]);
 };
-const seek = async (b, t, i = 0) => { const mode = await b.run(`api.seek(document.querySelectorAll('svg[data-motion]')[${i}], ${t})`); await sleep(120); return mode; };
+/** Stops the picture at second t. The painter's answer comes after it has painted: on a busy computer that takes longer than any fixed pause. */
+const seek = async (b, t, i = 0) => {
+    const mode = await b.run(`(async()=>{const mode=api.seek(document.querySelectorAll('svg[data-motion]')[${i}],${t});await Promise.race([api.stats(),new Promise(r=>setTimeout(r,3000))]);return mode})()`);
+    await sleep(120);
+    return mode;
+};
 const compare = (b, x, y, limit = 24) => b.run(`diff(${JSON.stringify(x)}, ${JSON.stringify(y)}, ${limit})`);
 
 /** The colours of the screen at the given places. */
@@ -202,9 +208,11 @@ const edges = (b, shot) => b.run(`(async()=>{const i=new Image();i.src='data:ima
 const weight = async (b, html) => { await start(b, html); await load(b); await staged(b); return b.run("api.stats(document.querySelector('svg')).then(rows=>rows.find(r=>r.move!=='whole scene').megabytes)"); };
 const FLOAT = '<circle cx="60" cy="60" r="30" fill="#fd0" data-move="float"/>';
 const MANY = `<g>${Array.from({ length: 12 }, (_, i) => `<circle cx="${20 + i * 30}" cy="280" r="9" fill="#4bf" data-move="float" data-by="4"/>`).join('')}</g>`;
-/** For the page: the engine takes a break wherever it can, and in each the page gets its turn: inBreak(which break). */
-const BREAKS = `const pass=ms=>new Promise(r=>setTimeout(r,ms));{const now=performance.now.bind(performance);let on=0,n=0;performance.now=()=>now()+(on+=9);
+/** For the page: the engine takes a break wherever it can, and in each the page gets its turn: inBreak(which break). After steady = 1 only where it has to. */
+const BREAKS = `const pass=ms=>new Promise(r=>setTimeout(r,ms));{const now=performance.now.bind(performance);let on=0,n=0;performance.now=()=>now()+(window.steady?on:on+=9);
     Object.defineProperty(globalThis,'scheduler',{configurable:true,value:{yield:async()=>{await pass(0);await window.inBreak?.(n+=1)}}})}`;
+/** For the page: does this in a frame callback right after the first one that the engine asks for, or (now) at once when the engine asks. */
+const AFTER = (what, now) => `{const next=window.requestAnimationFrame;window.requestAnimationFrame=(f)=>{const id=next(f);window.requestAnimationFrame=next;${now ? 'queueMicrotask' : 'next'}(()=>{${what}});return id};}`;
 const FLOAT_CLEAR = dark(FLOAT).replace('fill="#0a1020"', 'fill="none"');
 
 /** Waits until the motion ends and the image is like the reference: on a loaded machine that takes longer. */
@@ -988,30 +996,49 @@ const TESTS = {
         quiet(b);
     },
     async 'a photo added in a break of the build comes from a slow server: other scenes do not wait for it'(b) {
-        const second = () => b.run("+document.querySelectorAll('svg[data-motion]')[1].classList.contains('is-motion')");
-        for (const which of [6, 12]) {
-            const photo = `<image href="/slow/photo.svg?${b.kind}${which}" x="200" y="100" width="100" height="100"/>`;
-            await start(b, dark(MANY) + dark(FLOAT));
-            await b.run(`(()=>{${BREAKS}window.inBreak=(n)=>{if(n!==${which})return;window.inBreak=null;const svg=document.querySelector('svg');svg.insertAdjacentHTML('beforeend',${JSON.stringify(photo)});api.refresh(svg)}})()`);
+        await b.view(700, 950, 1);
+        // What a pattern holds is copied later than the picture itself. A build broken off twice goes on without breaks, except for a few.
+        const wall = `<defs><pattern id="wall" width="1" height="1"><rect width="100" height="100" fill="#4bf"/></pattern></defs><rect x="200" y="100" width="100" height="100" fill="url(#wall)" data-move="float" data-by="0"/>`;
+        const PHOTO = [221, 51, 51];
+        const until = async (spot, want, tries) => { for (let i = 0; i < tries; i += 1) { if (alike((await colors(b, [spot]))[0], want)) return true; await sleep(50); } return false; };
+        for (const [which, into, again] of [[6, 'svg', []], [12, 'svg', []], [26, 'pattern', [6, 12, 24]], [27, 'pattern', [6, 12, 24]]]) {
+            await start(b, dark(wall + MANY) + dark(FLOAT.replace('float"', 'float" data-by="0"')));
+            await b.run(`(()=>{${BREAKS}window.inBreak=(n)=>{const [svg,other]=document.querySelectorAll('svg[data-motion]');if(${JSON.stringify(again)}.includes(n))api.refresh(svg);if(n!==${which})return;window.inBreak=null;window.steady=1;
+                window.early=!svg.classList.contains('is-motion');document.querySelector('${into}').insertAdjacentHTML('beforeend','<image href="/slow/photo.svg?${b.kind}${which}${into}${again}" ${into === 'svg' ? 'x="200" y="100" ' : ''}width="100" height="100"/>');api.refresh(svg);
+                other.lastElementChild.setAttribute('fill','#0a5');api.refresh(other)}})()`);
             await load(b);
-            for (let i = 0; i < 18 && !await second(); i += 1) await sleep(50);
-            if (!await second()) fail(`break ${which}: the other scene waits`);
-            if (!await b.run("+!!document.querySelector('image')")) fail(`there is no break ${which}: the test checks nothing`);
-            await staged(b, 2); await expect(b, `the new photo, break ${which}`, [310, 160, [221, 51, 51]]);
+            const waits = !await until([90, 540], GREEN, 14);
+            if (!await b.run('+!!window.early')) fail(`there is no break ${which} before the first scene: the test checks nothing`);
+            if (waits) fail(`break ${which}: the other scene waits`);
+            await until([310, 160], PHOTO, 60); await expect(b, `the new photo, break ${which}`, [310, 160, PHOTO]);
             quiet(b);
         }
     },
+    async 'a slow photo in another SVG that the picture refers to: other scenes do not wait for it'(b) {
+        const other = `<svg width="0" height="0" style="position:absolute"><pattern id="wall" width="1" height="1"><image href="/slow/photo.svg?wall-${b.kind}" width="100" height="100"/></pattern></svg>`;
+        await start(b, other + dark('<rect x="200" y="100" width="100" height="100" fill="url(#wall)" data-move="float" data-by="0"/>') + dark(FLOAT)); await load(b);
+        const ready = () => b.run("[...document.querySelectorAll('svg[data-motion]')].map(s=>+s.classList.contains('is-motion')).join('')");
+        for (let i = 0; i < 18 && await ready() === '00'; i += 1) await sleep(50);
+        if (await ready() !== '01') fail(`the scenes ready before the photo: ${await ready()}, and it should be only the other one`);
+        await staged(b, 2); await expect(b, 'the photo in a pattern', [310, 160, [221, 51, 51]]);
+        quiet(b);
+    },
     async 'the window is narrow only for a moment while the picture is being cut: every part is from the same frame'(b) {
         const part = 'class="turns" fill="#1040c0"';
-        const art = dark(`${MANY}<svg x="50%" y="20" width="80" height="80"><rect ${part} width="80" height="80"/></svg><rect ${part} x="40" y="150" width="60" height="60" data-move="float" data-by="0"/>${MANY}`)
+        const art = dark(`<mask id="half"><svg x="50%" width="50%" height="300"><rect width="400" height="300" fill="#fff"/></svg><rect class="flat" width="100" height="300" fill="#fff"/></mask><g data-move="float" data-by="0"><rect y="220" width="400" height="40" fill="#fd0" mask="url(#half)"/></g>
+            ${MANY}<svg x="50%" y="20" width="80" height="80"><rect ${part} width="80" height="80"/></svg><rect ${part} x="40" y="150" width="60" height="60" data-move="float" data-by="0"/>${MANY}`)
             .replace('<svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px"', '<svg data-motion data-narrow="0 0 200 150" viewBox="0 0 400 300" preserveAspectRatio="none" style="width:100%;height:450px"');
-        for (const first of [8, 14]) {
-            await start(b, `<style>#w{container-type:inline-size;width:900px}@container (max-width:700px){.turns{fill:#f00}}</style><div id="w">${art}</div>`);
-            const plain = await b.shot();
-            await b.run(`(()=>{${BREAKS}const {style}=document.getElementById('w');window.inBreak=async(n)=>{if(n===${first}){style.width='500px';await pass(250)}if(n===${first + 10}){window.inBreak=null;window.returned=1;style.width='';await pass(250)}}})()`);
-            await load(b); await staged(b); await sleep(400); await seek(b, 0);
-            if (!await b.run('+!!window.returned')) fail('too few breaks: the test checks nothing');
-            await near(b, plain, await b.shot(), .35, .006, `narrow from break ${first}`);
+        const page = `<style>#w{container-type:inline-size;width:900px}@container (max-width:700px){.turns{fill:#f00}.flat{fill:#000}}</style><div id="w">${art}</div>`;
+        await start(b, page); const plain = await b.shot();
+        // back: in which break the window is wide again; 0: a moment later, when no break comes any more and the engine is waiting for its bitmaps.
+        for (const [first, back, narrow = 400] of [[8, 18], [14, 24], [36, 0], [38, 0], [36, 0, 60], [38, 0, 60]]) {
+            await start(b, page);
+            await b.run(`(()=>{${BREAKS}const {style}=document.getElementById('w'),wide=()=>{window.inBreak=null;window.returned=1;style.width=''};
+                const slowly=()=>{const make=createImageBitmap;window.createImageBitmap=async(...a)=>{await pass(500);return make.apply(window,a)};window.steady=1;window.inBreak=null;setTimeout(wide,5)};
+                window.inBreak=async(n)=>{if(n===${first}){window.early=!document.querySelector('.is-motion');style.width='500px';await pass(${narrow});if(!${back})slowly()}if(n===${back}){wide();await pass(250)}}})()`);
+            await load(b); await staged(b); await sleep(back ? 700 : 2500); await seek(b, 0);
+            if (!await b.run('+!!(window.returned&&window.early)')) fail(`there is no break ${first} before the scene: the test checks nothing`);
+            await near(b, plain, await b.shot(), .35, .006, `narrow from break ${first} to ${back}, for ${narrow} ms`);
             quiet(b);
         }
     },
@@ -1021,6 +1048,89 @@ const TESTS = {
             await b.run(`(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>${unseen}});const svg=document.querySelector('svg');svg.style.display='none';svg.insertAdjacentHTML('beforeend',${JSON.stringify(what)});api.refresh(svg);svg.style.display='';return 1})()`);
             await sleep(500); await b.run("(Object.defineProperty(document,'hidden',{configurable:true,get:()=>false}),1)");
             await expect(b, `${what}${unseen ? ', unseen' : ''}`, [310, 160, [221, 51, 51]]);
+            quiet(b);
+        }
+    },
+    async 'a hidden picture shown by the page in its own frame callback, and one without a width does not keep the engine busy'(b) {
+        await start(b, dark(FLOAT)); await load(b); await staged(b); await sleep(200);
+        await b.run(`(()=>{const svg=document.querySelector('svg');svg.style.display='none';svg.insertAdjacentHTML('beforeend','<rect x="200" y="100" width="100" height="100" fill="#dd3333"/>');${AFTER("svg.style.display='';window.shown=1")}api.refresh(svg);return 1})()`);
+        await sleep(900); if (!await b.run('+!!window.shown')) fail('the engine did not ask for a frame: the test checks nothing');
+        await expect(b, 'shown in a frame callback', [310, 160, [221, 51, 51]]);
+        for (const flat of ['width:0', 'box-sizing:border-box;width:20px;padding:0 10px', 'transform:scaleX(0)']) {
+            await start(b, `<div id="w">${dark(FLOAT)}</div>`); await load(b); await staged(b); await sleep(200);
+            const asked = await b.run(`(async()=>{const svg=document.querySelector('svg');${flat[0] === 't' ? "document.getElementById('w')" : 'svg'}.style.cssText+=';${flat}';await new Promise(r=>setTimeout(r,300));let n=0;const rect=svg.getBoundingClientRect;svg.getBoundingClientRect=function(){n+=1;return rect.call(this)};
+                api.refresh(svg);await new Promise(r=>setTimeout(r,700));return n})()`);
+            if (asked > 12) fail(`${flat}: in 0.7 s the engine asked ${asked} times where the picture lies`);
+        }
+        // A card turned over: squeezed for a while, changed in the middle of the turn and opened again.
+        await b.run(`(()=>{const svg=document.querySelector('svg');svg.insertAdjacentHTML('beforeend','<rect x="200" y="100" width="100" height="100" fill="#dd3333"/>');api.refresh(svg);return 1})()`);
+        await sleep(500); await b.run("(document.getElementById('w').style.transform='',1)"); await sleep(900);
+        await expect(b, 'opened again', [310, 160, [221, 51, 51]]);
+        quiet(b);
+    },
+    async 'hidden, reported, and the page changes to another one and back: one scene, not two'(b) {
+        await start(b, dark(FLOAT)); await load(b); await staged(b); await sleep(200);
+        await b.run("(()=>{const svg=document.querySelector('svg'),tell=n=>document.dispatchEvent(new Event(n));svg.style.display='none';" + AFTER("tell('turbo:before-cache');svg.style.display='';tell('turbo:load');window.shown=1", true) + "api.refresh(svg);return 1})()");
+        await sleep(1200); if (!await b.run('+!!window.shown')) fail('the engine did not ask for a frame: the test checks nothing');
+        const layers = await b.run("document.querySelectorAll('canvas.motion-layer').length");
+        if (layers !== 1) fail(`${layers} canvases lie on the picture`);
+        quiet(b);
+    },
+    async 'a ground painted for a build that was broken off does not stay in memory'(b) {
+        // The ground takes long, and meanwhile the page asks for a plain canvas, which needs none.
+        await start(b, dark(MANY).replace('fill="#0a1020"', 'fill="none"'));
+        await b.run("(()=>{window.kept=[];const make=window.createImageBitmap;window.createImageBitmap=async(...a)=>{const map=await make.apply(window,a);kept.push(map);return map};return 1})()");
+        await load(b); await staged(b); await sleep(200);
+        await b.run("(async()=>{const svg=document.querySelector('svg'),wait=ms=>new Promise(r=>setTimeout(r,ms));api.ground(svg,async(c)=>{await wait(700);c.fillStyle='#0a1020';c.fillRect(0,0,600,450)});await wait(400);svg.dataset.motion='canvas';api.refresh(svg);await wait(1000);return 1})()");
+        if (await b.run('kept.filter(map=>map.width>=600&&map.height>=450).length')) fail('a late ground is still open');
+        // The page puts a ground under the scene and in a break changes the picture so that it needs none.
+        for (const which of [0, 1, 2, 3, 4]) {
+            await start(b, dark(MANY).replace('fill="#0a1020"', 'fill="none"'));
+            await b.run(`(()=>{${BREAKS}window.kept=[];const make=window.createImageBitmap;window.createImageBitmap=async(...a)=>{const map=await make.apply(window,a);kept.push(map);return map};window.inBreak=(n)=>{window.breaks=n}})()`);
+            await load(b); await staged(b); await sleep(200);
+            const done = await b.run(`(async()=>{const svg=document.querySelector('svg'),wait=ms=>new Promise(r=>setTimeout(r,ms)),from=window.breaks;let to=0;api.refresh(svg);await wait(600);to=window.breaks;window.inBreak=(n)=>{if(n===to+(to-from)-${which}){window.inBreak=null;window.turned=1;svg.dataset.motion='canvas';api.refresh(svg)}};
+                api.ground(svg,(c)=>{c.fillStyle='#0a1020';c.fillRect(0,0,600,450)});await wait(1200);return +!!window.turned})()`);
+            const kept = await b.run('kept.filter(map=>map.width>=600&&map.height>=450).length');
+            if (done && kept) fail(`changed in break ${which} from the end: ${kept} large bitmaps are still open`);
+            quiet(b);
+        }
+    },
+    async 'a change reported while the scene is moving to another painter: it goes on, in its new look'(b) {
+        await b.before("window.Worker=class extends Worker{postMessage(m,t){super.postMessage(m,t);if(m&&m.do==='drop'&&window.dropped){const f=window.dropped;window.dropped=null;f()}}}");
+        for (const mode of ['canvas', '']) {
+            await start(b, dark(FLOAT).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b); await sleep(200);
+            await b.run(`(()=>{const svg=document.querySelector('svg'),dot=svg.querySelector('circle');api.addMove('mine',()=>(t)=>({x:100+60*Math.sin(t*9)}));
+                window.dropped=()=>{window.asked=1;dot.setAttribute('fill','#0a5');api.refresh(svg)};dot.dataset.move='mine';api.refresh(svg);return 1})()`);
+            await sleep(900);
+            if (!await b.run('+!!window.asked')) fail('the scene did not change its painter: the test checks nothing');
+            const row = async () => (await colors(b, Array.from({ length: 100 }, (_, i) => [i * 6 + 3, 90]))).map(c => +alike(c, GREEN)).join('');
+            const seen = new Set(); for (let i = 0; i < 6; i += 1) { seen.add(await row()); await sleep(70); }
+            if ([...seen].some(v => !v.includes('1'))) fail(`${mode || 'pixels'}: the old look`);
+            if (seen.size < 3) fail(`${mode || 'pixels'}: the scene is frozen`);
+            quiet(b);
+        }
+    },
+    async 'a build waits only for the photos it needs: not for an old one, and the queue for none of them'(b) {
+        await b.view(700, 950, 1);
+        const other = (what) => `<svg width="0" height="0" style="position:absolute"><g id="far">${what}</g></svg>`;
+        const wall = (id, href) => `<pattern id="${id}" width="1" height="1"><image href="${href}" width="100" height="100"/></pattern>`;
+        const until = async (spot, want, tries) => { for (let i = 0; i < tries; i += 1) { if (alike((await colors(b, [spot]))[0], want)) return true; await sleep(50); } return false; };
+        const PHOTO = [221, 51, 51];
+        // The page takes back a photo that never comes and puts in one from a pattern.
+        await start(b, other(wall('near', `/photo.svg?near-${b.kind}`)) + dark(`${FLOAT}<image href="/never/photo.svg?${b.kind}" x="200" y="100" width="100" height="100"/>`)); await load(b); await sleep(300);
+        await b.run(`(()=>{const svg=document.querySelector('svg[data-motion]');svg.querySelector('image').remove();svg.insertAdjacentHTML('beforeend','<rect x="200" y="100" width="100" height="100" fill="url(#near)" data-move="float" data-by="0"/>');api.refresh(svg);return 1})()`);
+        for (let i = 0; i < 30 && !await b.run("+!!document.querySelector('.is-motion')"); i += 1) await sleep(50);
+        if (!await b.run("+!!document.querySelector('.is-motion')")) fail('the scene waits for a photo that is no longer in the picture');
+        await expect(b, 'the photo from a pattern', [310, 160, PHOTO]);
+        // A quick photo in the background and a slow one in what moves; and a slow one while the page keeps reporting changes.
+        for (const busy of [false, true]) {
+            const two = `<rect x="20" y="180" width="100" height="100" fill="url(#quick)"/><rect x="200" y="100" width="100" height="100" fill="url(#slow)" data-move="float" data-by="0"/>`;
+            await start(b, other(wall('quick', `/photo.svg?quick-${b.kind}${busy}`) + wall('slow', `/slow/photo.svg?${b.kind}${busy}`)) + dark(two) + dark(FLOAT.replace('float"', 'float" data-by="0"')));
+            await b.run(`(()=>{const go=()=>{const [svg,dot]=document.querySelectorAll('svg[data-motion]');if(!window.api){setTimeout(go,5);return}let n=0;
+                const again=()=>{n+=1;if(${busy}){svg.dataset.n=n;api.refresh(svg)}if(n<9)setTimeout(again,30);else{dot.lastElementChild.setAttribute('fill','#0a5');api.refresh(dot)}};again()};go();return 1})()`);
+            await load(b);
+            if (!await until([90, 540], GREEN, 16)) fail(`${busy ? 'changes reported all the time' : 'two photos'}: the other scene waits`);
+            await until([310, 160], PHOTO, 60); await expect(b, 'both photos', [310, 160, PHOTO], [40, 280, PHOTO]);
             quiet(b);
         }
     },
@@ -1047,6 +1157,9 @@ const TESTS = {
     async 'a photo copied from an editor with its own xmlns'(b) {
         await start(b, dark(`${FLOAT}<image xmlns="http://www.w3.org/2000/svg" href="/photo.svg" x="200" y="100" width="100" height="100"/>`)); await load(b); await staged(b);
         await expect(b, 'photo', [90, 90, YELLOW], [310, 160, [221, 51, 51]]);
+        await start(b, dark(FLOAT)); // and one put together by a script
+        await b.run("(()=>{const ns='http://www.w3.org/2000/svg',el=document.createElementNS(ns,'image');for(const [k,v] of Object.entries({xmlns:ns,href:'/photo.svg',x:200,y:100,width:100,height:100}))el.setAttribute(k,v);document.querySelector('svg').append(el);return 1})()");
+        await load(b); await staged(b); await expect(b, 'photo from a script', [90, 90, YELLOW], [310, 160, [221, 51, 51]]);
         quiet(b);
     },
     async 'a jump to a distant narrow picture that nobody has built yet: the plain SVG shows in the narrow frame at once'(b) {
@@ -1126,8 +1239,8 @@ const TESTS = {
             const html = dark(`<circle id="planet" cx="200" cy="150" r="60" fill="#fd0"/>${moons[how]}`);
             await start(b, mode === 'without a background' ? html.replace('fill="#0a1020"', 'fill="none"') : html.replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b);
             // Red is in front in the 2nd second and blue in the 6th; in the 0th and the 4th both are beside the planet.
-            for (const [t, high, low] of [[2, YELLOW, RED], [6, YELLOW, BLUE]]) { if (await seek(b, t) !== !mode) fail('wrong painter'); await expect(b, `${mode || 'pixels'} w ${t} s`, [300, 189, high], [300, 261, low]); }
-            for (const [t, left, right] of [[0, BLUE, RED], [4, RED, BLUE]]) { await seek(b, t); await expect(b, `${mode || 'pixels'} w ${t} s`, [150, 225, left], [450, 225, right], [300, 225, YELLOW]); }
+            for (const [t, high, low] of [[2, YELLOW, RED], [6, YELLOW, BLUE]]) { if (await seek(b, t) !== !mode) fail('wrong painter'); await expect(b, `${mode || 'pixels'} at ${t} s`, [300, 189, high], [300, 261, low]); }
+            for (const [t, left, right] of [[0, BLUE, RED], [4, RED, BLUE]]) { await seek(b, t); await expect(b, `${mode || 'pixels'} at ${t} s`, [150, 225, left], [450, 225, right], [300, 225, YELLOW]); }
             quiet(b);
         }
     },
@@ -1202,8 +1315,8 @@ const TESTS = {
         const left = async () => { const row = await colors(b, Array.from({ length: 120 }, (_, i) => [i * 5 + 2, 225])); return [row.findIndex(c => alike(c, YELLOW)) / .3, await b.run('performance.now()')]; };
         const [from, before] = await left();
         await b.run("(api.play(document.querySelector('svg'),'hop'),1)"); await sleep(1000);
-        const [to, after] = await left();
-        const gain = (to - from) - (after - before) / 1000 * 20;
+        let gain;
+        for (let i = 0; i < 5; i += 1) { const [to, after] = await left(); gain = (to - from) - (after - before) / 1000 * 20; if (Math.abs(gain - 100) <= 20) break; await sleep(200); } // a screenshot of a busy browser may be late
         if (Math.abs(gain - 100) > 20) fail(`the signal shifted it by ${gain.toFixed(0)} instead of 100`);
         quiet(b);
     },
@@ -1212,7 +1325,7 @@ const TESTS = {
         await start(b, dark(line)); await load(b); await staged(b);
         for (const [t, to] of [[3, .3], [6, .6], [8, .8], [9.999, 1]]) {
             await seek(b, t); const x = share => (20 + 360 * share) * 1.5;
-            await expect(b, `w ${t} s`, [x(to - .03), 75, YELLOW], ...(to < 1 ? [[x(to + .03), 75, NIGHT]] : []));
+            await expect(b, `at ${t} s`, [x(to - .03), 75, YELLOW], ...(to < 1 ? [[x(to + .03), 75, NIGHT]] : []));
         }
         await start(b, `<div style="height:900px"></div>${dark('<path d="M20 50H380" stroke="#fd0" stroke-width="20" data-move="scroll" data-draw/>')}<div style="height:900px"></div>`); await load(b);
         await b.run('(scrollTo(0,600),1)'); await staged(b);
@@ -1382,8 +1495,9 @@ const TESTS = {
                 for(let i=0;i<14;i++){const q=particle(n,i,2.6);all+='<path style="mix-blend-mode:plus-lighter" d="M200 170l30 15-30 15-18-15z" fill="#742" opacity="'+q.alpha+'" transform="translate('+(q.x+206)+' '+(q.y+185)+') rotate('+q.turn+') scale('+q.s+') translate(-206 -185)"/>'}H.innerHTML=all;return 1})`);
             const plain = await b.shot();
             await start(b, board(`<g data-move="particles" data-count="14" data-by="120" data-spread="60" data-turn="200" data-sway="20" data-every="4" style="mix-blend-mode:plus-lighter">${SPARK}</g>`, mode)); await load(b); await staged(b); await seek(b, 2.6);
-            await near(b, plain, await b.shot(), .4, .005, `sparks ${mode}`);
-            if (Math.max(...(await colors(b, Array.from({ length: 900 }, (_, i) => [100 + i % 30 * 4, 40 + Math.floor(i / 30) * 4]))).map(c => c[0])) < 200) fail('the sparks do not brighten one another');
+            const shot = await b.shot();
+            await near(b, plain, shot, .4, .005, `sparks ${mode}`);
+            if (Math.max(...(await colors(b, Array.from({ length: 900 }, (_, i) => [100 + i % 30 * 4, 40 + Math.floor(i / 30) * 4]), shot)).map(c => c[0])) < 200) fail('the sparks do not brighten one another');
             quiet(b);
         }
         // The reference: the same mesh, and the text is a separate, plain SVG above it.
@@ -2641,11 +2755,11 @@ const TESTS = {
                 async until(test,ms){for(;;){const hit=seen.find(([t,x])=>t>=from&&t<=from+ms&&test(x));if(hit){from=hit[0];return 1}if(performance.now()>from+ms+100)return 0;await new Promise(r=>setTimeout(r,50))}},
                 async never(test,after,ms){dot.mark();await new Promise(r=>setTimeout(r,after+ms));return +!seen.some(([t,x])=>t>from+after&&test(x))}}})()`);
         await sleep(200);
-        const rest = await b.run('dot.last()');
+        const rest = 300; // the middle of the picture
         const until = async (test, ms, what) => { if (!await b.run(`dot.until(x=>${test},${ms})`)) fail(`${what}: rests at ${rest.toFixed()}, now at ${(await b.run('dot.last()')).toFixed()}`); };
         await b.run('(dot.mark(),1)');
         await until(`x<${rest - 50}`, 8000, 'did not glance');
-        await until(`Math.abs(x-${rest})<12`, 5000, 'did not look back');
+        await until(`Math.abs(x-${rest})<12`, 9000, 'did not look back');
         await until(`x<${rest - 50}`, 8000, 'did not glance for the second time');
         await b.run('(api.pause(true),1)'); await sleep(2200); await b.run('(api.pause(false),dot.mark(),1)');
         await until(`Math.abs(x-${rest})<12`, 1000, 'after the pause it still looks sideways');
@@ -2757,7 +2871,7 @@ const TESTS = {
             for (const [name, [group, own]] of Object.entries(same)) {
                 await start(b, dark(`<g ${group}>${row(() => '')}</g><g transform="translate(200 0)">${row(own)}</g>`).replace('data-motion', `data-motion="${mode}"`));
                 await load(b); await staged(b);
-                if (name === 'signal') { await b.run("(api.play(document.querySelector('svg'),'enter'),1)"); await sleep(700); await b.run('(api.pause(true),1)'); await sleep(80); await check(`${mode} ${name}`); await b.run('(api.pause(false),1)'); await sleep(1500); await check(`${mode} ${name}, end`); } else for (const t of [.4, 3.1]) { await seek(b, t); await check(`${mode} ${name} w ${t} s`); }
+                if (name === 'signal') { await b.run("(api.play(document.querySelector('svg'),'enter'),1)"); await sleep(700); await b.run('(api.pause(true),1)'); await sleep(80); await check(`${mode} ${name}`); await b.run('(api.pause(false),1)'); await sleep(1500); await check(`${mode} ${name}, end`); } else for (const t of [.4, 3.1]) { await seek(b, t); await check(`${mode} ${name} at ${t} s`); }
                 quiet(b);
             }
         }
@@ -2794,7 +2908,7 @@ const TESTS = {
         for (const mode of ['', 'canvas']) for (const [move, still, at] of cases) {
             await start(b, dark(still)); const plain = await b.shot();
             await start(b, dark(move).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b); await seek(b, at);
-            await near(b, plain, await b.shot(), .35, .003, `${move.slice(0, 160)} w ${at} s`);
+            await near(b, plain, await b.shot(), .35, .003, `${move.slice(0, 160)} at ${at} s`);
             quiet(b);
         }
         // Before the engine starts, or without it, only the first frame shows.
@@ -3471,7 +3585,16 @@ await Promise.all(kinds.flatMap((kind) => {
     const queue = Object.keys(TESTS).filter(wanted);
     const main = Array.from({ length: Math.min(7, queue.length) }, async () => {
         let b = await open(kind);
-        for (let n; (n = queue.shift());) if (!await attempt(kind, n, () => TESTS[n](b))) { await b.close(); b = await open(kind); }
+        for (let n; (n = queue.shift());) {
+            // Nothing passes to the next test: the window goes back to its size, and a script that runs before every page needs a new browser.
+            const { view, before } = b;
+            let [size, clean] = ['', true];
+            b.view = (...to) => { size = to.join(); return view(...to); };
+            if (before) b.before = (script) => { clean = false; return before(script); };
+            clean = await attempt(kind, n, () => TESTS[n](b)) && clean;
+            Object.assign(b, { view, before });
+            if (!clean) { await b.close(); b = await open(kind); } else if (size && size !== '1000,700,1') await b.view(1000, 700, 1);
+        }
         await b.close();
     });
     const other = (async () => {

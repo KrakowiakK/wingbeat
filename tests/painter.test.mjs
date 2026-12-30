@@ -884,6 +884,14 @@ const TESTS = {
         await s.send(two);
         if (!spot(s.px, 64, green).n || s.events.length) fail(`the second without a background ${JSON.stringify(s.events)}`);
     },
+    async 'a build that was broken off leaves no background behind'() {
+        const s = stage();
+        const one = scene(64, 32, RED, [{ x: 0, y: 0, w: 9, h: 9, fill: NIGHT }]);
+        s.tell('back', { layers: [one.back] });
+        s.tell('forget');
+        await s.send(one);
+        if (!s.events.length) fail('the painter still holds it'); // it cannot paint without a background and says so
+    },
     async 'rebuilding a scene, also on a new canvas, does not disturb motions on the same signal'() {
         // As in a hopping character: a hop, and a separate gain of time for the orbit under the same name; beside it a cascade with a delay.
         const make = () => scene(700, 100, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 2 }, { x: 10, y: 60, w: 20, h: 20, fill: GREEN, node: 3 }],

@@ -296,9 +296,10 @@ const NO_LOOK = /^(stop|linearGradient|radialGradient|filter|fe[A-Z]\w*)$/; // t
 
 /**
  * Copies the picture for one build of the scene. It reads the style of each element at most once: that, not the copying itself, took the most time.
- * type: the fonts of the texts, from lettering(); tired(): whether this portion of work has been going on for too long; pause(): a moment for the page if so.
+ * type: the fonts of the texts, from lettering(); tired(): whether this portion of work has been going on for too long; pause(): a moment for the page if so;
+ * need(urls): breaks the build off when a photo has not been downloaded yet.
  */
-function scribe(type, tired, pause) {
+function scribe(type, tired, pause, need) {
     const initial = { ...SHAPE, ...(document.querySelector('svg text') ? TEXT : null) };
     const names = Object.keys(initial);
     const top = Object.values(initial);
@@ -357,11 +358,11 @@ function scribe(type, tired, pause) {
         const has = new Set();
         for (const name of el.getAttributeNames()) {
             const value = el.getAttribute(name);
-            const ns = /^xmlns$|:/.test(name) ? el.getAttributeNode(name).namespaceURI : null;
+            const ns = name.includes(':') ? el.getAttributeNode(name).namespaceURI : null;
             // Attributes of other scripts and programs (@click, inkscape:label) are a syntax error in an SVG file.
             if (name === 'id' || name === 'class' || name === 'style' || name.startsWith('data-') || skip.includes(name) || (!ns && /[^\w-]/.test(name))) { c.removeAttribute(name); continue; }
             has.add(name);
-            if (!name.endsWith('href')) { cite(value, refs); if (url) c.setAttributeNS(ns, name, value); }
+            if (!name.endsWith('href')) { cite(value, refs); if (url && name !== 'xmlns') c.setAttributeNS(ns, name, value); }
             else if (value[0] === '#') { if (el.localName !== 'a') refs.add(value.slice(1)); } else if (el.localName === 'use') throw new Error(`<use href="${value}">: an image cannot reach into another file, paste that <symbol> into the page`);
         }
         const css = style(el);
@@ -396,7 +397,7 @@ function scribe(type, tired, pause) {
         return c;
     }
     return {
-        type, tired, pause, top, style, inherited, dress, shell, copy,
+        type, tired, pause, need, top, style, inherited, dress, shell, copy,
         /** A symbol gets inherited styles only at the place of use, so we do not write them in. */
         lend: (el, refs) => { used = el; ruling = null; try { return copy(el, inherited(el.parentElement), refs); } finally { used = null; } },
         /** A bitmap of this build: when the scene fails, free() returns the memory at once, also of those still being painted. */
@@ -1284,12 +1285,17 @@ const breath = () => (globalThis.scheduler?.yield ? scheduler.yield() : new Prom
 // An SVG image must not reach for other files, so we write the photos from <image href="…"> into it whole. Each one once.
 const photos = new Map();
 const photo = (url) => {
-    if (!photos.has(url)) photos.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); }).then(blob => new Promise((done, bad) => {
-        const reader = new FileReader();
-        reader.onload = () => done(reader.result);
-        reader.onerror = bad;
-        reader.readAsDataURL(blob);
-    })));
+    if (!photos.has(url)) {
+        const file = fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.blob(); }).then(blob => new Promise((done, bad) => {
+            const reader = new FileReader();
+            reader.onload = () => done(reader.result);
+            reader.onerror = bad;
+            reader.readAsDataURL(blob);
+        }));
+        const settled = () => { if (photos.get(url) === file) arrived.add(url); };
+        photos.set(url, file);
+        file.then(settled, settled);
+    }
     return photos.get(url);
 };
 const arrived = new Set(); // addresses whose outcome is already known
@@ -1389,9 +1395,10 @@ async function raster(cells, width, height, svg, pen, whole = svg.viewBox.baseVa
         }
     });
     await pen.pause();
-    for (const el of doc.querySelectorAll('image')) {
+    const shots = [...doc.querySelectorAll('image')].filter(el => el.dataset.url);
+    pen.need(shots.map(el => el.dataset.url));
+    for (const el of shots) {
         const { url } = el.dataset;
-        if (!url) continue;
         delete el.dataset.url;
         try { el.setAttribute('href', await photo(url)); } catch (error) { photos.delete(url); arrived.delete(url); throw error; } // refresh() will try again
     }
@@ -1681,6 +1688,15 @@ function dusk() {
     const left = scrolledAt + STILL - performance.now();
     evening = left > 0 ? setTimeout(dusk, left) : [...scenes.values()].some(s => s.nap(true)) && setTimeout(dusk, 250);
 }
+/** What a picture has inside its border and padding, in CSS pixels; shut: hidden or squeezed to nothing. */
+const frameOf = (svg) => {
+    const css = getComputedStyle(svg);
+    const edge = ['Left', 'Top', 'Right', 'Bottom'].map(side => parseFloat(css[`border${side}Width`]) + parseFloat(css[`padding${side}`]));
+    const whole = css.boxSizing === 'border-box';
+    const [width, height] = [parseFloat(css.width) - (whole ? edge[0] + edge[2] : 0), parseFloat(css.height) - (whole ? edge[1] + edge[3] : 0)];
+    const rect = svg.getBoundingClientRect();
+    return { css, edge, width, height, rect, shut: !(width > 0) || !rect.width };
+};
 class Scene {
     constructor(svg, far, folded) {
         this.svg = svg;
@@ -1697,7 +1713,14 @@ class Scene {
         this.band = [0, 1];
         this.old = [];
         this.frames = [];
-        const ruler = new ResizeObserver(() => {
+        const ruler = new ResizeObserver((list) => {
+            // A build under way may have copied parts at both sizes, even when the picture is back at the first one: it will be built again.
+            const own = list.find(e => e.target === svg)?.contentRect;
+            if (own) {
+                const now = `${own.width} ${own.height}`;
+                if (this.making && this.seen && now !== this.seen) this.size = '';
+                this.seen = now;
+            }
             for (const el of [this.canvas, this.image]) if (el) el.style.display = this.shows();
             clearTimeout(this.timer);
             this.timer = setTimeout(() => this.build(), this.tell ? 160 : 0);
@@ -1798,12 +1821,14 @@ class Scene {
         for (const el of this.svg.querySelectorAll('image[data-href]')) { el.setAttribute('href', el.dataset.href); delete el.dataset.href; }
         const urls = [...this.svg.querySelectorAll('image')].map(address).filter(u => u && !arrived.has(u));
         const words = this.type ? [] : texts(this.svg);
-        if (urls.length || words.length) this.loading ||= Promise.allSettled([words.length && lettering(words).catch(() => ({})).then((type) => { this.type = type; }), ...urls.map(photo)]).then(() => {
-            this.loading = null;
-            for (const u of urls) arrived.add(u);
-            if (scenes.get(this.svg) === this) this.build(this.force);
-        });
+        if (urls.length || words.length) this.fetch(urls, words);
         return urls.length + words.length > 0;
+    }
+
+    /** Downloads beside the queue. When the outcome of every file is known, the scene goes back to it. */
+    fetch(urls, words = []) {
+        if (words.length) this.typing ||= lettering(words).catch(() => ({})).then((type) => { this.type = type; this.typing = null; });
+        Promise.allSettled([this.typing, ...urls.map(photo)]).then(() => { if (scenes.get(this.svg) === this) this.build(this.force); });
     }
 
     /** The layers lie beside the SVG, so they disappear together with it only when we tell them to (display: none, remove()). */
@@ -1829,7 +1854,7 @@ class Scene {
         if (now !== this.narrow) this.wide = now; // the wide frame, also one the page has just written in
         this.narrow = width < (this.narrow ? 780 : 760) ? narrow : undefined;
         const to = this.narrow || this.wide;
-        if (to !== now) svg.setAttribute('viewBox', to);
+        if (to !== now) { svg.setAttribute('viewBox', to); this.size = ''; } // a build that is under way may have copied parts in both frames
         if (svg.viewBox.baseVal?.width) return;
         hint(svg, `data-narrow="${narrow}" should look like a viewBox: "x y width height"`);
         svg.removeAttribute('data-narrow');
@@ -1844,20 +1869,32 @@ class Scene {
         work();
     }
 
+    /**
+     * A page may hide the picture, change it and show it again in one go: the observers do not notice that. We look once more after the frame, when
+     * the page's own callbacks have run. Nobody tells us either when a picture squeezed by a transform (a card being turned over) opens again, so we
+     * look at such a one from time to time, as long as a change is waiting.
+     */
+    peek() {
+        if (this.peeking) return;
+        this.peeking = true;
+        const look = () => {
+            this.peeking = false;
+            if (!this.force || scenes.get(this.svg) !== this) return;
+            const { shut, width } = frameOf(this.svg);
+            if (!shut) this.build();
+            else if (width > 0 && this.svg.getClientRects().length) { this.peeking = true; setTimeout(look, 250); }
+        };
+        requestAnimationFrame(() => setTimeout(look));
+    }
+
     async make() {
         const { svg, force } = this;
-        if (!scenes.has(svg)) return;
+        if (scenes.get(svg) !== this) return;
         if (!svg.isConnected) { if (this.tell) this.rest(); return; }
         this.failed = false;
-        const css = getComputedStyle(svg);
-        // The picture lies inside its own frame: there is nothing under the border and the padding.
-        const [ml, mt, mr, mb] = ['Left', 'Top', 'Right', 'Bottom'].map(side => parseFloat(css[`border${side}Width`]) + parseFloat(css[`padding${side}`]));
-        const whole = css.boxSizing === 'border-box';
-        const [width, height] = [parseFloat(css.width) - (whole ? ml + mr : 0), parseFloat(css.height) - (whole ? mt + mb : 0)];
-        const rect = svg.getBoundingClientRect();
-        if (!(width > 0) || !rect.width) { // hidden: refresh() will wait until it is visible
-            // A page may hide the picture, change it and show it again in one go: the observers do not notice that.
-            if (force) requestAnimationFrame(() => { if (this.force && svg.getClientRects().length) this.build(); });
+        const { css, edge: [ml, mt, mr, mb], width, height, rect, shut } = frameOf(svg);
+        if (shut) { // refresh() will wait until it is visible
+            if (force) this.peek();
             return;
         }
         this.force = false;
@@ -1886,29 +1923,39 @@ class Scene {
         if (parseFloat(css.borderTopWidth) || css.boxShadow !== 'none' || css.backgroundImage !== 'none') hint(svg, 'the border, the shadow (box-shadow) and an image or gradient background will disappear together with the SVG: put them on the parent');
         const job = this.job += 1;
         // After waiting the scene may be gone: someone took the picture off the page, or the worker died and everything starts anew.
-        const check = () => { if (job !== this.job || !svg.isConnected) throw new Error('the scene disappeared while being built'); };
-        // What the pieces depend on and what the page may change in a break. Whoever changes it all the time gets the third build in one go, without breaks.
+        // What the picture looked like is in the styles, the size and the frame. When the page changes any of it or reports a change, we start again,
+        // because parts copied before and after do not fit together. Whoever changes it all the time gets the third build in one go, without breaks.
         const shape = () => [root.clientWidth, css.width, css.height, svg.getAttribute('viewBox')].join();
         const from = shape();
-        const weary = () => this.spoiled < 2 && tired();
-        const pause = async () => {
-            if (!weary()) return;
-            await breath();
-            check();
-            if (this.force || shape() !== from) throw STALE;
+        const alive = () => { if (job !== this.job || !svg.isConnected) throw new Error('the scene disappeared while being built'); };
+        const check = () => {
+            alive();
+            if (this.spoiled < 2 && (this.force || shape() !== from)) throw STALE;
         };
+        const weary = () => this.spoiled < 2 && tired();
+        const pause = async () => { if (weary()) { await breath(); check(); } };
         if (SAFARI) unzoom(svg);
-        const pen = scribe(this.type, weary, pause);
+        // Photos that come to light only now: the page has just added them, or they lie in another SVG that the picture refers to. The queue does not
+        // wait for them: the scene comes back to it when it has them.
+        const wanted = [];
+        const need = (urls) => {
+            const missing = urls.filter(u => !arrived.has(u));
+            wanted.push(...missing);
+            if (missing.length) throw STALE;
+        };
+        const pen = scribe(this.type, weary, pause, need);
         this.type = null; // the next build asks again: the text or the typeface may have changed
         // We skip the entrance (data-cue="view") when someone is already looking at the finished picture or nothing is supposed to move.
         if (css.opacity !== '0' || svg.matches('.is-shown') || paused || reduced.matches || level > 4) this.enter(true);
         let sent = false;
+        this.making = true;
         let spare; // the new painter, until it takes the scene over
         const late = [];
         try {
             const full = { x: 0, y: 0, w, h };
             const { view, crop } = fit(svg, width, height, dots, full);
             let pixels = !!pixelsUrl && !this.plain && svg.dataset.motion !== 'canvas';
+            if (!pixels) this.lay(null);
             let [background, pieces, nodes, panes, moving, area, sheet, still] = [];
             const cut = async () => {
                 ({ background, pieces, nodes, panes } = await dissect(svg, pixels, pen));
@@ -2050,7 +2097,7 @@ class Scene {
                 past = await ask(tell, { do: 'drop', id: this.id });
                 // If the build failed in the meantime (the card took the context away), the next one must not ask a queue that nobody reads.
                 this.tell = undefined;
-                check();
+                alive(); // from here on the build cannot be broken off by a change: the old painter has already given the scene away
                 this.tell = painter;
                 this.onMain = painter === local_;
                 spare = null;
@@ -2125,11 +2172,14 @@ class Scene {
         } catch (error) {
             if (job !== this.job) return; // already cleaned up
             if (!svg.isConnected) { this.rest(); return; }
-            if (error === STALE) { this.spoiled += 1; this.build(true); } // a hidden one will wait until it is visible
+            if (error === STALE) { this.lay(null); this.force = true; if (wanted.length) this.fetch([...wanted]); else { this.spoiled += 1; this.build(true); } } // a hidden one will wait until it is visible
             if (this.force) { if (this.since === job) this.clear(); return; } // it is about to be built anew, and it would not send again a canvas that the painter never got
             console.warn('wingbeat:', error.message, svg);
             this.fail();
-        } finally { if (!sent) { pen.free(); spare?.({ do: 'drop', id: this.id }); } }
+        } finally {
+            this.making = false;
+            if (!sent) { pen.free(); if (spare) spare({ do: 'drop', id: this.id }); else this.tell?.({ do: 'forget', id: this.id }); }
+        }
     }
 
     /** held: undefined when the picture moves, null when it stands at the current moment and the painter has not yet said at which second that is. */

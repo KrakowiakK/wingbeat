@@ -929,6 +929,8 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             }
             start();
         },
+        /** The build was broken off: the background that waited for it is not needed any more. */
+        forget({ id }) { backs.delete(id); },
         /** Returns what the scene can go on with at another painter. */
         drop({ id }) {
             const s = scenes.get(id);
