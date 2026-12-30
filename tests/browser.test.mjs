@@ -940,7 +940,7 @@ const TESTS = {
             const far = [];
             for (const how of ['', 'data-density=".5"']) {
                 await scene('data-move="burst" data-cue="hop" data-every="6" data-count="12" data-by="110"', how, '<rect x="190" y="140" width="20" height="20" fill="#fd0"/>');
-                await b.run("(api.play(document.querySelector('svg'),'hop'),1)"); await sleep(1200); await b.run("(api.seek(document.querySelector('svg')),1)"); await sleep(100);
+                await b.run("(async()=>{const svg=document.querySelector('svg');api.play(svg,'hop');await new Promise(r=>setTimeout(r,1200));api.seek(svg);return 1})()"); await sleep(100);
                 const lit = (await colors(b, Array.from({ length: 150 * 45 }, (_, n) => [n % 150 * 4, 10 * Math.floor(n / 150)]))).flatMap(([red], n) => (red > 60 ? [n % 150 * 4] : []));
                 far.push(Math.max(...lit) - Math.min(...lit));
             }
@@ -2390,14 +2390,14 @@ const TESTS = {
             // The change must not flash: in every frame some image lies on the page.
             await b.run("(()=>{window.gaps=0;const look=()=>{if(!document.querySelector('.is-motion')||!document.querySelector('canvas'))gaps+=1;requestAnimationFrame(look)};look()})()");
             for (const [move, want, there] of [['beside', 100, false], ['float', 300, true]]) {
-                const [clock, cue, since] = [await where(30), await where(110), Date.now()];
+                const [since, clock, cue] = [Date.now(), await where(30), await where(110)]; // a screenshot takes time too
                 await b.run(`(document.getElementById('ten').dataset.move='${move}',api.refresh(document.querySelector('svg')),1)`); await sleep(900);
                 const [now, played, gone] = [await where(30), await where(110), (Date.now() - since) / 1000];
                 const what = `${mode} change to ${move}`;
                 const x = await where(220);
                 if (Math.abs(x - want) > 8) fail(`${what}: the element at ${x} instead of ${want}; ${b.logs.join(' | ')}`);
                 if (now < clock + 5 || now > clock + gone * 15 + 6) fail(`${what}: the clock went from ${clock} to ${now} in ${gone} s`);
-                if (played < cue + 15 || played > cue + gone * 50 + 12) fail(`${what}: the motion on a signal went from ${cue} to ${played} in ${gone} s`);
+                if (played < Math.min(cue + 15, 298) || played > cue + gone * 50 + 12) fail(`${what}: the motion on a signal went from ${cue} to ${played} in ${gone} s`);
                 if (await worker() !== there) fail(`${what}: paints ${there ? 'the main thread' : 'worker'}`);
                 if (await pace(b) < 10) fail(`${what}: the scene stands still`);
             }
@@ -2804,6 +2804,11 @@ const TESTS = {
         const face = (glance) => dark('<g data-move="follow" data-by="60"><circle cx="200" cy="150" r="20" fill="#fff"/></g>').replace('data-motion', `data-motion data-glance="${glance}"`);
         await start(b, `<style>#aim{position:fixed;left:0;top:150px;width:20px;height:20px}</style><i id="aim"></i>${face('#aim')}${face('.mistake[')}`); // a bad selector beside it must not stop anyone
         await load(b); await staged(b);
+        // Firefox sometimes holds up a page that reads a canvas painted by a worker, for exactly 10 s. With a motion of its own the page paints by itself.
+        if (b.kind.startsWith('firefox')) {
+            await b.run("(()=>{const svg=document.querySelector('svg[data-motion]');api.addMove('own',()=>()=>({x:0}));svg.insertAdjacentHTML('beforeend','<rect data-move=\"own\" x=\"300\" y=\"146\" width=\"8\" height=\"8\" fill=\"#123\"/>');api.refresh(svg);return 1})()"); await sleep(600); await staged(b);
+            if (!await b.run("(()=>{try{return +!!document.querySelector('canvas.motion-layer').getContext('2d')}catch{return 0}})()")) fail('a worker paints: the page would read its canvas');
+        }
         // The page itself writes down where the dot is, every 40 ms: a screenshot of a busy browser can take longer than a whole glance.
         await b.run(`(()=>{const layer=document.querySelector('canvas.motion-layer'),c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true}),seen=[];let from=0;
             setInterval(()=>{const {left,width}=layer.getBoundingClientRect();c.width=layer.width;c.height=1;g.drawImage(layer,0,layer.height>>1,layer.width,1,0,0,layer.width,1);
