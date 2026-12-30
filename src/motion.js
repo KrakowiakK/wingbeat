@@ -1737,8 +1737,12 @@ class Scene {
     /** A jump (an anchor, the End key) straight to a scene that is not built yet: until then the plain SVG instead of an empty space. */
     bare() { if (this.svg.classList.contains('is-waiting') && !this.distance()) this.svg.classList.remove('is-waiting'); }
 
-    /** Photos and typefaces are downloaded beside the queue: meanwhile other scenes go on being built, and this one returns when it has everything. */
+    /**
+     * Photos and typefaces are downloaded beside the queue: meanwhile other scenes go on being built, and this one returns when it has everything.
+     * A photo with data-href starts only here.
+     */
     late() {
+        for (const el of this.svg.querySelectorAll('image[data-href]')) { el.setAttribute('href', el.dataset.href); delete el.dataset.href; }
         const urls = [...this.svg.querySelectorAll('image')].map(address).filter(u => u && !arrived.has(u));
         const words = this.type ? [] : texts(this.svg);
         if (urls.length || words.length) this.loading ||= Promise.allSettled([words.length && lettering(words).catch(() => ({})).then((type) => { this.type = type; }), ...urls.map(photo)]).then(() => {

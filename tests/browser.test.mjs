@@ -1792,6 +1792,16 @@ const TESTS = {
         }
         quiet(b);
     },
+    async 'a photo with data-href is downloaded only by the engine'(b) {
+        const address = `/${b.kind}-deferred/photo.svg`;
+        const asked = () => hits.filter(h => h === address).length;
+        await start(b, dark(`${FLOAT}<image data-href="${address}" x="200" y="100" width="100" height="100"/>`)); await sleep(400);
+        if (asked()) fail('the browser downloaded it at once');
+        await load(b); await staged(b);
+        await expect(b, 'after building', [90, 90, YELLOW], [310, 160, [221, 51, 51]]);
+        if (!await b.run(`document.querySelector('image').getAttribute('href')==='${address}'`)) fail('the SVG itself was left without the photo');
+        quiet(b);
+    },
     async 'a slow or failed photo does not hold up other scenes'(b) {
         const photo = (path) => dark(`<image href="${path}" width="100" height="100"/>${FLOAT}`);
         const ready = () => b.run("[...document.querySelectorAll('svg[data-motion]')].map(s=>s.classList.contains('is-motion')).join()");

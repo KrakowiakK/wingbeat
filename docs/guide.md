@@ -168,6 +168,8 @@ The first function receives the numbers from `data-*` and the element itself. Th
 - `<tspan>` does not move on its own: a coloured word with its own motion is a separate `<text>`. Right-to-left and vertical writing and `<textPath>` are not split into letters.
 - Split long text into words: each letter is a separate bitmap, so a hundred letters take clearly longer to build.
 - `<image href>` has to come from the same domain or with CORS. Save transparent WebP with `-alpha_q` of at least 80.
+- **The largest photo on the first screen:** announce it in `<head>` with `<link rel="preload" as="image" fetchpriority="high" href="/photos/hero.webp">`. The browser may otherwise find a photo inside an SVG late: in WebKit it waited for a script that held up the page, while an `<img>` beside it did not.
+- **Photos further down the page:** write `data-href` instead of `href`. `loading="lazy"` does not work inside an SVG, so with `href` all of them are downloaded at the start. A photo with `data-href` is downloaded only when the engine builds its scene: the nearest scenes go first, the others in idle moments. Until then, and without JS, its place is empty. It works for photos in the picture itself, not in a `<symbol>` taken from another SVG.
 
 ## Windows, light and shade
 
@@ -253,6 +255,7 @@ From opening a page with one `aurora` scene to its `motion:ready` event, with an
 
 Medians of 11 visits without a window, on an Apple M4 Max with Chrome 159 and Firefox 162. The connection was simulated by a local server: gzip, 40 ms added to every request at 10 Mbit/s and 150 ms at 1.6 Mbit/s. The page held nothing but the picture.
 
+- A picture with photos starts when it has them all, so announce the largest one too: see [Text and photos](#text-and-photos).
 - **The files have to be cacheable**, with `Cache-Control: max-age=…` for example. The painter runs in a worker, which takes them from the browser's cache. With `no-store` it downloads them a second time, and the hints only add traffic.
 - On a slow connection the hints compete with the styles and photos of the page. Leave them out where the picture is further down.
 - With an import map, put the links after it and give the addresses with hashes.
