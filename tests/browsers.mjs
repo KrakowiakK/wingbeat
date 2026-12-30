@@ -167,7 +167,16 @@ export async function open(kind, { width = 1000, height = 700, dpr = 1, prefs = 
                 await send('Page.stopScreencast');
                 return frames;
             },
-            go: async (to) => { await cover?.take(); await send('Page.navigate', { url: to }); await sleep(350); },
+            go: async (to) => {
+                await cover?.take();
+                await send('Page.navigate', { url: to });
+                // A fixed pause is not enough on a busy computer: first the whole document has to be there.
+                for (const end = Date.now() + 15000; Date.now() < end; await sleep(20)) {
+                    const { result } = await send('Runtime.evaluate', { expression: 'document.readyState' }).catch(() => ({}));
+                    if (result && result.value !== 'loading') break;
+                }
+                await sleep(350);
+            },
             run: async (code) => { const r = await send('Runtime.evaluate', { expression: `(async()=>(${code}))()`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; },
             shot: async () => (await send('Page.captureScreenshot')).data,
         };
