@@ -201,6 +201,10 @@ const edges = (b, shot) => b.run(`(async()=>{const i=new Image();i.src='data:ima
 /** How many MB the only moving element of the picture takes. */
 const weight = async (b, html) => { await start(b, html); await load(b); await staged(b); return b.run("api.stats(document.querySelector('svg')).then(rows=>rows.find(r=>r.move!=='whole scene').megabytes)"); };
 const FLOAT = '<circle cx="60" cy="60" r="30" fill="#fd0" data-move="float"/>';
+const MANY = `<g>${Array.from({ length: 12 }, (_, i) => `<circle cx="${20 + i * 30}" cy="280" r="9" fill="#4bf" data-move="float" data-by="4"/>`).join('')}</g>`;
+/** For the page: the engine takes a break wherever it can, and in each the page gets its turn: inBreak(which break). */
+const BREAKS = `const pass=ms=>new Promise(r=>setTimeout(r,ms));{const now=performance.now.bind(performance);let on=0,n=0;performance.now=()=>now()+(on+=9);
+    Object.defineProperty(globalThis,'scheduler',{configurable:true,value:{yield:async()=>{await pass(0);await window.inBreak?.(n+=1)}}})}`;
 const FLOAT_CLEAR = dark(FLOAT).replace('fill="#0a1020"', 'fill="none"');
 
 /** Waits until the motion ends and the image is like the reference: on a loaded machine that takes longer. */
@@ -983,6 +987,77 @@ const TESTS = {
         if (hidden > 2) fail(`in a hidden tab the cutting has ${hidden} breaks`);
         quiet(b);
     },
+    async 'a photo added in a break of the build comes from a slow server: other scenes do not wait for it'(b) {
+        const second = () => b.run("+document.querySelectorAll('svg[data-motion]')[1].classList.contains('is-motion')");
+        for (const which of [6, 12]) {
+            const photo = `<image href="/slow/photo.svg?${b.kind}${which}" x="200" y="100" width="100" height="100"/>`;
+            await start(b, dark(MANY) + dark(FLOAT));
+            await b.run(`(()=>{${BREAKS}window.inBreak=(n)=>{if(n!==${which})return;window.inBreak=null;const svg=document.querySelector('svg');svg.insertAdjacentHTML('beforeend',${JSON.stringify(photo)});api.refresh(svg)}})()`);
+            await load(b);
+            for (let i = 0; i < 18 && !await second(); i += 1) await sleep(50);
+            if (!await second()) fail(`break ${which}: the other scene waits`);
+            if (!await b.run("+!!document.querySelector('image')")) fail(`there is no break ${which}: the test checks nothing`);
+            await staged(b, 2); await expect(b, `the new photo, break ${which}`, [310, 160, [221, 51, 51]]);
+            quiet(b);
+        }
+    },
+    async 'the window is narrow only for a moment while the picture is being cut: every part is from the same frame'(b) {
+        const part = 'class="turns" fill="#1040c0"';
+        const art = dark(`${MANY}<svg x="50%" y="20" width="80" height="80"><rect ${part} width="80" height="80"/></svg><rect ${part} x="40" y="150" width="60" height="60" data-move="float" data-by="0"/>${MANY}`)
+            .replace('<svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px"', '<svg data-motion data-narrow="0 0 200 150" viewBox="0 0 400 300" preserveAspectRatio="none" style="width:100%;height:450px"');
+        for (const first of [8, 14]) {
+            await start(b, `<style>#w{container-type:inline-size;width:900px}@container (max-width:700px){.turns{fill:#f00}}</style><div id="w">${art}</div>`);
+            const plain = await b.shot();
+            await b.run(`(()=>{${BREAKS}const {style}=document.getElementById('w');window.inBreak=async(n)=>{if(n===${first}){style.width='500px';await pass(250)}if(n===${first + 10}){window.inBreak=null;window.returned=1;style.width='';await pass(250)}}})()`);
+            await load(b); await staged(b); await sleep(400); await seek(b, 0);
+            if (!await b.run('+!!window.returned')) fail('too few breaks: the test checks nothing');
+            await near(b, plain, await b.shot(), .35, .006, `narrow from break ${first}`);
+            quiet(b);
+        }
+    },
+    async 'a picture hidden, changed, reported and shown again in one go, also in a tab that nobody sees'(b) {
+        for (const unseen of [false, true]) for (const what of ['<rect x="200" y="100" width="100" height="100" fill="#dd3333"/>', `<image href="/${b.kind}-again-${unseen}/photo.svg" x="200" y="100" width="100" height="100"/>`]) {
+            await start(b, dark(FLOAT)); await load(b); await staged(b); await sleep(200);
+            await b.run(`(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>${unseen}});const svg=document.querySelector('svg');svg.style.display='none';svg.insertAdjacentHTML('beforeend',${JSON.stringify(what)});api.refresh(svg);svg.style.display='';return 1})()`);
+            await sleep(500); await b.run("(Object.defineProperty(document,'hidden',{configurable:true,get:()=>false}),1)");
+            await expect(b, `${what}${unseen ? ', unseen' : ''}`, [310, 160, [221, 51, 51]]);
+            quiet(b);
+        }
+    },
+    async 'refresh() in every break of the build: the scene is ready all the same'(b) {
+        await start(b, dark(MANY + FLOAT));
+        await b.run(`(()=>{${BREAKS}window.inBreak=()=>window.api?.refresh(document.querySelector('svg'))})()`);
+        await load(b); await staged(b); await b.run('(window.inBreak=null,1)');
+        quiet(b);
+    },
+    async 'memory is full, and a distant picture comes on screen in a break just before its turn'(b) {
+        if (!b.kind.startsWith('chrome')) return 'only Chrome says how much memory there is';
+        await b.before("Object.defineProperty(Navigator.prototype,'deviceMemory',{configurable:true,get:()=>4})");
+        await b.view(1000, 700, 2);
+        const large = dark(EFFECTS.wave).replace('viewBox', 'preserveAspectRatio="xMidYMid slice" viewBox').replace('width:600px;height:450px', 'width:1000px;height:1600px');
+        await start(b, large.repeat(6)); await load(b); await staged(b); await sleep(1500);
+        const last = () => b.run("+[...document.querySelectorAll('svg[data-motion]')].at(-1).classList.contains('is-motion')");
+        if (await last()) fail('the last scene fits in memory: the test checks nothing');
+        await b.run(`(()=>{${BREAKS}window.inBreak=async()=>{window.inBreak=null;window.jumped=1;scrollTo(0,1e6);await pass(300)};api.refresh([...document.querySelectorAll('svg[data-motion]')].at(-1))})()`);
+        await sleep(1800);
+        if (!await b.run('+!!window.jumped')) fail('no break: the test checks nothing');
+        if (!await last()) fail('it stays a plain SVG');
+        quiet(b);
+    },
+    async 'a photo copied from an editor with its own xmlns'(b) {
+        await start(b, dark(`${FLOAT}<image xmlns="http://www.w3.org/2000/svg" href="/photo.svg" x="200" y="100" width="100" height="100"/>`)); await load(b); await staged(b);
+        await expect(b, 'photo', [90, 90, YELLOW], [310, 160, [221, 51, 51]]);
+        quiet(b);
+    },
+    async 'a jump to a distant narrow picture that nobody has built yet: the plain SVG shows in the narrow frame at once'(b) {
+        await start(b, ''); await load(b);
+        if (!await b.run("CSS.supports('content-visibility','auto')")) return 'the browser does not know it';
+        const seen = await b.run(`(async()=>{show(${JSON.stringify(`<div style="height:500vh"></div><section style="content-visibility:auto;contain-intrinsic-size:auto 450px">${dark(FLOAT).replace('<svg', '<svg data-narrow="0 0 200 150"')}</section>`)});
+            const svg=document.querySelector('svg'),all=[];new MutationObserver(()=>{if(!svg.classList.contains('is-waiting'))all.push(svg.getAttribute('viewBox'))}).observe(svg,{attributeFilter:['class']});
+            api.scan();scrollTo(0,1e5);for(let i=0;i<40&&!all.length;i++)await new Promise(r=>setTimeout(r,25));return all[0]||''})()`);
+        if (seen !== '0 0 200 150') fail(`the first look: ${seen || 'nothing'}`);
+        quiet(b);
+    },
     async 'a motion of the page\'s own asks about an old element, but the picture has been replaced and reported: the scene is built from the new one'(b) {
         const art = color => `<rect width="400" height="300" fill="#0a1020"/><rect data-move="nearby" x="150" y="50" width="100" height="100" fill="${color}"/>`;
         await start(b, `<svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px">${art('#e00')}</svg>`);
@@ -1248,13 +1323,10 @@ const TESTS = {
         await start(b, dark(inner)); const plain = await b.shot();
         await start(b, dark(`<g data-move="cue" data-cue="view" data-every=".4" data-each=".3" data-draw>${inner}</g>`));
         const work = async () => { await load(b); await staged(b); await sleep(1400); };
-        let best = 0;
-        for (const frame of b.film ? await b.film(work) : [await work()].slice(1)) { // the ends of the lines: in order, and none disappears any more
-            const ends = (await colors(b, [0, 1, 2].map(i => [550, (40 + i * 40) * 1.5]), frame)).map(c => +alike(c, GREEN));
-            const n = ends.lastIndexOf(1) + 1;
-            if (ends[0] + ends[1] + ends[2] !== n || n < best) fail(`on entering the ends of the lines: ${ends}, before that ${best}`);
-            best = n;
-        }
+        const states = [];
+        for (const frame of b.film ? await b.film(work) : [await work()].slice(1)) states.push((await colors(b, [0, 1, 2].map(i => [550, (40 + i * 40) * 1.5]), frame)).map(c => +alike(c, GREEN)).join('')); // the ends of the lines
+        const order = states.filter((v, i) => v !== states[i - 1]);
+        if (order.some((v, i) => !['000', '100', '110', '111'].includes(v) || v < order[i - 1])) fail(`on entering the ends of the lines: ${order} in ${states.length} frames, and they should come in order and stay`);
         await until(b, plain, 'after the entrance');
         quiet(b);
     },
@@ -1373,7 +1445,7 @@ const TESTS = {
             const spark = { smaller: 'x="784" y="584" width="32" height="32"', rotated: 'x="196" y="146" width="8" height="8"', flipped: 'x="196" y="146" width="8" height="8"' }[name];
             for (const [from, by] of [[0, 130], [130, -120]]) {
                 await start(b, dark(`<g transform="${how}"><rect ${spark} fill="#fd0" style="display:none" data-move="burst" data-cue="b" data-count="24" data-every="${by > 0 ? 1.6 : 6}" data-from="${from}" data-by="${by}"/></g>`).replace('data-motion', `data-motion="${mode}"`));
-                await load(b); await staged(b); await b.run("(api.play(document.querySelector('svg'),'b'),1)"); await sleep(600); await b.run("(api.seek(document.querySelector('svg')),1)"); await sleep(150);
+                await load(b); await staged(b); await b.run("(async()=>{const svg=document.querySelector('svg');api.play(svg,'b');await new Promise(r=>setTimeout(r,600));api.seek(svg);return 1})()"); await sleep(150); // the page waits by itself: a message to a busy browser can take longer than the whole burst
                 const n = await b.run(`(async()=>{const i=new Image();i.src='data:image/png;base64,${await b.shot()}';await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);const d=g.getImageData(0,0,600,450).data;let n=0;for(let k=0;k<270000;k++)n+=d[4*k]>90&&d[4*k+2]<60&&Math.hypot(k%600-300,(k/600|0)-225)>90;return n})()`);
                 if (n < 1200) bad.push(`${mode} burst from ${from} by ${by}, ${name}: only ${n} pixels of sparks far from the centre`);
             }
@@ -2561,18 +2633,24 @@ const TESTS = {
         const face = (glance) => dark('<g data-move="follow" data-by="60"><circle cx="200" cy="150" r="20" fill="#fff"/></g>').replace('data-motion', `data-motion data-glance="${glance}"`);
         await start(b, `<style>#aim{position:fixed;left:0;top:150px;width:20px;height:20px}</style><i id="aim"></i>${face('#aim')}${face('.mistake[')}`); // a bad selector beside it must not stop anyone
         await load(b); await staged(b);
-        const row = Array.from({ length: 60 }, (_, i) => i * 10);
-        const middle = await b.run("(r=>r.top+r.height/2)(document.querySelector('svg').getBoundingClientRect())");
-        const at = async () => { const lit = (await colors(b, row.map(x => [x, middle]))).flatMap(([r], i) => (r > 150 ? row[i] : [])); return lit.reduce((x, y) => x + y, 0) / lit.length; };
-        const rest = await at();
-        const until = async (test, ms, what) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (test(await at())) return; fail(what); };
-        await until(x => x < rest - 50, 8000, 'did not glance');
-        await until(x => Math.abs(x - rest) < 12, 5000, 'did not look back');
-        await until(x => x < rest - 50, 8000, 'did not glance for the second time');
-        await b.run('(api.pause(true),1)'); await sleep(2200); await b.run('(api.pause(false),1)');
-        await until(x => Math.abs(x - rest) < 12, 1000, 'after the pause it still looks sideways');
-        await b.run("(dispatchEvent(new PointerEvent('pointermove',{clientX:innerWidth-5,clientY:160,pointerType:'mouse',bubbles:true})),1)"); await sleep(1200);
-        for (const end = Date.now() + 3000; Date.now() < end; await sleep(100)) if (await at() < rest + 30) fail('glances although the cursor has just moved');
+        // The page itself writes down where the dot is, every 40 ms: a screenshot of a busy browser can take longer than a whole glance.
+        await b.run(`(()=>{const layer=document.querySelector('canvas.motion-layer'),c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true}),seen=[];let from=0;
+            setInterval(()=>{const {left,width}=layer.getBoundingClientRect();c.width=layer.width;c.height=1;g.drawImage(layer,0,layer.height>>1,layer.width,1,0,0,layer.width,1);
+                const {data}=g.getImageData(0,0,c.width,1);let sum=0,n=0;for(let x=0;x<c.width;x++)if(data[4*x]>150){sum+=x;n++}if(n)seen.push([performance.now(),left+sum/n/c.width*width])},40);
+            window.dot={mark(){from=performance.now()},last:()=>seen.at(-1)?.[1],
+                async until(test,ms){for(;;){const hit=seen.find(([t,x])=>t>=from&&t<=from+ms&&test(x));if(hit){from=hit[0];return 1}if(performance.now()>from+ms+100)return 0;await new Promise(r=>setTimeout(r,50))}},
+                async never(test,after,ms){dot.mark();await new Promise(r=>setTimeout(r,after+ms));return +!seen.some(([t,x])=>t>from+after&&test(x))}}})()`);
+        await sleep(200);
+        const rest = await b.run('dot.last()');
+        const until = async (test, ms, what) => { if (!await b.run(`dot.until(x=>${test},${ms})`)) fail(`${what}: rests at ${rest.toFixed()}, now at ${(await b.run('dot.last()')).toFixed()}`); };
+        await b.run('(dot.mark(),1)');
+        await until(`x<${rest - 50}`, 8000, 'did not glance');
+        await until(`Math.abs(x-${rest})<12`, 5000, 'did not look back');
+        await until(`x<${rest - 50}`, 8000, 'did not glance for the second time');
+        await b.run('(api.pause(true),1)'); await sleep(2200); await b.run('(api.pause(false),dot.mark(),1)');
+        await until(`Math.abs(x-${rest})<12`, 1000, 'after the pause it still looks sideways');
+        await b.run("(dispatchEvent(new PointerEvent('pointermove',{clientX:innerWidth-5,clientY:160,pointerType:'mouse',bubbles:true})),1)");
+        if (!await b.run(`dot.never(x=>x<${rest + 30},1200,3000)`)) fail('glances although the cursor has just moved');
         const said = b.logs.filter(l => /EXCEPTION|wingbeat:/.test(l));
         if (said.length !== 1 || !said[0].includes('data-glance')) fail(`about the bad selector: ${said.join(' | ') || 'silence'}`);
     },
@@ -2843,7 +2921,8 @@ const TESTS = {
         };
         const ink = shot => b.run(`(async()=>{const i=new Image();i.src='data:image/png;base64,${shot}';await i.decode();const c=document.createElement('canvas');c.width=400;c.height=480;const g=c.getContext('2d');g.drawImage(i,0,0);return Array.from({length:16},(_,k)=>g.getImageData(0,k*30,400,30).data.reduce((n,v)=>n+255-v,0))})()`);
         const [plain, now] = await Promise.all((await both(b)).map(ink));
-        const bad = now.map((v, i) => (plain[i] > 1e4 && Math.abs(v / plain[i] - 1) < .05 ? '' : `${names[i]}: ${(100 * v / plain[i]).toFixed(1)} %`)).filter(Boolean);
+        const own = b.kind === 'chrome' ? 0 : -1; // the first line keeps the colours of the system, and here the page has none: it is compared below
+        const bad = now.map((v, i) => (i === own || (plain[i] > 1e4 && Math.abs(v / plain[i] - 1) < .05) ? '' : `${names[i]}: ${(100 * v / plain[i]).toFixed(1)} %`)).filter(Boolean);
         if (bad.length) fail(`ink against the page: ${bad.join('; ')}`);
         quiet(b);
         if (b.kind !== 'chrome') return;

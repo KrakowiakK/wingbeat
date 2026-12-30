@@ -14,16 +14,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- A scene is built in portions of about 8 ms, with breaks for the page between them, so a slow computer can answer a tap or show a frame while scenes are being built. The picture may be changed or hidden in the meantime; a change is reported with `refresh(svg)`, as always.
+- A scene is built in portions of about 8 ms, with breaks for the page between them, so a slow computer can answer a tap or show a frame while scenes are being built. The picture may be changed, resized or hidden in the meantime: the engine then starts its scene again. A change is reported with `refresh(svg)`, as always.
 - While cutting a picture the engine remembers the transform and the frame of every element instead of asking the browser again, and it copies a group that holds many moving pieces once.
 - The start of the engine no longer makes the browser lay out all the distant sections with `content-visibility: auto` at once.
-- A picture hidden with `display: none` downloads its photos and typefaces only when it shows.
-- The engine is 0.7 kB larger to download (gzip).
+- The engine does not download the photos and typefaces of a picture hidden with `display: none` until it shows. A photo with an ordinary `href` is still downloaded by the browser itself; with `data-href` it is not.
+- The engine is 0.8 kB larger to download (gzip).
 
 ### Fixed
 
 - Letters no longer come out bolder than on the page where Chrome smooths text in colour (LCD), as on many Linux systems: a 16 px text had about a third too much ink. What moves is now smoothed in grey, as the browser itself does with moving layers, also on a plate of its own. Windows with ClearType probably had the same fault, but nobody has checked it there.
 - A translucent picture that got its `ground()` only after it had started was too bright for a few frames, because the new image showed through the old one.
+- A picture hidden, changed, reported with `refresh(svg)` and shown again in one go kept its old look.
 - When a picture with a motion of your own was replaced and reported with `refresh(svg)` while it was being built, a warning about the old one was left in the console.
 
 ## [0.1.0]

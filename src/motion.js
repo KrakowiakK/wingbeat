@@ -296,9 +296,9 @@ const NO_LOOK = /^(stop|linearGradient|radialGradient|filter|fe[A-Z]\w*)$/; // t
 
 /**
  * Copies the picture for one build of the scene. It reads the style of each element at most once: that, not the copying itself, took the most time.
- * type: the fonts of the texts, from lettering(); pause(): a moment for the page when this portion of work has been going on for too long.
+ * type: the fonts of the texts, from lettering(); tired(): whether this portion of work has been going on for too long; pause(): a moment for the page if so.
  */
-function scribe(type, pause) {
+function scribe(type, tired, pause) {
     const initial = { ...SHAPE, ...(document.querySelector('svg text') ? TEXT : null) };
     const names = Object.keys(initial);
     const top = Object.values(initial);
@@ -357,7 +357,7 @@ function scribe(type, pause) {
         const has = new Set();
         for (const name of el.getAttributeNames()) {
             const value = el.getAttribute(name);
-            const ns = name.includes(':') ? el.getAttributeNode(name).namespaceURI : null;
+            const ns = /^xmlns$|:/.test(name) ? el.getAttributeNode(name).namespaceURI : null;
             // Attributes of other scripts and programs (@click, inkscape:label) are a syntax error in an SVG file.
             if (name === 'id' || name === 'class' || name === 'style' || name.startsWith('data-') || skip.includes(name) || (!ns && /[^\w-]/.test(name))) { c.removeAttribute(name); continue; }
             has.add(name);
@@ -396,7 +396,7 @@ function scribe(type, pause) {
         return c;
     }
     return {
-        type, pause, top, style, inherited, dress, shell, copy,
+        type, tired, pause, top, style, inherited, dress, shell, copy,
         /** A symbol gets inherited styles only at the place of use, so we do not write them in. */
         lend: (el, refs) => { used = el; ruling = null; try { return copy(el, inherited(el.parentElement), refs); } finally { used = null; } },
         /** A bitmap of this build: when the scene fails, free() returns the memory at once, also of those still being painted. */
@@ -837,7 +837,7 @@ const bends = ({ kind, turn, keys }) => {
     const bent = k => (kind === 'cue' ? k.turn % 360 : k.turn) || [k.s, k.sx, k.sy].some(v => Math.abs(v) > 1);
     return /^(sway|spin|pulse|orbit)$/.test(kind) || (turn && /^(path|follow)$/.test(kind)) || (kind === 'cue' ? keys?.slice(-1) : keys)?.some(bent);
 };
-const HIDDEN = {}; // the page hid the picture while it was being cut, and a hidden one has no frames
+const STALE = {}; // the page changed or hid the picture while it was being cut: pieces from before and after do not fit together, and a hidden one has no frames
 async function dissect(svg, effects, pen) {
     answers.clear();
     const pieces = [];
@@ -1055,7 +1055,7 @@ async function dissect(svg, effects, pen) {
     for (let done = false; !done; await pen.pause()) {
         const states = [...svg.querySelectorAll('[data-when], [data-move][style*="display"], [data-move="frames"] > *')].map(el => [el, el.getAttribute('style'), el.dataset.when && getComputedStyle(el).opacity === '0']);
         for (const [el, , faded] of states) for (const [name, value] of [['display', 'inline'], ['visibility', 'visible'], ...(faded ? [['opacity', '1']] : [])]) el.style.setProperty(name, value, 'important');
-        try { visibly(svg, () => { if (!svg.getClientRects().length) throw HIDDEN; do ({ done } = steps.next()); while (!done && !tired()); }); } finally { for (const [el, style] of states) restyle(el, style); }
+        try { visibly(svg, () => { if (!svg.getClientRects().length) throw STALE; do ({ done } = steps.next()); while (!done && !pen.tired()); }); } finally { for (const [el, style] of states) restyle(el, style); }
     }
     // The nearest motion bends the piece if it is a wave. A motion that lies on a wave itself rides it rigidly (ride); one that changes only the
     // opacity waves along with it.
@@ -1555,9 +1555,9 @@ async function work() {
         while (queue.size) {
             let [far, s] = next();
             if (far > innerHeight / 2) { await leisure(); [far, s] = next(); }
+            if (tired()) { await breath(); [far, s] = next(); } // the question about the distance alone can recompute the whole page, and in the break somebody may have scrolled
             if (!s) break;
-            if (tired()) await breath(); // the question about the distance alone can recompute the whole page
-            if (!queue.delete(s)) continue;
+            queue.delete(s);
             let total = 0;
             for (const q of scenes.values()) if (q !== s) total += q.weight;
             if ((far > innerHeight * 1.5 && total + s.guess() > room()) || s.late()) continue;
@@ -1686,6 +1686,7 @@ class Scene {
         this.svg = svg;
         this.id = ids += 1;
         this.job = 0;
+        this.spoiled = 0; // how many builds in a row the page has spoiled with a change
         this.near = false;
         this.size = '';
         this.weight = 0; // in bytes
@@ -1786,7 +1787,7 @@ class Scene {
     }
 
     /** A jump (an anchor, the End key) straight to a scene that is not built yet: until then the plain SVG instead of an empty space. */
-    bare() { if (this.svg.classList.contains('is-waiting') && !this.distance()) this.svg.classList.remove('is-waiting'); }
+    bare() { if (this.svg.classList.contains('is-waiting') && !this.distance()) { this.frame(); this.svg.classList.remove('is-waiting'); } }
 
     /**
      * Photos and typefaces are downloaded beside the queue: meanwhile other scenes go on being built, and this one returns when it has everything.
@@ -1854,7 +1855,11 @@ class Scene {
         const whole = css.boxSizing === 'border-box';
         const [width, height] = [parseFloat(css.width) - (whole ? ml + mr : 0), parseFloat(css.height) - (whole ? mt + mb : 0)];
         const rect = svg.getBoundingClientRect();
-        if (!(width > 0) || !rect.width) return; // hidden: refresh() will wait until it is visible
+        if (!(width > 0) || !rect.width) { // hidden: refresh() will wait until it is visible
+            // A page may hide the picture, change it and show it again in one go: the observers do not notice that.
+            if (force) requestAnimationFrame(() => { if (this.force && svg.getClientRects().length) this.build(); });
+            return;
+        }
         this.force = false;
         const [bed, bare, tied] = bedOf(svg);
         const frame = bed.getBoundingClientRect();
@@ -1882,9 +1887,18 @@ class Scene {
         const job = this.job += 1;
         // After waiting the scene may be gone: someone took the picture off the page, or the worker died and everything starts anew.
         const check = () => { if (job !== this.job || !svg.isConnected) throw new Error('the scene disappeared while being built'); };
-        const pause = async () => { if (tired()) { await breath(); check(); } };
+        // What the pieces depend on and what the page may change in a break. Whoever changes it all the time gets the third build in one go, without breaks.
+        const shape = () => [root.clientWidth, css.width, css.height, svg.getAttribute('viewBox')].join();
+        const from = shape();
+        const weary = () => this.spoiled < 2 && tired();
+        const pause = async () => {
+            if (!weary()) return;
+            await breath();
+            check();
+            if (this.force || shape() !== from) throw STALE;
+        };
         if (SAFARI) unzoom(svg);
-        const pen = scribe(this.type, pause);
+        const pen = scribe(this.type, weary, pause);
         this.type = null; // the next build asks again: the text or the typeface may have changed
         // We skip the entrance (data-cue="view") when someone is already looking at the finished picture or nothing is supposed to move.
         if (css.opacity !== '0' || svg.matches('.is-shown') || paused || reduced.matches || level > 4) this.enter(true);
@@ -2087,6 +2101,7 @@ class Scene {
             const canvas = !fresh ? undefined : this.onMain ? this.canvas : this.canvas.transferControlToOffscreen();
             this.tell({ do: 'scene', id: this.id, canvas, data }, [canvas, sheet, ...extra].filter(Boolean));
             sent = true;
+            this.spoiled = 0;
             for (const message of late) painter(...message);
             if (this.held !== undefined) this.freeze(this.held);
             if (job !== this.job) return; // the page's own motion crashed on this first frame
@@ -2110,7 +2125,7 @@ class Scene {
         } catch (error) {
             if (job !== this.job) return; // already cleaned up
             if (!svg.isConnected) { this.rest(); return; }
-            if (error === HIDDEN) this.build(true); // it will wait until the picture is visible
+            if (error === STALE) { this.spoiled += 1; this.build(true); } // a hidden one will wait until it is visible
             if (this.force) { if (this.since === job) this.clear(); return; } // it is about to be built anew, and it would not send again a canvas that the painter never got
             console.warn('wingbeat:', error.message, svg);
             this.fail();
