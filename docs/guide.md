@@ -166,10 +166,11 @@ The first function receives the numbers from `data-*` and the element itself. Th
 
 - `<text>` uses the typefaces of the page, also variable ones and ones split into several files. Screen readers still see the text. For a typeface from another domain add `crossorigin` to its `<link>`.
 - `<tspan>` does not move on its own: a coloured word with its own motion is a separate `<text>`. Right-to-left and vertical writing and `<textPath>` are not split into letters.
+- Where the system smooths small text in colour (LCD, ClearType), the letters on moving pieces are smoothed in grey, as in the browser's own moving layers. Still text in a background that covers the whole picture stays the same as on the page.
 - Split long text into words: each letter is a separate bitmap, so a hundred letters take clearly longer to build.
 - `<image href>` has to come from the same domain or with CORS. Save transparent WebP with `-alpha_q` of at least 80.
 - **The largest photo on the first screen:** announce it in `<head>` with `<link rel="preload" as="image" fetchpriority="high" href="/photos/hero.webp">`. The browser may otherwise find a photo inside an SVG late: in WebKit it waited for a script that held up the page, while an `<img>` beside it did not.
-- **Photos further down the page:** write `data-href` instead of `href`. `loading="lazy"` does not work inside an SVG, so with `href` all of them are downloaded at the start. A photo with `data-href` is downloaded only when the engine builds its scene: the nearest scenes go first, the others in idle moments. Until then, and without JS, its place is empty. It works for photos in the picture itself, not in a `<symbol>` taken from another SVG.
+- **Photos further down the page:** write `data-href` instead of `href`. `loading="lazy"` does not work inside an SVG, so with `href` all of them are downloaded at the start. Photos with `data-href` wait for the engine, so they do not compete with what the first screen needs. The engine asks for them soon after it starts, the nearest first. It waits neither for scrolling nor for the previous photo; only on a page with a great many scenes do the furthest ones wait until somebody comes closer. A picture hidden with `display: none` downloads its photos when it shows. Until then the place of the photo is empty, also in print, and without JS it stays empty. This works for photos in the picture itself, not in a `<symbol>` taken from another SVG.
 
 ## Windows, light and shade
 
@@ -213,7 +214,7 @@ The element only marks the area; its `fill` shows without JS. `#symbol` is a `<s
 
 | When | What shows |
 |---|---|
-| Without JS, in print, after an error | the picture exactly as in the file, so it should look good standing still |
+| Without JS, in print, after an error | the picture exactly as in the file, so it should look good standing still; photos with `data-href` may be missing |
 | Before the engine builds the scene | the same SVG; off screen it is invisible, because a raw SVG makes scrolling stutter |
 | An entrance, `data-cue="view"` | nothing (the page background) instead of the whole picture until the engine starts, for 2.5 s at most. Whoever then jumps to a picture that is not built yet sees it finished, without the entrance |
 | Sparks and other things that exist only in motion | give them `style="display:none"`: the engine draws them anyway. On the elements themselves, because on an ordinary group above them it hides them for good |

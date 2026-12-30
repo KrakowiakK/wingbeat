@@ -4,6 +4,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
+### Added
+
+- `data-href` on an `<image>`: the photo waits for the engine instead of competing with what the first screen needs, because `loading="lazy"` does not work inside an SVG. The nearest scenes ask for theirs first. Without JS such a photo does not show.
+- The guide says how to announce the largest photo of the first screen with `preload`.
+- `bench/`: the race against other libraries, with its scripts and every visit. The race measured 0.1.0.
+
+### Changed
+
+- A scene is built in portions of about 8 ms, with breaks for the page between them, so a slow computer can answer a tap or show a frame while scenes are being built. The picture may be changed or hidden in the meantime; a change is reported with `refresh(svg)`, as always.
+- While cutting a picture the engine remembers the transform and the frame of every element instead of asking the browser again, and it copies a group that holds many moving pieces once.
+- The start of the engine no longer makes the browser lay out all the distant sections with `content-visibility: auto` at once.
+- A picture hidden with `display: none` downloads its photos and typefaces only when it shows.
+- The engine is 0.7 kB larger to download (gzip).
+
+### Fixed
+
+- Letters no longer come out bolder than on the page where Chrome smooths text in colour (LCD), as on many Linux systems: a 16 px text had about a third too much ink. What moves is now smoothed in grey, as the browser itself does with moving layers, also on a plate of its own. Windows with ClearType probably had the same fault, but nobody has checked it there.
+- A translucent picture that got its `ground()` only after it had started was too bright for a few frames, because the new image showed through the old one.
+- When a picture with a motion of your own was replaced and reported with `refresh(svg)` while it was being built, a warning about the old one was left in the console.
+
 ## [0.1.0]
 
 The first public version.
