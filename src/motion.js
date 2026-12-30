@@ -1828,28 +1828,25 @@ class Scene {
         if (!this.svg.getClientRects().length) return false;
         for (const el of this.svg.querySelectorAll('image[data-href]')) { el.setAttribute('href', el.dataset.href); delete el.dataset.href; }
         const urls = [...this.svg.querySelectorAll('image')].map(address).filter(u => u && !arrived.has(u));
-        const words = this.type && !this.doubt ? [] : texts(this.svg);
-        const used = styled(words);
-        const fonts = JSON.stringify([document.fonts.size, ...used]);
-        const ready = !words.length || this.type?.fonts === fonts;
-        this.doubt = false;
-        if (urls.length || !ready) this.fetch(urls, ready ? null : { words, used, fonts });
-        return urls.length > 0 || !ready;
+        const words = this.type ? [] : texts(this.svg);
+        if (urls.length || words.length) this.fetch(urls, words);
+        return urls.length + words.length > 0;
     }
 
     /**
      * Downloads beside the queue. When the outcome of every file is known, the scene goes back to it. Only the latest list counts, because it says all
      * that the picture needs now: a file that the page has already taken back holds nobody up, and asking for the same ones again adds nothing.
      */
-    fetch(urls, text = null) {
+    fetch(urls, words = []) {
+        const used = styled(words);
+        const key = JSON.stringify([urls, ...used]);
         const files = urls.map(photo);
-        const key = JSON.stringify([urls, text?.fonts]);
-        if (this.wait?.key === key && files.every((file, i) => file === this.wait.files[i])) return; // a photo may have been asked for anew
-        const wait = this.wait = { key, files };
-        const type = text && lettering(text.words, text.used).catch(() => ({})).then((all) => { if (this.wait === wait) this.type = { ...all, fonts: text.fonts }; });
-        Promise.allSettled([type, ...files]).then(() => {
+        if (this.wait?.key === key && files.every((file, i) => file === this.wait.files[i])) { this.wait.old = false; return; } // a photo may have been asked for anew
+        const wait = this.wait = { key, files, old: false };
+        Promise.allSettled([words.length && lettering(words, used).catch(() => ({})), ...files]).then(([type]) => {
             if (this.wait !== wait || scenes.get(this.svg) !== this) return;
             this.wait = null;
+            if (words.length && !wait.old) this.type = type.value; // old: since then the page has reported a change, and nobody has asked for these typefaces again
             this.build(this.force);
         });
     }
@@ -2353,7 +2350,7 @@ export function scan() {
     if (first) hire(seatFor(scenes.get(first)))({ do: 'warm', pixels, extras: extraUrls(kinds, draw) });
 }
 /** After a change of the picture or its colours (e.g. switching the theme): draws the bitmaps anew. */
-export const refresh = (svg) => { for (const s of svg ? [scenes.get(svg)] : scenes.values()) if (s) { s.doubt = true; s.build(true); } }; // doubt: the typefaces prepared earlier may belong to another text
+export const refresh = (svg) => { for (const s of svg ? [scenes.get(svg)] : scenes.values()) if (s) { s.type = null; if (s.wait) s.wait.old = true; s.build(true); } };
 /**
  * Starts the data-move="cue" and "burst" motions with this name; back: back to the beginning (e.g. when the cursor leaves). A signal is never lost:
  * when the scene is not built yet, or motion is paused or switched off (reduced motion), the final pose shows at once.

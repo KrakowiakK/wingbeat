@@ -4,7 +4,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-30
+## [0.2.0] - 2026-12-31
 
 ### Added
 
@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - While cutting a picture the engine remembers the transform and the frame of every element instead of asking the browser again, and it copies a group that holds many moving pieces once.
 - The start of the engine no longer makes the browser lay out all the distant sections with `content-visibility: auto` at once.
 - The engine does not download the photos and typefaces of a picture hidden with `display: none` until it shows. A photo with an ordinary `href` is still downloaded by the browser itself; with `data-href` it is not.
-- The engine is 1.5 kB larger to download (gzip).
+- The engine is 1.4 kB larger to download (gzip).
 
 ### Fixed
 

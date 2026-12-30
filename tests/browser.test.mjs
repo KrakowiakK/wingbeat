@@ -1142,7 +1142,7 @@ const TESTS = {
         const ready = async (tries) => { for (let i = 0; i < tries && !await b.run("+!!document.querySelector('.is-motion')"); i += 1) await sleep(50); return b.run("+!!document.querySelector('.is-motion')"); };
         const text = (family) => `<text x="40" y="250" font-family="${family}" font-size="60" font-weight="800" fill="#fd0">Wing</text>`;
         // First a slow photo, then a text in a typeface that never comes, and at last a quick photo alone.
-        const faces = `<style>@font-face{font-family:Never;src:url(/never/${b.kind}.woff2)}@font-face{font-family:Late;src:url(/font.woff2?late) format("woff2")}${FACES('Face')}</style>`;
+        const faces = `<style>@font-face{font-family:Never;src:url(/never/${b.kind}.woff2)}@font-face{font-family:Late;src:url(/font.woff2?late) format("woff2")}@font-face{font-family:Other;src:url(/font.woff2?other) format("woff2")}${FACES('Face')}</style>`;
         await start(b, faces + dark(FLOAT + image(`/slow/photo.svg?old-${b.kind}`))); await load(b); await sleep(100);
         await put(text('Never')); await sleep(200); await put(image(`/photo.svg?last-${b.kind}`));
         if (!await ready(16)) fail('the scene waits for a typeface that is no longer in the picture');
@@ -1162,6 +1162,12 @@ const TESTS = {
         await b.run("(window.busy=setInterval(()=>api.refresh(document.querySelector('svg[data-motion]')),16),1)");
         if (!await ready(60)) fail('changes reported all the time: a scene with a text is never built');
         await b.run('(clearInterval(window.busy),1)');
+        // One typeface is ready, the photo is not; then another text, and the window changes its size before the new typeface comes.
+        const late = image(`/slow/photo.svg?size-${b.kind}`);
+        await start(b, faces + dark(FLOAT.replace('float"', 'float" data-by="0"') + text('Face') + late)); await load(b); await ready(80); await sleep(200); const both = await b.shot();
+        await start(b, faces + dark(FLOAT.replace('float"', 'float" data-by="0"') + text('Other') + late.replace('size', 'size2'))); await load(b); await sleep(400);
+        await put(text('Face') + late.replace('size', 'size2')); await b.run("(document.querySelector('.box').style.paddingLeft='1px',1)"); await sleep(60); await b.run("(document.querySelector('.box').style.paddingLeft='',1)"); await ready(80); await sleep(200);
+        await near(b, both, await b.shot(), .7, .005, 'the text that replaced another one, after a change of size');
         // A photo whose download hangs, and one of its two scenes leaves the page: the other one gets it from the next download.
         await start(b, dark(FLOAT + image(`/photo.svg?hung-${b.kind}`)).repeat(2));
         await b.run("(()=>{const real=window.fetch;let held=false;window.fetch=(url,...rest)=>{if(!held&&/hung/.test(url)){held=true;return new Promise(()=>{})}return real(url,...rest)};return 1})()");
