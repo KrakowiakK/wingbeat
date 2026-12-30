@@ -1142,7 +1142,7 @@ const TESTS = {
         const ready = async (tries) => { for (let i = 0; i < tries && !await b.run("+!!document.querySelector('.is-motion')"); i += 1) await sleep(50); return b.run("+!!document.querySelector('.is-motion')"); };
         const text = (family) => `<text x="40" y="250" font-family="${family}" font-size="60" font-weight="800" fill="#fd0">Wing</text>`;
         // First a slow photo, then a text in a typeface that never comes, and at last a quick photo alone.
-        const faces = `<style>@font-face{font-family:Never;src:url(/never/${b.kind}.woff2)}${FACES('Face')}</style>`;
+        const faces = `<style>@font-face{font-family:Never;src:url(/never/${b.kind}.woff2)}@font-face{font-family:Late;src:url(/font.woff2?late) format("woff2")}${FACES('Face')}</style>`;
         await start(b, faces + dark(FLOAT + image(`/slow/photo.svg?old-${b.kind}`))); await load(b); await sleep(100);
         await put(text('Never')); await sleep(200); await put(image(`/photo.svg?last-${b.kind}`));
         if (!await ready(16)) fail('the scene waits for a typeface that is no longer in the picture');
@@ -1152,6 +1152,23 @@ const TESTS = {
         await start(b, faces + dark(FLOAT.replace('float"', 'float" data-by="0"') + text('Never'))); await load(b); await sleep(200);
         await put(text('Face')); if (!await ready(40)) fail('the text waits for the typeface it had before');
         await near(b, plain, await b.shot(), .7, .005, 'the text in its new typeface');
+        // A typeface that comes at last, long after its text has left the picture, and another text put in while the picture was hidden.
+        await start(b, faces + dark(FLOAT.replace('float"', 'float" data-by="0"') + text('Late') + image(`/slow/photo.svg?late-${b.kind}`))); await load(b); await sleep(200);
+        await put(''); await sleep(300); await b.run("(document.querySelector('svg[data-motion]').style.display='none',1)"); await put(text('Face')); await sleep(1500);
+        await b.run("(document.querySelector('svg[data-motion]').style.display='',1)"); await sleep(700);
+        await near(b, plain, await b.shot(), .7, .005, 'a text put in while the picture was hidden');
+        // A distant text, reported in every frame.
+        await start(b, `<div style="height:900px"></div>${dark(FLOAT + text('Face'))}`); await load(b);
+        await b.run("(window.busy=setInterval(()=>api.refresh(document.querySelector('svg[data-motion]')),16),1)");
+        if (!await ready(60)) fail('changes reported all the time: a scene with a text is never built');
+        await b.run('(clearInterval(window.busy),1)');
+        // A photo whose download hangs, and one of its two scenes leaves the page: the other one gets it from the next download.
+        await start(b, dark(FLOAT + image(`/photo.svg?hung-${b.kind}`)).repeat(2));
+        await b.run("(()=>{const real=window.fetch;let held=false;window.fetch=(url,...rest)=>{if(!held&&/hung/.test(url)){held=true;return new Promise(()=>{})}return real(url,...rest)};return 1})()");
+        await load(b); await sleep(300); if (await b.run("+!!document.querySelector('.is-motion')")) fail('the photo does not hang: the test checks nothing');
+        await b.run("(document.querySelector('.box').remove(),api.scan(),1)"); await sleep(300);
+        await b.run("(api.refresh(document.querySelector('svg[data-motion]')),1)");
+        if (!await ready(40)) fail('the scene holds on to a download that hangs, though the photo can be had');
         // A page that keeps reporting changes while one photo does not come.
         await start(b, dark(FLOAT + image(`/never/photo.svg?all-${b.kind}`))); await b.run("(()=>{window.waits=0;const all=Promise.allSettled;Promise.allSettled=function(...a){window.waits+=1;return all.apply(Promise,a)};return 1})()"); await load(b); await sleep(200);
         const waits = await b.run("(async()=>{for(let i=0;i<40;i++){api.refresh(document.querySelector('svg'));await new Promise(r=>setTimeout(r,10))}return window.waits})()");
