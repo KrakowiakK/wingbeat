@@ -17,8 +17,12 @@ const known = (() => { try { return JSON.parse(text('docs/sizes.json')).files; }
 const files = Object.fromEntries(readdirSync(at('dist/')).sort().map((file) => {
     const code = readFileSync(at(`dist/${file}`));
     const now = { bytes: code.length, gzip: gzipSync(code, { level: 9 }).length };
-    const was = known[file]; // zlib gives slightly different sizes on different processors: the saved one stays when it is within 1%
-    return [file, was?.bytes === now.bytes && Math.abs(was.gzip - now.gzip) < now.gzip / 100 ? was : now];
+    // zlib compresses a little differently in different versions of Node and on different processors: the saved size stays when it is within 5%.
+    // A change in a file almost always changes its length, and that is compared exactly.
+    const was = known[file], same = was?.bytes === now.bytes;
+    if (same && Math.abs(was.gzip - now.gzip) < now.gzip / 20) return [file, was];
+    if (was) console.error(`${file}: ${was.bytes} B, gzip ${was.gzip} -> ${now.bytes} B, gzip ${now.gzip}`);
+    return [file, now];
 }));
 const sum = list => list.reduce((n, file) => n + files[file].gzip, 0);
 const START = ['wingbeat.js', 'style.js', 'motion.js', 'painter.js'];
