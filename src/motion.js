@@ -295,9 +295,9 @@ const NO_LOOK = /^(stop|linearGradient|radialGradient|filter|fe[A-Z]\w*)$/; // t
 
 /**
  * Copies the picture for one build of the scene. It reads the style of each element at most once: that, not the copying itself, took the most time.
- * type: the fonts of the texts, from lettering().
+ * type: the fonts of the texts, from lettering(); pause(): a moment for the page when this portion of work has been going on for too long.
  */
-function scribe(type) {
+function scribe(type, pause) {
     const initial = { ...SHAPE, ...(document.querySelector('svg text') ? TEXT : null) };
     const names = Object.keys(initial);
     const top = Object.values(initial);
@@ -354,7 +354,9 @@ function scribe(type) {
         const url = el.localName === 'image' && address(el);
         const c = url ? make('image', { 'data-url': url }) : el.cloneNode(false);
         const has = new Set();
-        for (const { name, value, namespaceURI: ns } of [...el.attributes]) {
+        for (const name of el.getAttributeNames()) {
+            const value = el.getAttribute(name);
+            const ns = name.includes(':') ? el.getAttributeNode(name).namespaceURI : null;
             // Attributes of other scripts and programs (@click, inkscape:label) are a syntax error in an SVG file.
             if (name === 'id' || name === 'class' || name === 'style' || name.startsWith('data-') || skip.includes(name) || (!ns && /[^\w-]/.test(name))) { c.removeAttribute(name); continue; }
             has.add(name);
@@ -364,7 +366,7 @@ function scribe(type) {
         const css = style(el);
         // A CSS rule can change the sizes and transforms given in attributes.
         for (const name of SIZES[el.localName] || []) { const v = css.getPropertyValue(name); if (v !== 'auto' && parseFloat(v) !== (parseFloat(el.getAttribute(name)) || 0)) c.style.setProperty(name, v); }
-        const turned = ruled(el, css, reached);
+        const turned = used ? ruled(el, css, reached) : turn(el);
         if (turned) { c.setAttribute('transform', `matrix(${turned.join(' ')})`); c.removeAttribute('transform-origin'); }
         if (css.vectorEffect === 'non-scaling-stroke') hint(el, 'vector-effect: non-scaling-stroke depends on the size of the picture on screen: give the stroke width in the units of the picture');
         if (!NO_LOOK.test(el.localName)) inherited(el).forEach((v, i) => {
@@ -393,7 +395,7 @@ function scribe(type) {
         return c;
     }
     return {
-        type, top, style, inherited, dress, shell, copy,
+        type, pause, top, style, inherited, dress, shell, copy,
         /** A symbol gets inherited styles only at the place of use, so we do not write them in. */
         lend: (el, refs) => { used = el; ruling = null; try { return copy(el, inherited(el.parentElement), refs); } finally { used = null; } },
         /** A bitmap of this build: when the scene fails, free() returns the memory at once, also of those still being painted. */
@@ -424,11 +426,19 @@ function ruled(el, css, reached) {
     const box = css.transformBox === 'view-box' ? { x: 0, y: 0 } : core(el);
     return mul(mul([1, 0, 0, 1, x + box.x, y + box.y], m), [1, 0, 0, 1, -x - box.x, -y - box.y]);
 }
-const attrMatrix = (el) => {
-    const m = ruled(el, getComputedStyle(el)) || listed(el);
+/** The answer for an element, kept for one cutting of the picture, because the browser computes a transform and a frame anew at every question. */
+const once = (count) => (el) => {
+    const known = answers.get(count) || answers.set(count, new WeakMap()).get(count);
+    if (!known.has(el)) known.set(el, count(el));
+    return known.get(el);
+};
+const answers = new Map();
+const turn = once(el => ruled(el, getComputedStyle(el)));
+const attrMatrix = once((el) => {
+    const m = turn(el) || listed(el);
     if (el.localName === 'svg') return mul(m, inset(el)); // a nested picture: its position and viewBox on top
     return m === IDENTITY ? null : m;
-};
+});
 const inset = (el) => mul([1, 0, 0, 1, el.x.baseVal.value, el.y.baseVal.value], el.viewBox.baseVal?.width ? fit(el, el.width.baseVal.value, el.height.baseVal.value, 1).view : IDENTITY);
 const place = (el, svg) => {
     let m = IDENTITY;
@@ -460,7 +470,7 @@ function core(el) {
     }
     return new DOMRect(b.x - counted * el.x.baseVal.value, b.y - counted * el.y.baseVal.value, b.width, b.height);
 }
-function bbox(el) {
+const bbox = once((el) => {
     if (el.localName === 'svg' && getComputedStyle(el).overflow !== 'visible') { // a nested picture is clipped to its own frame
         const [x, y, w, h] = ['x', 'y', 'width', 'height'].map(k => el[k].baseVal.value);
         const [x0, y0, x1, y1] = spread([x, y, x + w, y + h], invert(inset(el)));
@@ -468,12 +478,12 @@ function bbox(el) {
     }
     const b = core(el);
     // Firefox mismeasures a group in which something turns around its own centre, also deeper down: we put it together from its children.
-    if (/^(g|a)$/.test(el.localName) && [...el.querySelectorAll('*')].some(c => c.transform && styleOf(c, 'transformBox') === 'fill-box')) {
+    if (GECKO && /^(g|a)$/.test(el.localName) && [...el.querySelectorAll('*')].some(c => c.transform && styleOf(c, 'transformBox') === 'fill-box')) {
         const [x0, y0, x1, y1] = [...el.children].filter(c => c.getBBox && !c.matches('defs, symbol, clipPath')).map(c => framed(c, attrMatrix(c) || IDENTITY)).filter(([l, t, r, d]) => r > l || d > t).reduce(join, EMPTY);
         return x1 >= x0 ? new DOMRect(x0, y0, x1 - x0, y1 - y0) : b;
     }
     return el.localName === 'use' ? new DOMRect(b.x + el.x.baseVal.value, b.y + el.y.baseVal.value, b.width, b.height) : b;
-}
+});
 const named = (svg, value) => { const id = value?.match(/url\(["']?#([^"')]+)/)?.[1]; return id && find(svg, `#${CSS.escape(id)}`); };
 const WIDE = [-Infinity, -Infinity, Infinity, Infinity];
 /** The rectangle outside which clip-path shows nothing, in the coordinates of m. */
@@ -492,18 +502,19 @@ const framed = (el, m = IDENTITY, b = bbox(el)) => spread([b.x, b.y, b.x + b.wid
 
 // How far the drawing reaches beyond getBBox: stroke, markers and filters.
 function overhang(css, svg) {
+    const { filter } = css;
     const width = parseFloat(css.strokeWidth) || 0;
     let pad = css.stroke === 'none' ? 0 : width;
-    for (const value of [css.markerStart, css.markerMid, css.markerEnd]) {
+    if (css.marker !== 'none') for (const value of [css.markerStart, css.markerMid, css.markerEnd]) { // WebKit does not give the shorthand
         const m = named(svg, value);
         if (m?.markerWidth) pad += Math.hypot(m.markerWidth.baseVal.value, m.markerHeight.baseVal.value) * (m.markerUnits.baseVal === 2 ? width : 1); // the diagonal; 2 = in stroke widths
     }
-    if (css.filter && css.filter !== 'none') {
-        for (const f of named(svg, css.filter)?.children || []) {
+    if (filter && filter !== 'none') {
+        for (const f of named(svg, filter)?.children || []) {
             const most = name => Math.max(...(f.getAttribute(name) || '0').split(/[ ,]+/).map(v => Math.abs(v)));
             pad += 3 * most('stdDeviation') + Math.max(most('dx'), most('dy')) + most('radius') + most('scale') / 2;
         }
-        for (const [, n] of css.filter.replace(/url\([^)]*\)|rgba?\([^)]*\)/g, '').matchAll(/([\d.]+)px/g)) pad += 3 * n;
+        for (const [, n] of filter.replace(/url\([^)]*\)|rgba?\([^)]*\)/g, '').matchAll(/([\d.]+)px/g)) pad += 3 * n;
     }
     return pad;
 }
@@ -825,11 +836,14 @@ const bends = ({ kind, turn, keys }) => {
     const bent = k => (kind === 'cue' ? k.turn % 360 : k.turn) || [k.s, k.sx, k.sy].some(v => Math.abs(v) > 1);
     return /^(sway|spin|pulse|orbit)$/.test(kind) || (turn && /^(path|follow)$/.test(kind)) || (kind === 'cue' ? keys?.slice(-1) : keys)?.some(bent);
 };
-function dissect(svg, effects, pen) {
+const HIDDEN = {}; // the page hid the picture while it was being cut, and a hidden one has no frames
+async function dissect(svg, effects, pen) {
+    answers.clear();
     const pieces = [];
     const nodes = [];
     nodes.paths = new Map();
     const panes = [];
+    const shells = new Map(); // an ancestor of pieces -> [its empty copy, what it refers to]: many pieces carry it, and we copy it once
     const anchors = new Map([...svg.querySelectorAll('[data-behind]')].map(el => [find(svg, el.dataset.behind), -1]));
     // Without the pixel painter an element with an effect is a plain, still picture.
     const within = (el) => el.localName === 'tspan' || el.localName === 'textPath'; // part of a text does not move on its own
@@ -931,7 +945,15 @@ function dissect(svg, effects, pen) {
         /** A copy of the element that contains the piece; whatever its window took over stays in the window. */
         const wrap = (el, make) => { const o = panes.find(q => q.el === el); const c = make(o?.skip); if (o) bare.push([o, c]); return [c]; };
         let content = sign ? wrap(els[0], skip => sign.draw(under, refs, skip)) : els.map(el => pen.copy(el, under, refs));
-        for (let i = chain.length - 1; i >= 0; i -= 1) content = wrap(chain[i], skip => pen.shell(chain[i], content, i ? pen.inherited(chain[i - 1]) : pen.top, refs, skip));
+        for (let i = chain.length - 1; i >= 0; i -= 1) content = wrap(chain[i], (skip) => {
+            const el = chain[i];
+            if (!shells.has(el)) { const own = new Set(); shells.set(el, [pen.shell(el, [], i ? pen.inherited(chain[i - 1]) : pen.top, own, skip), own]); }
+            const [shell, own] = shells.get(el);
+            const c = shell.cloneNode();
+            c.append(...content);
+            for (const id of own) refs.add(id);
+            return c;
+        });
         const blend = [...chain, els.at(-1)].map(mixing).findLast(Boolean);
         if (frame) {
             const g = document.createElementNS(NS, 'g');
@@ -960,7 +982,7 @@ function dissect(svg, effects, pen) {
      * data-each: the same motion separately for every child or letter (when the only child is another such group, its children get both); frames: the
      * children are the frames.
      */
-    const team = (set, el, chain, matrix, at, node, flip, through, late) => {
+    function* team(set, el, chain, matrix, at, node, flip, through, late) {
         const line = [[el, at, set]];
         for (let last = el; ;) {
             const kids = [...last.children].filter(drawn);
@@ -981,7 +1003,8 @@ function dissect(svg, effects, pen) {
         const groups = [...chain, ...line.map(([g]) => g)];
         const whole = line.filter(([, , s]) => solid(last, s)).length; // the next group in the row works; only something in the last one will not move on its own
         for (const [g, m] of line) if (g !== last || kids[0]) through = pane(g, m, node, through); // the children move and the group stands still, so its clip is a window
-        kids.forEach((kid, i) => {
+        for (const [i, kid] of kids.entries()) {
+            yield;
             const box = text ? kid?.box : framed(kid, attrMatrix(kid) || IDENTITY);
             let [n, f] = [node, flip];
             for (const [g, m, s] of line) {
@@ -991,14 +1014,15 @@ function dissect(svg, effects, pen) {
             const first = n - line.length + 1;
             if (text) reveal(cut([last], groups.slice(0, -1), line.at(-2)?.[1] || matrix, n, f, through, kid), last, base, n, first);
             else if (whole) reveal(cut([kid], groups, base, n, f, through), kid, mul(base, attrMatrix(kid) || IDENTITY), n, first);
-            else walk([kid], groups, base, n, f, through, after(set, i));
-        });
-    };
+            else yield* walk([kid], groups, base, n, f, through, after(set, i));
+        }
+    }
     // late: how many seconds later than the rest this child of data-each lives, with everything inside it
-    const walk = (list, chain, matrix, node, flip, through, late = 0) => {
+    function* walk(list, chain, matrix, node, flip, through, late = 0) {
         let run = [];
         const flush = () => { if (run.length) cut(run, chain, matrix, node, flip, through); run = []; };
         for (const el of list) {
+            yield;
             if (!drawn(el)) continue;
             if (!special(el) && !holds.has(el) && !mixing(el)) { run.push(el); continue; }
             flush();
@@ -1016,18 +1040,22 @@ function dissect(svg, effects, pen) {
                 pieces.push({ ...rest, el, fx: kind, map: el.dataset.map, bump: el.dataset.bump, zone, node: n, flip, pane: pane(el, at, n, through, true), anchor: -1, wave: -1 });
                 continue;
             }
-            if (set?.each || set?.kind === 'frames') { team(set, el, chain, matrix, at, n, f, through, late); continue; }
+            if (set?.each || set?.kind === 'frames') { yield* team(set, el, chain, matrix, at, n, f, through, late); continue; }
             if (set) { n = enlist(set, el, at, n); if (el.dataset.behind) f = n; }
-            if (holds.has(el) && !(set && solid(el, set))) walk(el.children, [...chain, el], at, n, f, pane(el, at, n, through), late);
+            if (holds.has(el) && !(set && solid(el, set))) yield* walk(el.children, [...chain, el], at, n, f, pane(el, at, n, through), late);
             else reveal(cut([el], chain, matrix, n, f, through), el, at, set ? n : -1);
         }
         flush();
-    };
+    }
     // Hidden states (display: none or visibility: hidden in the page's CSS) are visible while the picture is being cut: the browser measures only
     // visible things. The same goes for things seen only in motion (sparks, a shock wave): data-move with style="display:none" written in.
-    const states = [...svg.querySelectorAll('[data-when], [data-move][style*="display"], [data-move="frames"] > *')].map(el => [el, el.getAttribute('style'), el.dataset.when && getComputedStyle(el).opacity === '0']);
-    for (const [el, , faded] of states) for (const [name, value] of [['display', 'inline'], ['visibility', 'visible'], ...(faded ? [['opacity', '1']] : [])]) el.style.setProperty(name, value, 'important');
-    try { visibly(svg, () => walk(svg.children, [], IDENTITY, -1, -1, null)); } finally { for (const [el, style] of states) restyle(el, style); }
+    // For every break they go back, because the browser may show a frame then.
+    const steps = walk(svg.children, [], IDENTITY, -1, -1, null);
+    for (let done = false; !done; await pen.pause()) {
+        const states = [...svg.querySelectorAll('[data-when], [data-move][style*="display"], [data-move="frames"] > *')].map(el => [el, el.getAttribute('style'), el.dataset.when && getComputedStyle(el).opacity === '0']);
+        for (const [el, , faded] of states) for (const [name, value] of [['display', 'inline'], ['visibility', 'visible'], ...(faded ? [['opacity', '1']] : [])]) el.style.setProperty(name, value, 'important');
+        try { visibly(svg, () => { if (!svg.getClientRects().length) throw HIDDEN; do ({ done } = steps.next()); while (!done && !tired()); }); } finally { for (const [el, style] of states) restyle(el, style); }
+    }
     // The nearest motion bends the piece if it is a wave. A motion that lies on a wave itself rides it rigidly (ride); one that changes only the
     // opacity waves along with it.
     const fades = n => n.when || (n.keys && n.draw === undefined && n.keys.every(k => Object.keys(k).every(name => /^(at|ease|own|alpha)$/.test(name))));
@@ -1245,7 +1273,12 @@ function prune(p, nodes, frame, dot) {
 }
 
 // ---------- drawing the master into a bitmap ----------
-const breath = () => (globalThis.scheduler?.yield ? scheduler.yield() : new Promise((done) => { setTimeout(done); }));
+// Building a scene takes over 100 ms on an old computer. It goes in portions, so that the page can answer a touch and show a frame in the meantime.
+const SPELL = 8; // ms
+let since = 0; // the start of the current portion
+const tired = () => !document.hidden && performance.now() - since > SPELL; // in a hidden tab nobody waits, and setTimeout takes a second there
+const rested = () => { since = performance.now(); };
+const breath = () => (globalThis.scheduler?.yield ? scheduler.yield() : new Promise((done) => { setTimeout(done); })).then(rested);
 
 // An SVG image must not reach for other files, so we write the photos from <image href="…"> into it whole. Each one once.
 const photos = new Map();
@@ -1353,6 +1386,7 @@ async function raster(cells, width, height, svg, pen, whole = svg.viewBox.baseVa
             defs.append(c);
         }
     });
+    await pen.pause();
     for (const el of doc.querySelectorAll('image')) {
         const { url } = el.dataset;
         if (!url) continue;
@@ -1497,7 +1531,7 @@ const modest = navigator.deviceMemory ? navigator.deviceMemory < 8 : navigator.h
 const room = () => (modest ? 1e8 : Math.max(3.2e8, 56 * innerWidth * innerHeight * density() ** 2));
 const queue = new Set();
 let building = true; // before the end of this file it is not yet known whether there is a card
-const leisure = () => new Promise((done) => { if (window.requestIdleCallback) requestIdleCallback(done, { timeout: 400 }); else setTimeout(done, 30); });
+const leisure = () => new Promise((done) => { if (window.requestIdleCallback) requestIdleCallback(done, { timeout: 400 }); else setTimeout(done, 30); }).then(rested);
 async function work() {
     if (building) return;
     building = true;
@@ -1516,7 +1550,8 @@ async function work() {
             let [far, s] = next();
             if (far > innerHeight / 2) { await leisure(); [far, s] = next(); }
             if (!s) break;
-            queue.delete(s);
+            if (tired()) await breath(); // the question about the distance alone can recompute the whole page
+            if (!queue.delete(s)) continue;
             let total = 0;
             for (const q of scenes.values()) if (q !== s) total += q.weight;
             if ((far > innerHeight * 1.5 && total + s.guess() > room()) || s.late()) continue;
@@ -1620,7 +1655,17 @@ function askew(el) {
     }
     return false;
 }
-const gap = (svg) => { const r = svg.getBoundingClientRect(); return Math.max(0, r.top - innerHeight, -r.bottom); };
+const gap = (el) => { const r = el.getBoundingClientRect(); return Math.max(0, r.top - innerHeight, -r.bottom); };
+/**
+ * The picture, or, in a distant section with content-visibility: auto, that section: asking for the place of anything inside makes the browser lay it
+ * all out. We look for it from the top, because a question about a style also computes what was skipped.
+ */
+const fold = (svg) => {
+    const line = [];
+    for (let el = svg.parentElement; el; el = el.parentElement) line.unshift(el);
+    const lazy = line.find(el => styleOf(el, 'contentVisibility') === 'auto');
+    return lazy && gap(lazy) > innerHeight * 1.5 ? lazy : svg;
+};
 const MARGIN = 120; // spare pixels above and below the window
 const BED = .6; // scenes further from the screen than this many windows give their canvas back, see doze() in painter.js
 const STILL = 2000; // ms without scrolling after which distant scenes fall asleep
@@ -1730,7 +1775,7 @@ class Scene {
 
     /** How many pixels separate the picture from the window; 0 when it is visible. */
     distance() {
-        const d = gap(this.svg);
+        const d = gap(this.tell ? this.svg : fold(this.svg));
         return d && this.outside && this.canvas ? Math.min(d, gap(this.canvas)) : d;
     }
 
@@ -1830,8 +1875,9 @@ class Scene {
         const job = this.job += 1;
         // After waiting the scene may be gone: someone took the picture off the page, or the worker died and everything starts anew.
         const check = () => { if (job !== this.job || !svg.isConnected) throw new Error('the scene disappeared while being built'); };
+        const pause = async () => { if (tired()) { await breath(); check(); } };
         if (SAFARI) unzoom(svg);
-        const pen = scribe(this.type);
+        const pen = scribe(this.type, pause);
         this.type = null; // the next build asks again: the text or the typeface may have changed
         // We skip the entrance (data-cue="view") when someone is already looking at the finished picture or nothing is supposed to move.
         if (css.opacity !== '0' || svg.matches('.is-shown') || paused || reduced.matches || level > 4) this.enter(true);
@@ -1843,15 +1889,16 @@ class Scene {
             const { view, crop } = fit(svg, width, height, dots, full);
             let pixels = !!pixelsUrl && !this.plain && svg.dataset.motion !== 'canvas';
             let [background, pieces, nodes, panes, moving, area, sheet, still] = [];
-            const cut = () => {
-                ({ background, pieces, nodes, panes } = dissect(svg, pixels, pen));
+            const cut = async () => {
+                ({ background, pieces, nodes, panes } = await dissect(svg, pixels, pen));
                 // A window has to know only the area that something inside it reaches.
                 const seen = (p) => { p.span = reach(p, nodes); return views(p).reduce((b, o) => { const c = overlap(b, o.box); o.span = join(o.span, c); return c; }, p.span); };
                 moving = pieces.map(seen).reduce(join, EMPTY);
                 panes = panes.filter(o => !o.gone && o.span !== EMPTY);
                 sheet = null;
             };
-            cut();
+            await pause();
+            await cut();
             // When refresh() added or removed a page's own motion, which works only in the page's thread, the scene changes its painter. The previous
             // one paints until there is something to take over.
             const main = workerBroken || nodes.some(n => custom[n.kind]);
@@ -1891,6 +1938,7 @@ class Scene {
                     const [x0, y0, x1, y1] = overlap(overlap([o.span[0] - 2 * dot, o.span[1] - 2 * dot, o.span[2] + 2 * dot, o.span[3] + 2 * dot], o.box), edge);
                     list.push(glaze(o, [x0, y0, Math.max(x1, x0 + dot), Math.max(y1, y0 + dot)], pen));
                 }
+                await pause();
                 if (list.length) sheet = await atlas(list, view, svg, pen, dots < 1.5 && dots >= devicePixelRatio);
             };
             measure();
@@ -1933,7 +1981,7 @@ class Scene {
                     }
                 }
                 if (!pixels) {
-                    if (pieces.some(p => p.fx || p.blend)) cut();
+                    if (pieces.some(p => p.fx || p.blend)) await cut();
                     measure();
                 }
             }
@@ -1971,6 +2019,7 @@ class Scene {
                 if (p.fx === 'swarm') { p.shapes = await Promise.all(p.shapes.map(s => (s[0] === '#' ? picture(svg, pen, s, 260) : s))); extra.push(...p.shapes.filter(s => typeof s !== 'string')); }
             }
             check();
+            await pause();
             let past;
             if (leaving) {
                 // From now on the scene has no painter: whatever would go to it waits, and goes to the new one right after the scene, in the same
@@ -1987,8 +2036,9 @@ class Scene {
             }
 
             // position and margin here too: motion.css may load separately and later than the first scene, and we measure the layer right away.
+            const display = this.shows();
             const seat = (el, a) => {
-                Object.assign(el.style, { position: 'absolute', margin: 0, left: `${left + px + a.x / dots}px`, top: `${top + py + a.y / dots}px`, width: `${a.w / dots}px`, height: `${a.h / dots}px`, zIndex: css.position === 'static' ? '' : css.zIndex, borderRadius: a.w === full.w && a.h === full.h ? css.borderRadius : 0, display: this.shows() });
+                Object.assign(el.style, { position: 'absolute', margin: 0, left: `${left + px + a.x / dots}px`, top: `${top + py + a.y / dots}px`, width: `${a.w / dots}px`, height: `${a.h / dots}px`, zIndex: css.position === 'static' ? '' : css.zIndex, borderRadius: a.w === full.w && a.h === full.h ? css.borderRadius : 0, display });
             };
             if (bare) bed.style.position = 'relative';
             const glued = glue && !pixels && !this.plain && !this.onMain && area.w * area.h > GLUE && pieces.every(p => !views(p).length && !(p.wave >= 0) && !p.draw && ['', 'plus-lighter', 'screen'].includes(p.blend || ''));
@@ -2009,7 +2059,7 @@ class Scene {
             seat(this.canvas, area);
             // Until the swap the SVG or the previous layers are still visible, and two translucent images on top of each other shine stronger. Barely
             // visible rather than hidden: otherwise an empty space would flash at the moment of the swap.
-            if (fresh && !pixels) for (const el of [this.canvas, this.image]) if (el) el.style.opacity = .01;
+            if (fresh && (!pixels || this.old.length)) for (const el of [this.canvas, this.image]) if (el) el.style.opacity = .01;
             for (const p of pieces) p.pane = panes.indexOf(views(p)[0]);
             const glass = panes.map((o) => { const { alpha, x, y, w, h, sx, sy, sw, sh } = o; return { up: panes.indexOf(views({ pane: o.up })[0]), alpha, x, y, w, h, sx, sy, sw, sh }; });
             if (this.onMain) for (const n of nodes) if (custom[n.kind]) n.move = custom[n.kind](n);
@@ -2053,6 +2103,8 @@ class Scene {
         } catch (error) {
             if (job !== this.job) return; // already cleaned up
             if (!svg.isConnected) { this.rest(); return; }
+            if (error === HIDDEN) this.build(true); // it will wait until the picture is visible
+            if (this.force) { if (this.since === job) this.clear(); return; } // it is about to be built anew, and it would not send again a canvas that the painter never got
             console.warn('wingbeat:', error.message, svg);
             this.fail();
         } finally { if (!sent) { pen.free(); spare?.({ do: 'drop', id: this.id }); } }
@@ -2183,7 +2235,7 @@ export function scan() {
     for (const s of [...scenes.values()]) if (!s.svg.isConnected) s.stop();
     const fresh = [];
     for (const svg of document.querySelectorAll('svg[data-motion]')) if (!scenes.has(svg)) {
-        if (svg.viewBox.baseVal?.width) fresh.push([svg, gap(svg)]);
+        if (svg.viewBox.baseVal?.width) fresh.push([svg, gap(fold(svg))]);
         else hint(svg, 'a picture with data-motion needs viewBox="x y width height"');
     }
     for (const [svg, far] of fresh) scenes.set(svg, new Scene(svg, far));
@@ -2518,13 +2570,18 @@ function handPainted() {
     }
     return ticks > 2;
 }
+/**
+ * Pictures in distant sections will be built too, so those sections have to be laid out. All at once that is 50 ms on an old computer: they go one by
+ * one, while the painter looks for a card.
+ */
+async function unfold() { for (const svg of scenes.keys()) { if (tired()) await breath(); gap(svg); } }
 if (reduced.matches) hold(true);
 scan();
 // Whoever imports this file waits for the answer: they already find the right level and the fx-slow class. Scenes are built only after them, because
 // they may have added a motion or a ground of their own. A known answer must not go through await: in Safari a second module importing the same file
 // does not wait for it and would start before the answer.
 let weak = weakHardware();
-if (weak.then) weak = await weak;
+if (weak.then) { unfold(); weak = await weak; }
 if (weak) change(floor = 0);
 else card = !!navigator.userAgentData;
 glue = GECKO && !starved;

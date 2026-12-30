@@ -437,7 +437,7 @@ const TESTS = {
         const rules = ['opacity:0}[data-state=a] [data-when=a],[data-state=b] [data-when=b]{opacity:1', 'visibility:hidden;transition:visibility .5s}[data-state=a] [data-when=a],[data-state=b] [data-when=b]{visibility:visible'];
         for (const rule of rules) {
             await start(b, `<style>[data-when]{${rule}}</style>${dark(`<circle data-when="a" cx="60" cy="60" r="30" fill="#e00" data-move="float"/><circle data-when="b" cx="200" cy="60" r="30" fill="#fd0" data-move="float"/>`).replace('data-motion', 'data-motion data-state="a"')}`);
-            await load(b); await staged(b); await seek(b, 0); await expect(b, 'stan a', [90, 90, RED], [300, 90, NIGHT]);
+            await load(b); await staged(b); await seek(b, 0); await expect(b, 'state a', [90, 90, RED], [300, 90, NIGHT]);
             await b.run("(document.querySelector('svg').dataset.state='b',1)"); await sleep(400);
             await expect(b, `state b at ${rule.slice(0, 20)}`, [90, 90, NIGHT], [300, 90, YELLOW]);
         }
@@ -949,6 +949,56 @@ const TESTS = {
             await near(b, good, await b.shot(), .35, .006, 'a change of state when paused');
             quiet(b);
         }
+    },
+    async 'a weak processor: the picture is cut with breaks, and in each the page sees it as it was and may change it'(b) {
+        // A clock that moves on by 9 ms with every question: the engine takes a break wherever it can.
+        const tired = "const now=performance.now.bind(performance);let on=0;performance.now=()=>now()+(on+=9)";
+        const scene = `<style>.bad{display:none}</style>${sprites(true).replace('</svg>', `<g data-when="bad" class="bad" style="color:red"><circle cx="200" cy="150" r="60" fill="currentColor"/></g>
+            <rect data-move="cue" data-cue="b" data-keys="0 alpha:0; 100" style="display:none" width="90" height="90"/></svg>`)}`;
+        await start(b, scene); const plain = await b.shot();
+        await b.run(`(()=>{${tired};const svg=document.querySelector('svg'),parts=[...svg.querySelectorAll('[data-when],[data-cue]')];window.breaks=window.shown=0;
+            new MutationObserver(()=>{breaks+=1;if(parts.some(el=>getComputedStyle(el).display!=='none'))shown+=1}).observe(svg,{subtree:true,attributeFilter:['style']})})()`);
+        await load(b); await staged(b); await seek(b, 0);
+        const [breaks, shown] = await b.run('[breaks,shown]');
+        if (breaks < 9 || shown) fail(`${breaks} breaks, ${shown} of them with hidden parts visible`);
+        await near(b, plain, await b.shot(), .35, .006, 'the image after cutting with breaks');
+        await start(b, scene);
+        await b.run(`(()=>{${tired};const svg=document.querySelector('svg');new MutationObserver((all,o)=>{o.disconnect();svg.innerHTML=${JSON.stringify(`<rect width="400" height="300" fill="#0a1020"/>${FLOAT}`)};api.refresh(svg)}).observe(svg,{subtree:true,attributeFilter:['style']})})()`);
+        await load(b); await staged(b); await sleep(300); await seek(b, 0);
+        await expect(b, 'a new picture written in during a break', [90, 90, YELLOW], [300, 225, NIGHT]);
+        for (const n of [2, 9, 14]) { // the parent disappears in the n-th break and comes back: tabs, <details>, a dialog
+            await start(b, scene);
+            await b.run(`(()=>{${tired};let n=${n};const {style}=document.querySelector('.box');new MutationObserver(()=>{n-=1;if(n)return;style.display='none';setTimeout(()=>{style.display=''},200)}).observe(document.querySelector('svg'),{subtree:true,attributeFilter:['style']})})()`);
+            await load(b); await sleep(400); await staged(b); await seek(b, 0);
+            await near(b, plain, await b.shot(), .35, .006, `a picture hidden in break ${n} and shown again`);
+        }
+        await start(b, scene); // in a hidden tab nobody waits for the breaks, and setTimeout takes a second there
+        await b.run(`(()=>{${tired};Object.defineProperty(document,'hidden',{get:()=>true});window.breaks=0;new MutationObserver(()=>{breaks+=1}).observe(document.querySelector('svg'),{subtree:true,attributeFilter:['style']})})()`);
+        await load(b); await staged(b);
+        const hidden = await b.run('breaks');
+        if (hidden > 2) fail(`in a hidden tab the cutting has ${hidden} breaks`);
+        quiet(b);
+    },
+    async 'a motion of the page\'s own asks about an old element, but the picture has been replaced and reported: the scene is built from the new one'(b) {
+        const art = color => `<rect width="400" height="300" fill="#0a1020"/><rect data-move="nearby" x="150" y="50" width="100" height="100" fill="${color}"/>`;
+        await start(b, `<svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px">${art('#e00')}</svg>`);
+        await b.run(`import('/motion/motion.js').then(m=>{window.api=m;let first=true;const svg=document.querySelector('svg');m.addMove('nearby',({el})=>{
+            if(first)setTimeout(()=>{svg.innerHTML=${JSON.stringify(art('#fd0'))};m.refresh(svg)});first=false;const {width}=el.closest('svg').viewBox.baseVal;return ()=>({x:width/1e9})});return 1})`);
+        await staged(b); await sleep(300);
+        await expect(b, 'the new picture', [300, 150, YELLOW], [50, 50, NIGHT]);
+        quiet(b);
+    },
+    async 'a distant section with content-visibility: auto is laid out only when the turn of its picture comes'(b) {
+        await start(b, ''); await load(b);
+        if (!await b.run("CSS.supports('content-visibility','auto')")) return 'the browser does not know it';
+        const asked = await b.run(`(()=>{const rect=Element.prototype.getBoundingClientRect,seen=[];
+            show(${JSON.stringify(`<div style="height:300vh"></div><section style="content-visibility:auto;contain-intrinsic-size:auto 450px">${dark(FLOAT)}</section>`)});
+            Element.prototype.getBoundingClientRect=function(){seen.push(this.localName);return rect.call(this)};api.scan();Element.prototype.getBoundingClientRect=rect;return seen.join(' ')})()`);
+        if (!asked.includes('section') || asked.includes('svg')) fail(`scan() asks for the place of: ${asked}`);
+        await b.run('(scrollTo(0,1e5),1)'); await staged(b); await seek(b, 0);
+        const { y } = await b.run("(({y})=>({y}))(document.querySelector('svg').getBoundingClientRect())");
+        await expect(b, 'after scrolling', [90, y + 90, YELLOW], [300, y + 225, NIGHT]);
+        quiet(b);
     },
     async 'a motion on a signal: starts, holds its pose, returns, and a burst disappears'(b) {
         for (const mode of ['', 'canvas']) {
@@ -1691,6 +1741,15 @@ const TESTS = {
                 if (!seen.length || seen.some(s => s.split('/').some(v => Math.abs(v - 128) > 12))) fail(`${what}, trial ${k}: brightness ${seen} instead of 128`);
             }
         }
+        // A ground given when the scene already stands: an opaque canvas comes under the old, translucent layer, and until the swap it must not shine
+        // from under it.
+        for (let k = 0; k < 4; k += 1) {
+            await start(b, half); await load(b); await staged(b); await sleep(200);
+            const frames = await b.film(async () => { await b.run("(api.ground(document.querySelector('svg'),(c)=>{c.fillStyle='#000';c.fillRect(0,0,600,450)}),1)"); await sleep(500); });
+            const seen = [];
+            for (const f of frames) seen.push((await colors(b, [[150, 150], [450, 150]], f)).map(v => v[0]).join('/'));
+            if (seen.some(s => s.split('/').some(v => Math.abs(v - 128) > 12))) fail(`a ground under a finished scene, trial ${k}: brightness ${seen} instead of 128`);
+        }
     },
     async 'a scene and a planet\'s map hidden with visibility: hidden'(b) {
         await start(b, `<div id="h" style="visibility:hidden">${dark(EFFECTS.wave)}</div>`); await b.run("(h.style.visibility='',1)"); const plain = await b.shot();
@@ -1848,7 +1907,7 @@ const TESTS = {
     },
     async 'a state changed when paused and while building'(b) {
         const tall = '<div class="box"><svg data-motion data-state="a" viewBox="0 0 400 2400" style="width:400px;height:2400px"><rect x="-9" y="-9" width="420" height="2420" fill="#0a1020"/><g data-when="a"><rect y="20" width="60" height="2300" fill="#e00"/></g><g data-when="b"><rect y="20" width="60" height="2300" fill="#00e"/></g><circle cx="200" cy="60" r="30" fill="#fd0" data-move="float"/></svg></div>';
-        await start(b, tall); await load(b); await staged(b); await sleep(200); await expect(b, 'stan a', [20, 100, RED]);
+        await start(b, tall); await load(b); await staged(b); await sleep(200); await expect(b, 'state a', [20, 100, RED]);
         await b.run("(api.pause(true),document.querySelector('svg').dataset.state='b',1)"); await sleep(200); await expect(b, 'when paused', [20, 100, BLUE]);
         await b.run('(scrollTo(0,1400),1)'); await sleep(300); await expect(b, 'when paused, lower down', [20, 100, BLUE], [20, 650, BLUE]);
         await start(b, tall);
@@ -2199,6 +2258,8 @@ const TESTS = {
         if (await kinds() !== 'transparent,full') fail(`on screen without a ground: ${await kinds()}`);
         await b.run('(go(),1)'); for (let i = 0; i < 60 && await kinds() !== 'full,full'; i += 1) await sleep(50);
         if (await kinds() !== 'full,full') fail(`when the ground came: ${await kinds()}`);
+        // The painter already has the ground, but the old layer stays until the new one is on screen: those few frames must not last longer.
+        for (let i = 0; i < 20 && await b.run("[...document.querySelectorAll('.motion-layer')].some(c=>c.style.opacity)"); i += 1) await sleep(25);
         await expect(b, 'ground', [500, 300, GREEN]);
         quiet(b);
     },

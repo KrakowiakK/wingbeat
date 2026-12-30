@@ -141,7 +141,7 @@ import { play, pause, seek, refresh, scan, addMove, ground, poster, unveil, stat
 | `play(svg, 'hop', { back: true })` | takes them back from where they are, without a delay, for example when the cursor leaves |
 | `pause()`, `pause(true)`, `pause(false)` | toggles, stops, resumes all motion on the page. When paused, `play` gives the final pose at once, and entrances are over, also those interrupted halfway |
 | `seek(svg, 4.2)`, `seek(svg)` | stops one picture at this second of its continuous motion, or at the current moment; `cue` and `scroll` stay where they were, also when the page is paused. The picture stands there also after `refresh` and after it comes back on screen, until `seek(svg, false)` lets it go on. For a screenshot: `pause(true); seek(svg, 12)` |
-| `refresh(svg)` | call it **after every change to the picture, its colours or attributes** (a dark theme, for example), and when the picture moved only because the style of its parent changed; by itself the engine notices only `data-state`, a change of size and new siblings |
+| `refresh(svg)` | call it **after every change to the picture, its colours or attributes** (a dark theme, for example), also while the engine is still building the scene, and when the picture moved only because the style of its parent changed; by itself the engine notices only `data-state`, a change of size and new siblings |
 | `scan()` | call it after adding a new SVG to the page (after a new page or frame from Turbo it runs by itself) |
 | `addMove(name, …)` | a motion of your own, see below |
 | `ground(svg, …)`, `poster(canvas)`, `unveil(element, …)` | for [pages without a graphics card](#pages-without-a-graphics-card) |
