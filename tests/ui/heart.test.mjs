@@ -103,6 +103,36 @@ tests({
         if (left.canvases) t.fail(`${left.canvases} canvases after six seconds`);
         await t.rests();
     },
+    async 'a heart at work keeps its scene until its last mark is gone, also when it is pressed again in the middle'(t) {
+        // Five of different sizes, so that no scene can go from one to another. The first has been awake for longest when the fifth wants a place.
+        const five = Array.from({ length: 5 }, (_, i) => `<span style="--ui-size:${44 + 4 * i}px">${HEART}</span>`).join('');
+        const scenes = () => t.run("[...document.querySelectorAll('.wing-icon')].map(own=>+own.matches('.is-scene')).join('')");
+        const wake = i => t.run(`document.querySelectorAll('[data-ui]')[${i}].dispatchEvent(new PointerEvent('pointerdown'))`);
+        const press = "document.querySelector('input').click()"; // without a pointer, so it stays the one unused for longest
+        for (const [name, work, keeps] of [
+            ['at rest', async () => {}, false],
+            ['600 ms after a like', async () => { await t.run(press); await t.sleep(600); }, true],
+            ['a like taken back after 500 ms, 200 ms later', async () => { await t.run(press); await t.sleep(500); await t.run(press); await t.sleep(200); }, true],
+            ['two seconds after a like', async () => { await t.run(press); await t.sleep(2000); }, false],
+        ]) {
+            await t.open(`<div style="display:flex;gap:20px">${five}</div>`, PLACE);
+            for (let i = 0; i < 4; i += 1) { await wake(i); await t.until(`scene ${i + 1}`, async () => (await scenes())[i] === '1'); }
+            await work();
+            await wake(4);
+            await t.until('a scene for the fifth', async () => (await scenes())[4] === '1');
+            const now = await scenes();
+            if (now !== (keeps ? '10111' : '01111')) t.fail(`${name}: ${now}`);
+        }
+    },
+    async 'a page whose styles may come only from files: the marks fly, and the browser has nothing to say'(t) {
+        await t.open(HEART, { ...PLACE, head: `<script>window.broken=[];document.addEventListener('securitypolicyviolation',e=>{if(e.effectiveDirective!=='style-src-elem')broken.push(e.effectiveDirective+' '+e.sourceFile+':'+e.lineNumber)})</script><meta http-equiv="Content-Security-Policy" content="style-src 'self'">` });
+        await awake(t);
+        const frames = await film(t, 'heart-strict', () => t.click(box));
+        await ends(t, 'a full heart', heart => heart >= FULL);
+        const { beyond } = seen(await t.shot('', { of: box, spare: 20 }));
+        if (beyond || (t.kind !== 'firefox' && most(frames, 'beyond') < 8)) t.fail(`marks beyond the button: ${most(frames, 'beyond')} px, at the end ${beyond}`);
+        if (await t.run('broken.length')) t.fail(await t.run('broken.join()')); // a <style> is one of Playwright, for its screenshots
+    },
     async 'a scene at the edge of the page brings no scrollbar'(t) {
         await t.open(`<div style="display:flex;justify-content:flex-end">${HEART}</div>`, { css: 'body{margin:0}' });
         await awake(t);

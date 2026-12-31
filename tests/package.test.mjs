@@ -127,7 +127,7 @@ test('the sizes stay within their budgets', () => {
     const within = (what, size, most) => assert.ok(size <= most, `${what}: ${size} B gzip, at most ${most}`);
     // The add-on: every file as large as it is now, rounded up to 50 B, so that growth is a decision. The sheet is one for the whole set.
     const ADDON = {
-        'ui.js': 2550, 'ui.css': 4700, 'icon.js': 1750, 'copy.js': 2450, 'copy-scene.js': 2450, 'dial.js': 3050, 'dial-move.js': 1550, 'heart.js': 1600,
+        'ui.js': 2550, 'ui.css': 4700, 'icon.js': 1750, 'copy.js': 2450, 'copy-scene.js': 2450, 'dial.js': 3450, 'dial-move.js': 1600, 'heart.js': 1700,
         'lens.js': 450, 'lens-box.js': 2700, 'lens-paint.js': 7700, 'pill.js': 1850, 'play.js': 550, 'wave.js': 1800,
     };
     assert.deepEqual([...list('dist/ui/', '.js'), ...list('dist/ui/', '.css')].map(path => path.slice(8)).sort(), Object.keys(ADDON).sort(), 'every file of the add-on has a limit');

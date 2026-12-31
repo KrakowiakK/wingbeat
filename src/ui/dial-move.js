@@ -80,10 +80,11 @@ export function wheels(value, send) {
 const RAW = 'onpointerrawupdate' in globalThis ? 'pointerrawupdate' : 'pointermove'; // the first comes before the painter begins its frame
 /**
  * The finger on .wing-grip inside own turns an <input type="range">. scale() gives where the dial begins and how far it goes, in degrees, and the ends
- * of its values; show(time, part) draws the mark at a part of it. Returns a function: whether the finger holds the dial.
+ * of its values; show() is called after every move, and show(.2) once after the end. Returns a function: undefined, or, as long as a finger holds the
+ * dial, the part of the scale it is at and how many seconds the mark has to get there.
  */
 export function turning(own, control, signal, scale, show) {
-    let hold; // { was, last, turn, till }
+    let hold; // { id of the pointer, was, last, turn, part, till }
     const hear = (type, work) => { own.addEventListener(type, (e) => { if (e.target.matches('.wing-grip')) work(e); }, { signal }); };
     const tell = type => control.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
     /** The mark goes to the finger, and the value to the nearest step. */
@@ -95,27 +96,30 @@ export function turning(own, control, signal, scale, show) {
         if (first) hold.turn = angle > by / 2 + 180 ? angle - 360 : angle; else hold.turn += mod(angle - hold.last + 180, 360) - 180;
         hold.turn -= 360 * Math.trunc(hold.turn / (by + 360));
         hold.last = angle;
-        const part = Math.max(0, Math.min(1, hold.turn / by));
+        hold.part = Math.max(0, Math.min(1, hold.turn / by));
         const was = control.value;
-        // Through the setter of the browser: React replaces the one of the element, and would take our change for its own.
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(control, low + part * (high - low));
+        // Through the setter of the browser: React replaces the one of the element, and would take our change for its own. Rounded, because Firefox
+        // keeps a hair beside a step as it is: -3e-17.
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(control, low + Number((hold.part * (high - low)).toPrecision(9)));
         if (control.value !== was) tell('input');
-        show(Math.max(0, hold.till - performance.now()) / 1000, part);
+        show();
+    };
+    const end = () => {
+        const { was } = hold;
+        hold = undefined;
+        if (control.value !== was) tell('change');
+        show(.2);
     };
     hear('pointerdown', (e) => {
         if (e.button || hold || control.matches(':disabled')) return;
         e.target.setPointerCapture(e.pointerId);
         control.focus({ focusVisible: false, preventScroll: true });
-        hold = { was: control.value, till: performance.now() + 200 }; // a press goes there softly, and then nothing is between the finger and the mark
+        hold = { id: e.pointerId, was: control.value, till: performance.now() + 200 }; // a press goes there softly, and then nothing is between the finger and the mark
         follow(e, true);
     });
     hear('mousedown', (e) => { e.preventDefault(); }); // the browser would take the focus away from the control
-    hear(RAW, (e) => { if (hold) follow(e); });
-    hear('lostpointercapture', () => { // after pointerup and pointercancel too
-        const { was } = hold;
-        hold = undefined;
-        if (control.value !== was) tell('change');
-        show(.2);
-    });
-    return () => !!hold;
+    // Also the end: the page has disabled the control, or the mouse was let go where the browser did not see it (over its own menu).
+    hear(RAW, (e) => { if (e.pointerId === hold?.id) if (!e.buttons || control.matches(':disabled')) end(); else follow(e); });
+    hear('lostpointercapture', (e) => { if (e.pointerId === hold?.id) end(); }); // after pointerup and pointercancel too
+    return () => hold && [hold.part, Math.max(0, hold.till - performance.now()) / 1000];
 }
