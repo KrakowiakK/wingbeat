@@ -145,6 +145,14 @@ An addition to `cue`, `scroll` or `keys`:
 
 Without keyframes it goes from 0 to 100%. In keyframes `draw` says how far it is drawn, and `wipe` how far it is erased from the start. A pulse that runs along a line: `"0 linear draw:0; 40 linear draw:40 wipe:0; 100 draw:100 wipe:100"`. Such an element is one bitmap: motion inside it is skipped, and a huge thin line takes as much memory as its whole box. Leave at least two stroke widths between neighbouring threads of the same line, otherwise its edge frays while it is being drawn.
 
+**A ring that fills up** needs flat ends and dots of its own. Its end comes back to its start, and a round start then has steps instead of a smooth edge. So leave `stroke-linecap` out, put a still circle at the start and, for a round moving end, a second one that turns with the same number (here in a picture 120 wide):
+
+```html
+<path d="M60 14A46 46 0 1 1 59.99 14Z" fill="none" stroke="#2456c9" stroke-width="12" data-move="keys" data-lead="n" data-draw/>
+<circle cx="60" cy="14" r="6" fill="#2456c9"/>
+<circle cx="60" cy="14" r="6" fill="#2456c9" data-move="spin" data-lead="n" data-origin="60 60"/>
+```
+
 ### Turning into another shape: `shape:`
 
 A keyframe with `shape:#id` gives the element the outline of another one. It works in `keys`, `cue`, `scroll` and `path`, together with all the other values.
@@ -315,7 +323,7 @@ The element only marks the area; its `fill` shows without JS. `#symbol` is a `<s
 ## A frame for phones and a pose for standing still
 
 - `data-narrow="x y width height"` on the SVG: a different `viewBox` when the picture is narrower than 760 px (back again from 780). The engine sets it, so give the height in CSS so that the page does not jump (for `560 840`: `@media (max-width: 760px) { svg { aspect-ratio: 560 / 840 } }`), and choose `preserveAspectRatio` so that the ordinary `viewBox` also keeps what matters in the frame.
-- `data-still="4.2"` on the SVG: the second at which the picture stands when it may not move from the very start. Find it with `seek`. Without it this is second 0, or the moment when the `snowflake` in the picture is finished.
+- `data-still="4.2"` on the SVG: the second at which the picture stands when it may not move from the very start. Find it with `seek`. Without it this is second 0. A picture with a `snowflake` stands at 99 times its `data-every`: the crystal has long been finished then, and everything else in the picture stands where it would be at that second, so choose the second yourself when something moves beside it.
 - `data-still-scroll="100"` on the SVG: at what percentage of the way `scroll` stands then (0 by default). Shorten a long section in CSS too: `@media (prefers-reduced-motion: reduce) { section { height: auto } }`.
 
 ## What shows before the start
