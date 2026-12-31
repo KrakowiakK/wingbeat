@@ -44,7 +44,7 @@ The [guide](docs/guide.md) describes every attribute and function, with recipes 
 
 ## Installation
 
-[Download the repository](https://github.com/KrakowiakK/wingbeat/archive/refs/heads/main.zip) or clone it, copy the [`dist`](dist/) folder to your site, for example as `/wingbeat/`, and add the first two lines of the example above. That is all: every `<svg data-motion>` on the page starts by itself. To look around first, run `npm run serve` in the repository and open the [examples](examples/).
+Download the source code of the [latest release](https://github.com/KrakowiakK/wingbeat/releases/latest) or clone the repository, copy the [`dist`](dist/) folder to your site, for example as `/wingbeat/`, and add the first two lines of the example above. That is all: every `<svg data-motion>` on the page starts by itself. To look around first, run `npm run serve` in the repository and open the [examples](examples/).
 
 - Keep the files together and serve them from the same domain as the page. A browser does not start a worker from another domain, so from a CDN everything is painted on the main thread.
 - The `<link>` is optional: `wingbeat.js` brings the same styles. With it, a picture with an entrance does not flash before the script arrives.
@@ -170,7 +170,7 @@ npm run build          # src -> dist
 npm run serve          # http://localhost:8080/examples/
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). The code is readable without a map: [`src/motion.js`](src/motion.js) divides the picture, [`src/painter.js`](src/painter.js) keeps the time, [`src/pixels.js`](src/pixels.js) blends the pixels, [`kernel/kernel.c`](kernel/kernel.c) is the kernel.
+What changed in each version is in the [changelog](CHANGELOG.md). To help, see [CONTRIBUTING.md](CONTRIBUTING.md). The code is readable without a map: [`src/motion.js`](src/motion.js) divides the picture, [`src/painter.js`](src/painter.js) keeps the time, [`src/pixels.js`](src/pixels.js) blends the pixels, [`kernel/kernel.c`](kernel/kernel.c) is the kernel.
 
 ## Licence
 

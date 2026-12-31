@@ -29,7 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - When the page took a photo that had not come yet out of a picture, the scene went on waiting for it.
 - When a picture with a motion of your own was replaced and reported with `refresh(svg)` while it was being built, a warning about the old one was left in the console.
 
-## [0.1.0]
+## [0.1.0] - 2026-12-30
 
 The first public version.
 
@@ -38,3 +38,7 @@ The first public version.
 - `data-draw`, `data-each`, states, entrances, a frame for narrow screens, reduced motion.
 - `play`, `pause`, `seek`, `refresh`, `scan`, `addMove`, `ground`, `poster`, `unveil`, `stats`.
 - A pixel painter in a worker with a WebAssembly SIMD kernel, with fallbacks down to the plain SVG.
+
+[Unreleased]: https://github.com/KrakowiakK/wingbeat/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/KrakowiakK/wingbeat/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/KrakowiakK/wingbeat/releases/tag/v0.1.0

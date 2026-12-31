@@ -29,6 +29,7 @@ npm run serve          # http://localhost:8080/examples/
 - **No dependencies**, also in the tools and tests. The one exception is `bench/`, which installs the libraries it compares.
 - **Every change comes with a test** that fails without it. The painter is compared with an exact reference image, the browser tests with the plain SVG.
 - **Speed is measured, not guessed**: CPU instructions in real frames, the old and the new version in turns.
+- **A change that users will notice** gets a line under "Unreleased" in the [changelog](CHANGELOG.md).
 - **Plain SVG first.** Whatever you add, the picture has to look right without JS and with reduced motion.
 
 ### Browser tests

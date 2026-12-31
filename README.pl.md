@@ -44,7 +44,7 @@ Gdy coś się rusza w SVG, przeglądarka co klatkę rysuje to miejsce od nowa, r
 
 ## Instalacja
 
-[Pobierz repozytorium](https://github.com/KrakowiakK/wingbeat/archive/refs/heads/main.zip) albo je sklonuj, skopiuj katalog [`dist`](dist/) na swoją stronę, na przykład jako `/wingbeat/`, i dodaj dwie pierwsze linie przykładu powyżej. To wszystko: każde `<svg data-motion>` na stronie rusza samo. Żeby najpierw się rozejrzeć, puść w repozytorium `npm run serve` i otwórz [przykłady](examples/).
+Pobierz kod źródłowy [najnowszego wydania](https://github.com/KrakowiakK/wingbeat/releases/latest) albo sklonuj repozytorium, skopiuj katalog [`dist`](dist/) na swoją stronę, na przykład jako `/wingbeat/`, i dodaj dwie pierwsze linie przykładu powyżej. To wszystko: każde `<svg data-motion>` na stronie rusza samo. Żeby najpierw się rozejrzeć, puść w repozytorium `npm run serve` i otwórz [przykłady](examples/).
 
 - Trzymaj pliki razem i podawaj je z tej samej domeny co stronę. Przeglądarka nie uruchomi workera z innej domeny, więc z CDN-u wszystko maluje się w głównym wątku.
 - `<link>` nie jest konieczny: `wingbeat.js` ma w sobie te same style. Dzięki niemu rysunek z wejściem nie mignie, zanim przyjdzie skrypt.
@@ -170,7 +170,7 @@ npm run build          # src -> dist
 npm run serve          # http://localhost:8080/examples/
 ```
 
-Zasady są w [CONTRIBUTING.md](CONTRIBUTING.md) (po angielsku).
+Zmiany w kolejnych wersjach opisuje [CHANGELOG.md](CHANGELOG.md), a zasady pracy [CONTRIBUTING.md](CONTRIBUTING.md) (oba po angielsku).
 
 ## Licencja
 
