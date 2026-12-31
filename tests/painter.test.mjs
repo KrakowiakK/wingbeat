@@ -1515,6 +1515,18 @@ const TESTS = {
             if (at() !== 240) fail(`set while only the top was visible: at ${at()} instead of 240`);
         }
     },
+    async 'a number on its way to another painter when the page is hidden: whoever comes back finds it at its end'() {
+        const make = rest => scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) })], rest);
+        const old = await show(make({ leads: { n: 0 } })); run(3);
+        old.tell('lead', { to: { n: .8 }, time: .5 }); run(4);
+        const past = structuredClone(old.tell('drop'));
+        const heir = stage();
+        heir.tell('away', { on: true });
+        await heir.build(make({ leads: { n: .8 }, past })); run(2);
+        heir.tell('away', { on: false }); run(1);
+        const { x } = spot(heir.px, 400, red);
+        if (x !== 250) fail(`at ${x - 10} instead of 240`);
+    },
     async 'a number that goes round has one phase for every motion: -.25 is .75, and 1 is 0'() {
         const box = [10, 10, 100, 80];
         const film = async (kind, rest, n) => {

@@ -853,7 +853,9 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             }
             aim(s, data.scrolled);
             Object.assign(s, { state: data.state, cues: { __proto__: null, ...data.cues }, bed: !!data.bed }); // at once: whatever comes while building is newer
-            if (!data.past) steer(s, data.leads); // the numbers of a scene taken over are in past, and newer ones wait in the queue of the page with their times
+            // The numbers of a scene taken over are in past, and newer ones wait in the queue of the page with their times. If the page was hidden in the
+            // meantime, neither painter has settled them.
+            if (!data.past) steer(s, data.leads); else if (away) settle(s);
             const job = s.job = (s.job || 0) + 1;
             const stale = () => scenes.get(id) !== s || s.job !== job;
             const back = backs.get(id); // at once too: the background of the next build may arrive any moment
