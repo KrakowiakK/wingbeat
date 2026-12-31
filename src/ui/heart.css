@@ -68,6 +68,11 @@
     stroke: var(--ui-ink);
 }
 
+/* It moves with its button and not by itself, as the pen of the Copy button does. */
+[data-ui="heart"] svg .wing-pen {
+    animation: none;
+}
+
 .wing-pen {
     fill: none;
     stroke: #fff;

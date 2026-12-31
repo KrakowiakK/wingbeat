@@ -140,7 +140,7 @@ tests({
         await t.media({});
     },
     async 'forced colours: the outline and the full heart are seen'(t) {
-        if (t.kind === 'firefox') return;
+        if (!t.kind.startsWith('chrome')) return; // Safari has no forced colours, and Firefox no way to switch them on from here
         for (const dark of [false, true]) {
             await t.media({ forced: true, dark });
             await t.open(HEART + LIKED, { ...PLACE, dark });
