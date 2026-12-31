@@ -13,6 +13,8 @@
     border: 1px solid transparent;
     border-radius: calc(var(--ui-size) / 2);
     font: inherit;
+    line-height: 1.3;
+    text-align: start;
     color: var(--ui-ink);
     background: var(--ui-body);
     box-shadow: 0 1px 2px rgb(0 0 0 / calc(.14 * var(--ui-lift))), 0 6px 14px -6px rgb(0 0 0 / calc(.28 * var(--ui-lift))), inset 0 1px 1px var(--wing-light);
@@ -94,17 +96,17 @@
     stop-color: var(--ui-accent);
 }
 
-/* The plain drawing: the pen has not begun, or it is through. */
+/* The plain drawing: the pen has not begun, or it is through. The gap of the dash is longer than the path, otherwise a round end peeps out. */
 [data-ui="heart"] svg {
     transform-origin: 50% 54%;
 }
 
 [data-ui="heart"] svg:not([data-motion], .is-on) .wing-pen {
-    stroke-dashoffset: 1;
+    stroke-dashoffset: 1.06;
 }
 
 [data-ui="heart"] svg:not([data-motion]) .wing-pen {
-    stroke-dasharray: 1;
+    stroke-dasharray: 1 2;
 }
 
 /* Under the full tone the outline would show as a dark fringe. It goes when the pen is through. */

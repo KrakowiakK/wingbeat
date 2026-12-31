@@ -2,11 +2,159 @@
 import { tests } from './kit.mjs';
 
 const HEART = '<label data-ui="heart"><input type="checkbox" name="like" aria-label="Like"></label>';
+const LIKED = HEART.replace('aria-label', 'checked aria-label');
+const PLACE = { css: 'body{margin:60px}' };
+const box = '[data-ui]';
+/** The accent of a light page: #b32b15 and its lighter and darker tones. */
+const red = (r, g, b) => r > 90 && r - g > 60 && r - b > 60;
+/** How much of a picture is red: inside the heart, and beyond the button, where only marks can be. The film has 20 px of the page around the button. */
+const seen = (picture) => {
+    const { w, h, scale } = picture;
+    let [heart, beyond] = [0, 0];
+    for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) if (red(...picture.at(x, y))) {
+        const far = Math.hypot(x + .5 - w / 2, y + .5 - h / 2) / scale;
+        if (far > 23) beyond += 1; else if (far < 15) heart += 1;
+    }
+    return { heart: heart / scale ** 2, beyond: beyond / scale ** 2 };
+};
+const film = async (t, name, work, tail = 900) => (await t.film(name, work, { of: box, spare: 20, tail })).map(picture => ({ ms: picture.ms, ...seen(picture) }));
+const awake = async (t) => { await t.move([5, 5]); await t.move(t.at(box)); await t.ready(); await t.sleep(120); };
+const FULL = 260; // px of a full heart, a little less than it has
+const most = (frames, what) => Math.max(...frames.map(f => f[what]));
+/** Once it has been full, it stays full: nobody sees it filled, empty and filled again. */
+const once = (t, frames) => { const from = frames.findIndex(f => f.heart > FULL); if (from < 0 || frames.slice(from).some(f => f.heart < FULL * .75)) t.fail(`filled, and then empty again: ${frames.map(f => Math.round(f.heart)).join(' ')}`); };
+
 tests({
-    async 'the checkbox works, and nothing of the engine comes for it alone'(t) {
-        await t.open(HEART);
-        await t.click('input');
-        if (!await t.run("document.querySelector('input').checked")) t.fail('it is not checked');
-        if (await t.loaded()) t.fail('it asked for the engine');
+    async 'a like of a person: it fills on the way, beats, and marks fly beyond the button'(t) {
+        await t.open(HEART, PLACE);
+        await awake(t);
+        const frames = await film(t, 'heart-like', () => t.click(box));
+        once(t, frames);
+        if (t.kind.startsWith('chrome') && !frames.some(f => f.heart > 60 && f.heart < 200)) t.fail('it did not fill, it was full at once');
+        if (most(frames, 'beyond') < 8) t.fail(`${most(frames, 'beyond')} px of marks beyond the button`);
+        if (most(frames, 'heart') < frames.at(-1).heart * 1.1) t.fail('it did not swell');
+        if (frames.at(-1).beyond) t.fail('a mark stayed');
+        await t.rests();
+    },
+    async 'taken back, or set by the page: no marks and no beat'(t) {
+        await t.open(LIKED, PLACE);
+        await awake(t);
+        const back = await film(t, 'heart-back', () => t.click(box), 700);
+        if (most(back, 'beyond')) t.fail('marks when the like was taken back');
+        if (back.at(-1).heart) t.fail('it is still red');
+        await t.sleep(1000); // a change soon after a press counts as the answer to it
+        const page = await film(t, 'heart-page', () => t.run("(document.querySelector('input').checked=true,import('/wingbeat/ui/ui.js').then(m=>m.update(document.querySelector('[data-ui]'))))"), 700);
+        once(t, page);
+        if (most(page, 'beyond')) t.fail('marks, and nobody has pressed');
+        if (most(page, 'heart') > page.at(-1).heart * 1.03) t.fail('a beat, and nobody has pressed');
+    },
+    async 'a tap before there is a scene fills it once'(t) {
+        await t.open(HEART, PLACE);
+        await t.sleep(700);
+        const frames = await film(t, 'heart-tap', () => t.click(box, { finger: t.kind !== 'webkit' }), 1200);
+        if (t.kind !== 'firefox') once(t, frames); // without a window it sometimes stands still for ten seconds when it is photographed
+        if (seen(await t.shot('', { of: box, spare: 20 })).heart < FULL) t.fail('it is not full');
+    },
+    async 'fast clicks turn the pen back where it is, and the last one counts'(t) {
+        await t.open(HEART, PLACE);
+        await awake(t);
+        const frames = await film(t, 'heart-fast', async () => { for (let i = 0; i < 5; i += 1) { await t.click(box); await t.sleep(130); } }, 1000);
+        if (frames.at(-1).heart < FULL) t.fail('five clicks end with a like');
+        const leap = Math.max(...frames.slice(1).map((f, i) => Math.abs(f.heart - frames[i].heart) / Math.max(1, (f.ms - frames[i].ms) / 16.7)));
+        if (t.kind.startsWith('chrome') && leap > 110) t.fail(`${Math.round(leap)} px changed in one frame`);
+    },
+    async 'a button whose aria-pressed the page changes'(t) {
+        await t.open('<button type="button" data-ui="heart" aria-pressed="false" aria-label="Like"></button>', PLACE);
+        await t.run("document.querySelector('button').addEventListener('click',e=>setTimeout(b=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true'),150,e.currentTarget))");
+        await awake(t);
+        const frames = await film(t, 'heart-button', () => t.click(box), 1100);
+        once(t, frames);
+        if (most(frames, 'beyond') < 8) t.fail('no marks for the like of a person');
+        await t.sleep(1000);
+        const page = await film(t, 'heart-button-page', async () => { for (const on of [false, true]) { await t.run(`document.querySelector('button').setAttribute('aria-pressed','${on}')`); await t.sleep(400); } }, 500);
+        if (most(page, 'beyond') || page.at(-1).heart < FULL) t.fail('the page changed the attribute: no marks, but full');
+    },
+    async 'the plain drawing and the scene look the same, so nothing jumps when they change places'(t) {
+        for (const html of [HEART, LIKED]) {
+            await t.open(html, PLACE);
+            await t.sleep(400);
+            const plain = await t.shot('', { of: '.wing-icon', spare: 0 });
+            await awake(t);
+            const scene = await t.shot('', { of: '.wing-icon', spare: 0 });
+            const n = scene.differs(plain, 24);
+            if (n > 8) t.fail(`${n} px differ (${html === HEART ? 'empty' : 'full'})`);
+        }
+    },
+    async 'many at rest have no canvas, and a scene goes to sleep'(t) {
+        await t.open(`<div style="display:flex;flex-wrap:wrap;gap:8px">${HEART.repeat(40)}</div>`);
+        await t.sleep(600);
+        if ((await t.scenes()).canvases) t.fail('a canvas at rest');
+        for (let i = 1; i < 12; i += 1) { await t.move(t.at(`${box}:nth-child(${i})`)); await t.sleep(160); }
+        const { canvases } = await t.scenes();
+        if (!canvases || canvases > 4) t.fail(`${canvases} canvases`);
+        await t.move([5, 500]);
+        await t.sleep(6600);
+        const left = await t.scenes();
+        if (left.canvases) t.fail(`${left.canvases} canvases after six seconds`);
+        await t.rests();
+    },
+    async 'without the engine it still works, in a form too'(t) {
+        await t.open(`<form>${HEART}<button type="reset">Reset</button></form>`, { ...PLACE, engine: false });
+        await t.sleep(300);
+        const frames = await film(t, 'heart-plain', () => t.click(box));
+        once(t, frames);
+        if (await t.run("new FormData(document.forms[0]).get('like')") !== 'on') t.fail('the form does not have it');
+        await t.click('[type=reset]');
+        await t.sleep(700);
+        const { heart } = seen(await t.shot('heart-reset', { of: box, spare: 20 }));
+        if (heart) t.fail(`${heart} px red after the form was reset`);
+        await t.logs();
+    },
+    async 'data-plain never asks for the engine'(t) {
+        await t.open(HEART.replace('"heart"', '"heart" data-plain'), PLACE);
+        await t.click(box);
+        await t.sleep(900);
+        if (await t.loaded()) t.fail('it did');
+        if (seen(await t.shot('', { of: box, spare: 20 })).heart < FULL) t.fail('it is not full');
+    },
+    async 'reduced motion and a paused page: the end state at once'(t) {
+        const check = async (name) => {
+            const frames = await film(t, `heart-${name}`, () => t.click(box), 500);
+            if (frames.some(f => f.beyond || (f.heart > 20 && f.heart < FULL))) t.fail(`${name}: something moved: ${frames.map(f => Math.round(f.heart)).join(' ')}`);
+            if (frames.at(-1).heart < FULL) t.fail(`${name}: it is not full`);
+        };
+        await t.open(HEART, PLACE);
+        await t.run("document.documentElement.classList.add('motion-paused')");
+        await t.sleep(200);
+        await check('paused');
+        if (t.kind === 'firefox') return;
+        await t.media({ calm: true });
+        await t.open(HEART, PLACE);
+        await check('calm');
+        await t.media({});
+    },
+    async 'forced colours: the outline and the full heart are seen'(t) {
+        if (t.kind === 'firefox') return;
+        for (const dark of [false, true]) {
+            await t.media({ forced: true, dark });
+            await t.open(HEART + LIKED, { ...PLACE, dark });
+            const shot = await t.shot(`heart-forced${dark ? '-dark' : ''}`, { of: 'body', spare: 0 });
+            const ground = shot.at(1, 1);
+            const other = shot.count((...c) => Math.max(...c.map((v, i) => Math.abs(v - ground[i]))) > 100);
+            if (other < 200) t.fail(`${other} px stand out`);
+        }
+        await t.media({});
+    },
+    async 'the size is there before the script, also with a long text and from right to left'(t) {
+        const html = `${HEART}<label data-ui="heart"><input type="checkbox"><span>Zu meinen Lieblingsliedern hinzufügen</span></label>`;
+        const sizes = "[...document.querySelectorAll('[data-ui]')].map(e=>{const r=e.getBoundingClientRect();return [r.height]}).join()";
+        for (const dir of ['ltr', 'rtl']) {
+            await t.open(html, { dir, ui: false });
+            const before = await t.run(sizes);
+            await t.open(html, { dir });
+            if (before !== await t.run(sizes)) t.fail(`${dir}: ${before} -> ${await t.run(sizes)}`);
+        }
+        const order = await t.run("(()=>{const b=document.querySelectorAll('[data-ui]')[1];return b.querySelector('.wing-icon').getBoundingClientRect().left>b.querySelector('span').getBoundingClientRect().left})()");
+        if (!order) t.fail('from right to left the heart comes first, on the right');
     },
 });

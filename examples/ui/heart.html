@@ -13,25 +13,63 @@
 <main>
     <nav><a href="./">Wingbeat UI</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
     <h1>Heart</h1>
-    <p>Liked or not: a checkbox, so it works in a form and without JavaScript.</p>
+    <p>Liked or not: a checkbox, so it works in a form and without JavaScript. A pen colours the heart in, it beats twice, and marks fly out. Press again, also halfway: the pen goes back the way it came.</p>
     <div class="stage">
         <div class="ground white">
-            <label data-ui="heart"><input type="checkbox" name="like" aria-label="Like"></label>
+            <label data-ui="heart" style="--ui-size: 88px"><input type="checkbox" name="like" aria-label="Like"></label>
             <small>White</small>
         </div>
         <div class="ground dark">
-            <label data-ui="heart"><input type="checkbox" name="like" aria-label="Like"></label>
+            <label data-ui="heart" style="--ui-size: 88px"><input type="checkbox" name="like" aria-label="Like"></label>
             <small>Dark</small>
         </div>
         <div class="ground tint">
-            <label data-ui="heart"><input type="checkbox" name="like" aria-label="Like"></label>
+            <label data-ui="heart" style="--ui-size: 88px"><input type="checkbox" name="like" aria-label="Like"></label>
             <small>A page with its own colours</small>
         </div>
-        <div class="ground white" dir="rtl" lang="ar">
-            <label data-ui="heart"><input type="checkbox" name="like" aria-label="أعجبني"></label>
-            <small>Right to left</small>
+        <div class="ground white">
+            <label data-ui="heart"><input type="checkbox" name="like" checked><span>Zu meinen Lieblingsliedern hinzufügen</span></label>
+            <label data-ui="heart"><input type="checkbox" name="like"><span>Like</span></label>
+            <small>With a text</small>
+        </div>
+        <div class="ground dark" dir="rtl" lang="ar">
+            <label data-ui="heart"><input type="checkbox" name="like"><span>أعجبني</span></label>
+            <label data-ui="heart"><input type="checkbox" name="like" aria-label="أعجبني" checked></label>
+            <small>من اليمين إلى اليسار</small>
+        </div>
+        <div class="ground white">
+            <button type="button" data-ui="heart" aria-pressed="false" id="button"><span>Like</span></button>
+            <button type="button" data-ui="heart" aria-pressed="true" aria-label="Like" disabled></button>
+            <small>A button: the page changes <code>aria-pressed</code></small>
+        </div>
+        <div class="ground white">
+            <label data-ui="heart" id="far"><input type="checkbox" name="like" aria-label="Like"></label>
+            <button type="button" id="set">The page changes it</button>
+            <small>No marks and no beat when it was not a person</small>
+        </div>
+        <div class="ground white">
+            <label data-ui="heart" style="--ui-body: transparent; --ui-lift: 0"><input type="checkbox" name="like" aria-label="Like"></label>
+            <small>Without a body: <code>--ui-body: transparent; --ui-lift: 0</code></small>
+        </div>
+        <div class="ground white wide">
+            <div class="many" id="many"></div>
+            <small>Sixty of them, and at rest no canvas: a scene wakes under the pointer, four at most, and sleeps again after six seconds.</small>
         </div>
     </div>
 </main>
+<script type="module">
+    import { update } from '../../dist/ui/ui.js';
+
+    const one = document.querySelector('#many');
+    one.innerHTML = '<label data-ui="heart"><input type="checkbox" name="like" aria-label="Like"></label>'.repeat(60);
+    document.querySelector('#button').addEventListener('click', ({ currentTarget: button }) => {
+        button.setAttribute('aria-pressed', button.getAttribute('aria-pressed') !== 'true');
+    });
+    document.querySelector('#set').addEventListener('click', () => {
+        const box = document.querySelector('#far');
+        box.firstElementChild.checked = !box.firstElementChild.checked;
+        update(box);
+    });
+</script>
 </body>
 </html>
