@@ -133,39 +133,34 @@
 
 .wing-ticks {
     stroke: var(--ui-line);
-    stroke-width: 1.1;
 }
 
 .wing-done {
     stroke: var(--ui-ink);
-    stroke-width: 1.4;
 }
 
-.wing-band,
+/* The ring lies in a groove, whose far edge catches the light. */
+.wing-track {
+    stroke: color-mix(in oklab, var(--ui-line) 24%, var(--ui-body));
+    filter: drop-shadow(.7px 1px light-dark(#fff, #ffffff14));
+}
+
+.wing-track,
 .wing-ring {
     stroke-width: 15;
 }
 
-.wing-band {
+.wing-track,
+.wing-root {
     stroke-linecap: round;
 }
 
-.wing-track {
-    stroke: color-mix(in oklab, var(--ui-line) 24%, var(--ui-body));
+.wing-from {
+    stop-color: color-mix(in oklab, var(--ui-ink) 45%, var(--ui-line));
 }
 
-.wing-bed {
-    stroke-width: 13.4;
-}
-
-.wing-edge {
-    stroke: light-dark(#fff, #ffffff14);
-    stroke-opacity: var(--ui-lift);
-}
-
-.wing-shade {
-    stop-color: #000;
-    stop-opacity: calc(.25 * var(--ui-lift));
+.wing-to {
+    stop-color: var(--ui-ink);
 }
 
 .wing-lit {
@@ -178,32 +173,11 @@
     stop-opacity: 0;
 }
 
-.wing-from {
-    stop-color: color-mix(in oklab, var(--ui-ink) 45%, var(--ui-line));
-}
-
-.wing-to {
-    stop-color: var(--ui-ink);
-}
-
 /* The mark, with a little of the plate around it, so that it never sticks to the ring. */
-.wing-gap {
-    stroke: var(--ui-body);
-    stroke-width: 6;
-}
-
-.wing-wide {
-    stroke-width: 11;
-    stroke-linecap: round;
-}
-
 .wing-hand {
-    stroke: var(--ui-accent);
-    stroke-width: 6;
-    stroke-linecap: round;
-}
-
-.wing-line {
-    stroke: var(--ui-accent);
-    stroke-width: 2;
+    fill: var(--ui-accent);
+    stroke: var(--ui-body);
+    stroke-width: 5;
+    stroke-linejoin: round;
+    paint-order: stroke;
 }
