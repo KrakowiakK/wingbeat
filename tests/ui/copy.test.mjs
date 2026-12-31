@@ -255,12 +255,15 @@ tests({
     async 'a mouse that goes slowly through a list takes one scene along'(t) {
         for (const dpr of t.b.view ? [1, 2, 3] : [1]) {
             if (t.b.view) await t.b.view(500, 420, dpr);
-            // Texts of different lengths, so that the icons lie differently on the pixels; the last one has colours of its own.
-            await t.open(['Copy', 'Copy it', 'Copy this', 'Copy all'].map((text, i) => `<p>${button(`id="n${i}" data-text="x"`, `<span>${text}</span>`)} ${button(`id="p${i}" data-plain data-text="x"`, `<span>${text}</span>`)}</p>`).join('') + `<p style="--ui-accent:#0a0">${button('id="n4" data-text="x"')}</p>`, { head: HEAD, css: 'button:hover{--wing-near:0%!important}' });
+            // Texts of different lengths, so that the icons lie differently on the pixels; the last one has colours of its own. A density that a test sets
+            // makes the browser lay boxes on whole CSS px, a real one on whole pixels of the screen, so there the icons stand on whole CSS px.
+            const css = `button:hover{--wing-near:0%!important}${dpr > 1 ? 'button{inline-size:140px;padding:10px!important}button>span:first-child{inline-size:50px;white-space:nowrap}#n1{margin-left:7px}#n2{margin-left:12px}' : ''}`;
+            await t.open(['Copy', 'Copy it', 'Copy this', 'Copy all'].map((text, i) => `<p>${button(`id="n${i}" data-text="x"`, `<span>${text}</span>`)}</p>`).join('') + `<p style="--ui-accent:#0a0">${button('id="n4" data-text="x"')}</p>`, { head: HEAD, css });
             await t.run("(window.made=0,new MutationObserver(list=>{for(const{addedNodes}of list)for(const node of addedNodes)if(node.localName==='canvas')made+=1}).observe(document,{childList:true,subtree:true}),1)");
             for (let i = 0; i < 4; i += 1) {
+                const plain = await t.shot(`moved-${i}-${dpr}x-plain`, { of: `#n${i} .wing-icon`, zoom: 6 }); // of the same button: another one lies differently on the pixels
                 await hover(t, `#n${i}`); await t.until('the scene', `document.querySelector('#n${i} .is-scene canvas')`); await t.sleep(250);
-                const far = apart(await t.shot(`moved-${i}-${dpr}x-scene`, { of: `#n${i} .wing-icon`, zoom: 6 }), await t.shot(`moved-${i}-${dpr}x-plain`, { of: `#p${i} .wing-icon`, zoom: 6 }), 60);
+                const far = apart(await t.shot(`moved-${i}-${dpr}x-scene`, { of: `#n${i} .wing-icon`, zoom: 6 }), plain, 60);
                 if (far > 3 * dpr) t.fail(`${i} at ${dpr}x: ${far} pixels differ from the plain icon`);
             }
             const now = await t.run("({made,canvases:document.querySelectorAll('canvas').length,own:[...document.querySelectorAll('button')].map(b=>b.querySelectorAll('.wing-icon').length+':'+b.querySelectorAll('svg').length+':'+b.lastElementChild.className).join()})");
