@@ -31,6 +31,7 @@ const js = list => list.map(name => `${name}.js`);
 const pages = [
     ['Motions', 'Ruchy', [...START, 'pixels.js']],
     ['… and `data-draw`', '… i `data-draw`', [...START, 'pixels.js', ...js(extras([], true))]],
+    ['… and `shape:`', '… i `shape:`', [...START, 'pixels.js', 'shape.js', ...js(extras([], false, true))]],
     ['… and `water`', '… i `water`', [...START, 'pixels.js', ...js(extras(['water']))]],
     ['… and `mesh`', '… i `mesh`', [...START, 'pixels.js', ...js(extras(['mesh']))]],
     ['Everything', 'Wszystko', Object.keys(files).filter(f => f.endsWith('.js'))],

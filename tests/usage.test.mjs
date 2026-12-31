@@ -66,7 +66,7 @@ for (const file of readdirSync(new URL('../examples/', import.meta.url)).filter(
         each: async (i) => { if (process.env.SHOTS) { await sleep(2600); writeFileSync(`${process.env.SHOTS}/${b.kind}-${file.replace('.html', '')}-${i}.png`, Buffer.from(await b.shot(), 'base64')); } },
     });
     if (file !== 'own-motion.html') threaded(b, stats); // a motion of the page's own is painted on the main thread
-    if (!/entrances|scroll|signals/.test(file)) await moves(b, '/dist/wingbeat.js');
+    if (!/entrances|scroll|shapes|signals/.test(file)) await moves(b, '/dist/wingbeat.js');
 };
 TESTS['the list of examples leads to all of them'] = async (b) => {
     await b.go(`${root}examples/`);
@@ -154,12 +154,14 @@ TESTS['the sizes in the README: a page downloads exactly the files counted there
     const paper = '<rect width="400" height="300" fill="#123"/>';
     const move = (kind, more = '') => `<rect data-move="${kind}" ${more} width="400" height="300"/>`;
     const line = '<path data-move="keys" data-draw data-keys="0; 100" d="M20 20L300 200" stroke="#fc3" stroke-width="9"/>';
+    const shape = '<circle id="dot" cx="200" cy="150" r="9"/><path data-move="keys" data-keys="0; 100 shape:#dot" d="M20 20L300 200 60 250z" fill="#fc3"/>';
     const PICTURES = { // a row of the table -> pictures that use just that
         Motions: [paper + move('float'), move('float')], // the second one has no background
         '… and `data-draw`': [paper + line],
+        '… and `shape:`': [paper + shape],
         '… and `water`': [paper + move('water')],
         '… and `mesh`': [move('mesh')],
-        Everything: [`<symbol id="map" viewBox="0 0 2 1"><rect width="2" height="1"/></symbol>${paper}${line}${['aurora', 'fog', 'water', 'swarm', 'fluid', 'snowflake'].map(kind => move(kind)).join('')}${move('globe', 'data-map="#map"')}${move('relief', 'data-map="#map"')}`],
+        Everything: [`<symbol id="map" viewBox="0 0 2 1"><rect width="2" height="1"/></symbol>${paper}${line}${shape}${['aurora', 'fog', 'water', 'swarm', 'fluid', 'snowflake'].map(kind => move(kind)).join('')}${move('globe', 'data-map="#map"')}${move('relief', 'data-map="#map"')}`],
         'Motions, when every picture has `data-motion="canvas"`': [paper + move('float'), move('float')],
     };
     for (const { name, files } of JSON.parse(read('docs/sizes.json')).pages) for (const inside of PICTURES[name] ?? fail(`no picture for "${name}"`)) {

@@ -1,5 +1,6 @@
 // The engine in real browsers without a graphics card: node tests/browser.test.mjs [chrome|chrome-gpu|firefox|webkit] [part of a test name]
-// MOTION=directory checks another copy of the engine, SHOTS=directory saves the screenshots that differ.
+// MOTION=directory checks another copy of the engine, SHOTS=directory saves the screenshots that differ, LANES=2 opens at most this many browsers for
+// the tests that share them.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -108,7 +109,7 @@ const lettered = (how, mode = '') => `<style>${FACES('Face')}.box text{font-fami
 
 /** A page like one from a build tool: the engine is available only under names with a hash, which the import map knows. */
 const stamped = (name, html) => {
-    const files = ['motion', 'painter', 'pixels', 'fields', 'effects', 'swarm', 'fluid', 'water', 'globe', 'relief', 'snowflake', 'draw'];
+    const files = ['motion', 'painter', 'pixels', 'fields', 'effects', 'swarm', 'fluid', 'water', 'globe', 'relief', 'snowflake', 'draw', 'shape', 'morph'];
     const map = Object.fromEntries([['motion.css', 'data:application/javascript,'], ...files.map(file => [`${file}.js`, `/${name}/motion/${file}-stamp.js`])].map(([file, to]) => [`/${name}/motion/${file}`, to]));
     pages.set(`/${name}`, `<!doctype html><meta charset="utf-8"><script nonce="once" type="importmap">${JSON.stringify({ imports: map })}</script><link rel="stylesheet" href="/motion/motion.css"><style>body{margin:0}svg{display:block;width:200px!important;height:150px!important}</style>${html}<script nonce="once" type="module">import * as api from '/${name}/motion/motion-stamp.js'; window.api = api;</script>`);
     return `${root}${name}`;
@@ -164,6 +165,33 @@ const ODD = {
     'opacity of a group whose parts do not meet': art(`<g opacity=".5"><circle cx="60" cy="60" r="40" fill="#d33" ${SWAY}/><g opacity=".6"><rect x="250" y="30" width="80" height="80" fill="#26c" ${SWAY}/></g></g>`),
     'a picture in a link': `<div style="padding:20px;font-size:30px"><a href="#x">${art(DOT, 'style="width:160px;height:120px"')}</a></div>`,
 };
+
+// Shapes that turn into one another (shape: in data-keys).
+/** The attributes a share u of the way from one to the other, as CSS counts two paths with the same commands. */
+const midway = (from, to, u) => { const list = to.match(/-?[\d.]+/g); return from.replace(/-?[\d.]+/g, v => +(Number(v) + (list.shift() - v) * u).toFixed(4)); };
+const cell = (i, inner) => `<g transform="translate(${i % 4 * 100} ${Math.floor(i / 4) * 100})">${inner}</g>`;
+const STAR = 'M50 10L61 38 92 39 67 58 76 88 50 71 24 88 33 58 8 39 39 38z';
+const STARS = [STAR, 'M50 22L70 30 88 50 70 70 50 78 40 90 20 80 30 50 12 30 40 40z'];
+/** The element, its two ends, its look and the frame of its own shape, by which gradients and patterns go. */
+const KIN = [
+    ['path', `d="${STAR}"`, `d="${STARS[1]}"`, 'fill="url(#line)"', [8, 10, 84, 78]],
+    ['path', 'd="M50 12C75 12 88 30 88 50S70 88 50 88 12 70 12 50 25 12 50 12z"', 'd="M50 25C60 5 95 20 80 45S75 95 45 75 5 80 20 45 40 45 50 25z"', 'fill="url(#ball)"', [12, 12, 76, 76]],
+    ['path', 'd="M20 20L80 25 70 80 15 70z"', 'd="M30 10L90 50 50 90 10 40z"', 'fill="url(#tiles)" stroke="#fff" stroke-width="5"', [15, 20, 65, 60]],
+    ['path', 'd="M20 20L80 25 70 80 15 70z"', 'd="M50 15L85 50 50 60 10 80z"', 'fill="url(#lines)" stroke="#a0f" stroke-width="9" stroke-linejoin="bevel"', [15, 20, 65, 60]],
+    ['path', 'd="M15 75L50 20 85 75z"', 'd="M30 85L20 15 80 45z"', 'fill="rgb(255 220 0 / .5)" stroke="#4bf" stroke-opacity=".6" stroke-width="14" stroke-linejoin="round"', [15, 20, 70, 55]],
+    ['path', 'd="M10 80L30 20 50 80 70 20 90 80"', 'd="M10 30L30 80 50 30 70 60 90 20"', 'fill="none" stroke="url(#line)" stroke-width="6"', [10, 20, 80, 60]],
+    ['path', 'd="M12 60Q30 10 50 50T88 40"', 'd="M12 30Q40 90 50 50T88 80"', 'fill="none" stroke="#7d5" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"', []],
+    ['path', 'd="M20 80V30H60L85 55"', 'd="M30 70V15H80L60 85"', 'fill="none" stroke="#f60" stroke-width="10" stroke-linecap="square" stroke-miterlimit="1.5"', []],
+    ['path', 'd="M50 8L76 90 6 38 94 38 24 90z"', 'd="M50 20L90 80 10 50 90 30 30 95z"', 'fill="#e4c" fill-rule="evenodd" stroke="#fff" stroke-width="8" paint-order="stroke"', []],
+    ['path', 'd="M10 10H90V90H10zM30 30V70H70V30z"', 'd="M20 15H95V80H5zM40 35V60H60V45z"', 'fill="#fd0" stroke="#e00" stroke-width="8" opacity=".5"', []],
+    ['circle', 'cx="50" cy="50" r="20"', 'cx="60" cy="40" r="35"', 'fill="#c3c" stroke="url(#line)" stroke-width="7"', [30, 30, 40, 40]],
+    ['rect', 'x="20" y="25" width="40" height="30" rx="6"', 'x="10" y="30" width="80" height="60" rx="25"', 'fill="#0a5" stroke="#aaf" stroke-width="3"', []],
+];
+/** All of KIN as a motion, or as a plain SVG a share u of the way. */
+const kin = (u) => `<defs><linearGradient id="line"><stop stop-color="#f43"/><stop offset="1" stop-color="#36f"/></linearGradient><radialGradient id="ball"><stop stop-color="#fff"/><stop offset="1" stop-color="#06c" stop-opacity=".3"/></radialGradient>
+    <pattern id="tiles" width=".25" height=".25"><path d="M0 0h9v9h-9z" fill="#fd0"/><circle cx="9" cy="9" r="5" fill="#06c"/></pattern><pattern id="lines" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(30)"><path d="M0 0h9v4h-9z" fill="#0c8"/></pattern>
+    ${KIN.map(([tag, , to, , [x, y, w, h]], i) => `<${tag} id="to${i}" ${to}/><linearGradient id="line${i}" href="#line" gradientUnits="userSpaceOnUse" x1="${x}" x2="${x + w}" y1="0" y2="0"/><radialGradient id="ball${i}" href="#ball" gradientUnits="userSpaceOnUse" cx="${x + w / 2}" cy="${y + h / 2}" r="${w / 2}"/><pattern id="tiles${i}" href="#tiles" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w / 4}" height="${h / 4}"/>`).join('')}</defs>
+    ${KIN.map(([tag, from, to, look], i) => cell(i, u === undefined ? `<${tag} ${from} ${look} data-move="keys" data-every="10" data-keys="0 linear; 100 shape:#to${i}"/>` : `<${tag} ${midway(from, to, u)} ${look.replace(/#(line|ball|tiles)\)/g, `#$1${i})`)}/>`)).join('')}`;
 
 // ---------- tests ----------
 const fail = (text) => { throw new Error(text); };
@@ -1501,6 +1529,224 @@ const TESTS = {
         if (order.some((v, i) => !['000', '100', '110', '111'].includes(v) || v < order[i - 1])) fail(`on entering the ends of the lines: ${order} in ${states.length} frames, and they should come in order and stay`);
         await until(b, plain, 'after the entrance');
         quiet(b);
+    },
+    async 'shape: two shapes with the same commands go point by point, like a path in CSS, with every kind of paint and line'(b) {
+        for (const mode of ['', 'canvas', 'transparent']) {
+            const page = inner => (mode === 'transparent' ? dark(inner).replace('fill="#0a1020"', 'fill="none"') : dark(inner));
+            await start(b, page(kin()).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b);
+            const shots = [];
+            for (const t of [0, 2.5, 5, 8, 5]) { if (await seek(b, t) !== !mode) fail('wrong painter'); shots.push(await b.shot()); }
+            quiet(b);
+            for (const [i, t] of [0, 2.5, 5, 8, 5].entries()) { await start(b, page(kin(t / 10))); await near(b, await b.shot(), shots[i], .35, .006, `${mode || 'pixels'} at ${t} s`); }
+        }
+    },
+    async 'shape: from and to every kind of element, with its own transform, sizes from CSS and in per cent'(b) {
+        const kinds = ['path d="M20 20h60v30a30 30 0 0 1-60 0z"', 'rect x="15" y="25" width="70" height="50" rx="12"', 'circle cx="12.5%" cy="50" r="9%"', 'ellipse cx="50" cy="50" rx="42" ry="20"', 'line x1="15" y1="80" x2="80" y2="25"',
+            'polyline points="15,70 40,20 60,75 85,30"', 'polygon points="50,12 88,80 12,80"', 'rect x="20" y="20" width="60" height="60" ry="99"', 'circle class="sized"', 'rect x="10" y="30" width="80" height="40"'];
+        const turned = ['', ' transform="rotate(20 50 50)"', '', ' transform="translate(4 -6)"', ' transform="rotate(-30 50 50)"'];
+        const css = '<style>.sized{cx:55px;cy:45px;r:25px}</style>';
+        const look = 'fill="#fd0" fill-opacity=".6" stroke="#e00" stroke-width="5"';
+        const target = (i, more = '') => `<${kinds[(i + 1) % kinds.length]}${turned[i % turned.length]} ${more}/>`;
+        const page = (draw, extra = '') => css + dark(`<defs>${extra}</defs>${kinds.map((kind, i) => cell(i, draw(kind, i))).join('')}`);
+        await start(b, page(kind => `<${kind} ${look}/>`)); const own = await b.shot();
+        await start(b, page((_, i) => target(i, look))); const other = await b.shot();
+        for (const mode of ['', 'canvas']) {
+            await start(b, page((kind, i) => `<${kind} ${look} data-move="keys" data-every="10" data-keys="0; 30 shape:#to${i}; 60 shape:#to${i}; 80; 100"/>`, kinds.map((_, i) => target(i, `id="to${i}"`)).join('')).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b);
+            for (const [t, want] of [[0, own], [4, other], [9, own]]) { if (await seek(b, t) !== !mode) fail('wrong painter'); await near(b, want, await b.shot(), .35, .006, `${mode || 'pixels'} at ${t} s`); }
+            quiet(b);
+        }
+        // The transform of the target changes its geometry and not the width of the line; the groups around the target do not count.
+        const ring = (r, more) => `<circle cx="100" cy="100" r="${r}" fill="none" stroke="#fd0" stroke-width="10" ${more}/>`;
+        await start(b, dark(ring(60, ''))); const plain = await b.shot();
+        await start(b, dark(`<g transform="rotate(30) scale(9)"><defs><circle id="unit" r="20" transform="translate(100 100) scale(3)"/></defs></g>${ring(9, 'data-move="keys" data-keys="0 shape:#unit"')}`)); await load(b); await staged(b); await seek(b, 1);
+        await near(b, plain, await b.shot(), .1, .002, 'a scaled target');
+    },
+    async 'shape: together with the other values, a transform of its own, groups in motion and a flight along a path'(b) {
+        const [from, to] = ['d="M-30 -20L30 -28 26 24 -26 20z"', 'd="M-10 -30L40 -10 10 34 -34 6z"'];
+        const look = 'fill="url(#g)" stroke="#fd0" stroke-width="6" stroke-linejoin="round"';
+        const paint = look.replace('#g', '#own');
+        const keys = 'data-move="keys" data-every="10"';
+        // Halfway: every value has half of its way. The pivot is the middle of the element's own frame: x -30..30, y -28..24.
+        const pose = (x, y, turn, s) => `translate(${x} ${y - 2}) rotate(${turn}) scale(${s}) translate(0 2)`;
+        const scenes = [
+            [`<g transform="translate(70 70) rotate(15)"><path ${from} ${look} ${keys} data-keys="0 linear; 100 x:40 y:20 turn:60 s:1.4 shape:#to"/></g>`, `<g transform="translate(70 70) rotate(15)"><path ${midway(from, to, .5)} ${paint} transform="${pose(20, 10, 30, 1.2)}"/></g>`],
+            [`<path ${from} ${look} transform="translate(200 70) scale(.8 1.3)" ${keys} data-keys="0 linear; 100 shape:#to"/>`, `<path ${midway(from, to, .5)} ${paint} transform="translate(200 70) scale(.8 1.3)"/>`],
+            [`<g ${keys} data-origin="330 70" data-keys="0 linear; 100 turn:80 x:-20"><path ${from} fill="url(#g)" transform="translate(330 70)" ${keys} data-keys="0 linear shape:#to/step; 100 alpha:0"/></g>`, `<path ${to} fill="url(#own)" opacity=".5" transform="translate(320 70) rotate(40)"/>`],
+            [`<path id="way" d="M60 220H340" fill="none"/><path ${from} ${look} ${keys.replace('keys', 'path')} data-along="#way" data-turn data-keys="0 at:0 linear; 100 at:50 shape:#to"/>`, `<path ${midway(from, to, .5)} ${paint} transform="translate(130 222)"/>`],
+            [`<g transform="translate(300 220) scale(1.6 .6)"><path ${from} ${look} ${keys} data-keys="0 linear; 50 linear y:-10 shape:#to; 100"/></g>`, `<g transform="translate(300 220) scale(1.6 .6)"><path ${to} ${paint} transform="translate(0 -10)"/></g>`],
+        ];
+        const page = i => dark(`<linearGradient id="own" href="#g" gradientUnits="userSpaceOnUse" x1="-30" x2="30" y1="0" y2="0"/>${DEFS}<defs><path id="to" ${to}/></defs>${scenes.map(s => s[i]).join('')}`);
+        await start(b, page(1)); const plain = await b.shot();
+        for (const mode of ['', 'canvas']) {
+            await start(b, page(0).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b);
+            if (await seek(b, 5) !== !mode) fail('wrong painter');
+            await near(b, plain, await b.shot(), .4, .006, mode || 'pixels', 40);
+            quiet(b);
+        }
+    },
+    async 'shape: grown far beyond its own size, with sharp corners, square ends and back it is not cut off'(b) {
+        const [from, to] = ['d="M200 150L203 149 200 153 197 149z"', 'd="M200 60L370 200 200 240 40 180z"'];
+        const [open, wide] = ['d="M200 150L202 152"', 'd="M60 40L340 60"'];
+        const over = 1 + 2.7 * (.58 - 1) ** 3 + 1.7 * (.58 - 1) ** 2; // back at 58 % of the time: a tenth too far
+        const [solid, line] = ['fill="#0a5" stroke="#fd0" stroke-width="12" stroke-miterlimit="20"', 'fill="none" stroke="#e00" stroke-width="30" stroke-linecap="square"'];
+        await start(b, dark(`<path ${midway(from, to, over)} ${solid}/><path ${midway(open, wide, over)} ${line}/>`).replace('fill="#0a1020"', 'fill="none"')); const plain = await b.shot();
+        const keys = to => `data-move="keys" data-every="10" data-keys="0 back; 100 shape:#${to}"`;
+        const inner = `<defs><path id="big" ${to}/><path id="wide" ${wide}/></defs><path ${from} ${solid} ${keys('big')}/><path ${open} ${line} ${keys('wide')}/>`;
+        for (const [what, html] of [['transparent', dark(inner).replace('fill="#0a1020"', 'fill="none"')], ['on white', dark(inner).replace('#0a1020', '#fff')]]) {
+            await start(b, html); await load(b); await staged(b); await seek(b, 5.8);
+            await near(b, plain, await b.shot(), .1, .002, what);
+            quiet(b);
+        }
+        // From a point and from a flat line, which have no frame of their own.
+        const grown = [['circle', 'cx="90" cy="90" r="0"', 'cx="110" cy="80" r="60"', 'fill="#fd0"'], ['rect', 'x="300" y="80"', 'x="220" y="40" width="160" height="90"', 'fill="url(#still)" stroke="#e00" stroke-width="6"'],
+            ['path', 'd="M180 230H220"', 'd="M20 180L380 270"', 'fill="none" stroke="#4bf" stroke-width="12"'], ['line', 'x1="200" y1="150" x2="200" y2="170"', 'x1="20" y1="260" x2="60" y2="180"', 'stroke="url(#still)" stroke-width="9" stroke-linecap="round"']];
+        const still = '<linearGradient id="still" gradientUnits="userSpaceOnUse" x1="0" x2="400"><stop stop-color="#f43"/><stop offset="1" stop-color="#36f"/></linearGradient>';
+        const half = (from, to) => to.replace(/([\w-]+)="([\d.]+)"/g, (_, name, v) => `${name}="${(Number(from.match(new RegExp(`(?:^| )${name}="([\\d.]+)"`))?.[1] ?? 0) + Number(v)) / 2}"`);
+        await start(b, dark(still + grown.map(([tag, from, to, look]) => `<${tag} ${tag === 'path' ? 'd="M100 205L300 250"' : half(from, to)} ${look}/>`).join(''))); const risen = await b.shot();
+        for (const mode of ['', 'canvas']) {
+            await start(b, dark(`${still}<defs>${grown.map(([tag, , to], i) => `<${tag} id="grown${i}" ${to}/>`).join('')}</defs>${grown.map(([tag, from, , look], i) => `<${tag} ${from} ${look} data-move="keys" data-every="10" data-keys="0 linear; 100 shape:#grown${i}"/>`).join('')}`).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b); await seek(b, 5);
+            await near(b, risen, await b.shot(), .1, .002, `${mode || 'pixels'}, from nothing`);
+            quiet(b);
+        }
+        // Only what enters the frame takes memory.
+        const huge = await weight(b, dark(`<defs><path id="big" d="M-9000 -9000H9000V9000H-9000z"/></defs><path d="M190 140H210V160H190z" fill="#0a5" ${keys('big')}/>`));
+        if (huge > 9) fail(`a shape that covers the frame takes ${huge} MB`);
+    },
+    async 'shape: windows, light, a wave, a neighbour with data-each and an element behind, with both painters'(b) {
+        const [from, to, mid] = [STAR, STARS[1], midway(STAR, STARS[1], .5)].map(d => `d="${d}"`);
+        const own = '<linearGradient id="own" href="#g" gradientUnits="userSpaceOnUse" x1="8" x2="92" y1="0" y2="0"/>';
+        const how = { motion: `${from} data-move="keys" data-every="10" data-keys="0 linear; 100 shape:#to"`, svg: mid };
+        const star = (x, y, s, k, look, more = '') => `<path transform="translate(${x} ${y}) scale(${s})" ${how[k]} ${k === 'svg' ? look.replace('#g', '#own') : look} ${more}/>`; // in Firefox light does not leave a group with a transform
+        const back = '<rect width="400" height="300" fill="#357"/>';
+        const scenes = [
+            k => `<g clip-path="url(#starcut)">${back}${star(100, 60, 2, k, 'fill="url(#g)" stroke="#fd0" stroke-width="4"')}</g>`,
+            k => `<g mask="url(#blob)"><g opacity=".99">${back}${star(60, 20, 2.6, k, 'fill="#fd0" stroke="#e00" stroke-width="6"')}</g></g>`,
+            k => `<g opacity=".5">${star(60, 60, 1.5, k, 'fill="#e00"')}${star(120, 90, 1.5, k, 'fill="#fd0" stroke="#00e" stroke-width="9"')}</g>`,
+            k => star(20, 20, 2, k, 'fill="url(#g)"', 'style="mix-blend-mode:plus-lighter"') + star(150, 60, 2, k, 'fill="#8c8"', 'style="mix-blend-mode:multiply"') + star(100, 120, 1.5, k, 'fill="none" stroke="#777" stroke-width="12"', 'style="mix-blend-mode:screen"'),
+            k => star(20, 20, 2, k, 'fill="url(#g)" stroke="#fff" stroke-width="5"', 'clip-path="url(#ring)"') + star(200, 20, 2, k, 'fill="#e00"', 'mask="url(#half)"') + star(90, 150, 1.5, k, 'fill="#0a5" stroke="#fd0" stroke-width="12"', 'opacity=".6"'),
+        ];
+        const page = (k, mode) => GRID + scenes.map(s => board(`<defs>${own}<path id="to" ${to}/><clipPath id="ring"><circle cx="50" cy="50" r="36"/></clipPath><linearGradient id="fall"><stop stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="half" maskUnits="userSpaceOnUse" width="100" height="100"><rect width="100" height="100" fill="url(#fall)"/></mask></defs>${s(k)}`, mode)).join('');
+        await start(b, page('svg', '')); const plain = await b.shot();
+        for (const mode of ['', 'canvas']) {
+            await start(b, page('motion', mode)); await load(b); await staged(b, scenes.length);
+            for (let i = 0; i < scenes.length; i += 1) if (await seek(b, 5, i) !== !mode) fail(`wrong painter in scene ${i}`);
+            await near(b, plain, await b.shot(), .6, .0065, mode || 'pixels');
+            quiet(b);
+        }
+        // Whatever else happens to an element happens to its shapes too: the same scene, in which the element had this shape from the start (x:0, because
+        // keyframes that change nothing would bend with the wave, and a shape rides it).
+        const crew = path => `<g data-move="wave" data-pin="none" data-axis="y" data-by="12" data-every="4"><rect y="200" width="400" height="60" fill="#06a"/><g transform="translate(150 110)">${path('data-move="keys" data-keys="0')}</g></g>
+            <g data-each=".5" data-move="float" data-by="30"><rect x="20" y="20" width="30" height="30" fill="#e00"/><g transform="translate(60 0) scale(.6)">${path('data-move="keys" data-keys="0')}</g></g>
+            <g data-move="orbit" data-behind="#sun" data-rx="60" data-ry="9"><circle cx="330" cy="70" r="12" fill="#fff"/></g><g transform="translate(290 30) scale(.8)">${path('id="sun" data-move="keys" data-keys="0')}</g>`;
+        for (const mode of ['', 'canvas']) {
+            const shots = [];
+            for (const path of [keys => `<path ${to} fill="#fd0" ${keys} x:0"/>`, keys => `<path ${from} fill="#fd0" data-origin="50 55" ${keys} shape:#to"/>`]) {
+                await start(b, dark(`<defs><path id="to" ${to}/></defs>${crew(path).replaceAll('data-move="keys"', 'data-origin="50 55" data-move="keys"')}`).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b);
+                for (const t of [1.3, 6.5]) { await seek(b, t); shots.push(await b.shot()); }
+                quiet(b);
+            }
+            for (const i of [0, 1]) await near(b, shots[i], shots[i + 2], .1, .002, `${mode || 'pixels'}, a wave, data-each and data-behind`);
+        }
+    },
+    async 'shape: changes on a signal, there and back, also when it is repeated, then rests'(b) {
+        const [from, to] = ['d="M100 100H160V160H100z"', 'd="M100 60H340V200H100z"'];
+        const path = (d, more = '') => `<path ${d} fill="#fd0" stroke="#e00" stroke-width="8" ${more}/>`;
+        await start(b, dark(path(from))); const own = await b.shot();
+        await start(b, dark(path(to))); const other = await b.shot();
+        const tell = (how = '') => b.run(`(api.play(document.querySelector('svg[data-motion]'),'go'${how}),1)`);
+        for (const mode of ['', 'canvas']) {
+            await start(b, dark(`<defs><path id="to" ${to}/></defs>${path(from, 'data-move="cue" data-cue="go" data-every=".5" data-keys="0 back; 100 shape:#to"')}`).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b); await sleep(150);
+            await near(b, own, await b.shot(), .02, .0001, 'before the signal');
+            await tell(); await until(b, other, 'after the signal'); await sleep(200);
+            if (await pace(b) > 1) fail('a shape that stands still is painted');
+            await tell(', {back:true}'); await until(b, own, 'and back');
+            await tell(); await sleep(250); await tell(); await until(b, other, 'repeated halfway');
+            await tell(); await until(b, other, 'repeated at the end');
+            quiet(b);
+        }
+        // Two keyframes with the same shape are a rest, and a loop starts again after it.
+        await start(b, dark(`<defs><path id="to" ${to}/></defs>${path(from, 'data-move="keys" data-every="40" data-keys="0 shape:#to; 60 shape:#to; 100"')}`)); await load(b); await staged(b); await sleep(300);
+        if (await pace(b) > 1) fail('a loop that rests is painted');
+        await near(b, other, await b.shot(), .02, .0001, 'the first keyframe');
+        if (!b.calm) return;
+        await b.calm(true);
+        await start(b, dark(`<defs><path id="to" ${to}/></defs>${path(from, 'data-move="cue" data-cue="go" data-keys="0; 100 shape:#to"')}`)); await load(b); await staged(b); await sleep(200);
+        await near(b, own, await b.shot(), .02, .0001, 'reduced motion');
+        await tell(); await sleep(300); await near(b, other, await b.shot(), .02, .0001, 'reduced motion, after the signal');
+        await start(b, dark(`<defs><path id="to" ${to}/></defs>${path(from, 'data-move="keys" data-every="4" data-keys="0; 50 shape:#to; 100"')}`).replace('data-motion', 'data-motion data-still="2"')); await load(b); await staged(b); await sleep(200);
+        await near(b, other, await b.shot(), .02, .0001, 'reduced motion with data-still');
+        await b.calm(false);
+    },
+    async 'shape: led by scrolling, after a change of the picture, its size and the density of the screen, and with data-narrow'(b) {
+        const [from, to] = ['d="M40 100H100V160H40z"', 'd="M40 60H360V200H40z"'];
+        await start(b, `<div style="height:300px"></div>${dark(`<defs><path id="to" ${to}/></defs><path ${from} fill="#fd0" data-move="scroll" data-keys="0 linear; 100 shape:#to"/>`)}<div style="height:2000px"></div>`); await load(b); await staged(b); await sleep(200);
+        await expect(b, 'at the start', [80, 480, YELLOW], [170, 480, NIGHT], [500, 480, NIGHT]);
+        await b.run('(scrollTo(0,375),1)'); await sleep(900); // halfway: the right edge at 230
+        await expect(b, 'halfway', [330, 105, YELLOW], [360, 105, NIGHT], [80, 58, YELLOW], [80, 35, NIGHT]);
+        quiet(b);
+        const page = (d, more) => dark(`<defs><path id="to" ${to}/></defs><path ${d} fill="url(#g)" stroke="#fd0" stroke-width="9" ${more}/>${DEFS}`);
+        const keys = 'data-move="keys" data-every="10" data-keys="0 linear; 50 shape:#to; 100"';
+        const set = (code) => b.run(`((svg)=>{${code};return 1})(document.querySelector('svg[data-motion]'))`);
+        const other = 'M40 60L300 90 360 200 90 260z';
+        const steps = [`svg.style.width='500px';svg.style.height='375px'`, `svg.querySelector('#to').setAttribute('d','${other}')`, `svg.querySelector('#to').setAttribute('transform','translate(20 10)')`];
+        await start(b, page(from, keys)); await load(b); await staged(b);
+        for (const [i, step] of steps.entries()) {
+            await set(`${step};${i ? 'api.refresh(svg)' : ''}`); await sleep(500); await seek(b, 5); const now = await b.shot();
+            await start(b, page(from, keys)); await set(steps.slice(0, i + 1).join(';')); await load(b); await staged(b); await seek(b, 5);
+            await near(b, await b.shot(), now, .02, .0001, `change ${i}`);
+        }
+        quiet(b);
+        await b.view(1000, 700, 2);
+        await start(b, dark(kin(.5))); const plain = await b.shot();
+        await start(b, dark(kin())); await load(b); await staged(b); await seek(b, 5);
+        await near(b, plain, await b.shot(), .35, .006, 'on a dense screen');
+        await b.view(1000, 700, 1);
+        // On a phone the picture has another frame: the shapes at its edge are cut, and only what is seen takes memory.
+        const slim = html => html.replace('viewBox="0 0 400 300"', 'viewBox="150 40 200 150"');
+        await start(b, slim(dark(kin(.5)))); const cut = await b.shot();
+        await start(b, dark(kin()).replace('data-motion', 'data-motion data-narrow="150 40 200 150"')); await load(b); await staged(b); await seek(b, 5);
+        await near(b, cut, await b.shot(), .35, .006, 'data-narrow');
+        quiet(b);
+    },
+    async 'shape: without SIMD and without a worker the plain canvas shows the same'(b) {
+        await start(b, dark(kin(.5))); const plain = await b.shot();
+        await b.before('WebAssembly.validate=()=>false;if(location.search)window.Worker=undefined');
+        for (const query of ['', '?alone']) {
+            await start(b, dark(kin()), query); await load(b); await staged(b);
+            if (await seek(b, 5)) fail('still the pixel painter');
+            if ((await b.run('api.stats()')).worker === !!query) fail(query ? 'still a worker' : 'without a worker');
+            await near(b, plain, await b.shot(), .35, .006, query || 'a worker');
+            quiet(b);
+        }
+    },
+    async 'shape: what does not work gives one warning, and the rest of the motion goes on'(b) {
+        const step = 'data-move="keys" data-every="10" data-keys="0 linear; 100 x:100 shape:#to"';
+        const box = (more = '') => `<rect x="40" y="40" width="60" height="60" fill="#fd0" ${more}/>`;
+        const filter = '<filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>';
+        const dent = d => `<path id="to" d="${d}"/>`;
+        const TO = dent('M40 40H100V100H40z');
+        // The element, or its shape the same as its own, stands 50 further halfway through.
+        for (const [defs, inner, text] of [
+            [TO, `<g ${step}>${box()}</g>`, 'shape: works on a path'],
+            [TO, `<g ${step} data-each=".1">${box()}</g>`, 'does not work with data-each'],
+            ['', box(step), 'shape:#to is not the #id'],
+            [dent('M10 10L20'), box(step), 'shape:#to is not the #id'],
+            [`<g id="to">${box()}</g>`, box(step), 'shape:#to is not the #id'],
+            [TO, box(`${step} stroke="#fd0" stroke-dasharray="4 4"`), 'without stroke-dasharray'],
+            [TO, box(`${step} data-draw="left"`), 'without data-draw'],
+            [TO + filter, box(`${step} filter="url(#soft)"`), 'without a filter'],
+            [TO + filter, `<g style="filter:drop-shadow(9px 9px 2px #e00)">${box(step)}</g>`, 'without a filter'],
+            [`${TO}<marker id="tip" markerWidth="4" markerHeight="4"><path d="M0 0h4v4z"/></marker>`, `<path d="M40 40H100V100H40z" fill="#fd0" marker-end="url(#tip)" ${step}/>`, 'without markers'],
+        ]) {
+            await start(b, dark(`<defs>${defs}</defs>${inner}${FLOAT.replace('cy="60"', 'cy="250"')}`)); await load(b); await staged(b); await seek(b, 5);
+            const said = b.logs.filter(l => l.includes('wingbeat:'));
+            if (said.length !== 1 || !said[0].includes(text)) fail(`instead of "${text}": ${said.join(' | ')}`);
+            await expect(b, text, [180, 105, YELLOW], [70, 105, NIGHT]);
+            await b.run('(api.refresh(),1)'); await sleep(400);
+            if (b.logs.filter(l => l.includes('wingbeat:')).length !== 1) fail(`"${text}" again after refresh()`);
+        }
+        await start(b, dark(box('data-move="keys" data-keys="0 shape:; 100"') + FLOAT)); await load(b); await staged(b);
+        if (!b.logs.some(l => l.includes('unknown "shape:"') && l.includes('shape:#id'))) fail(`no word about an empty shape: ${b.logs.join(' | ')}`);
     },
     async 'a window with a line being drawn and light, with a wave and a passenger in a gust'(b) {
         // Halfway through the time the line has half its length, so the reference is a plain SVG with a dash.
@@ -3289,6 +3535,17 @@ const ALONE = {
             if (await pace(b) < 3) fail(`${where}: the neighbouring scene stands still`);
             if (b.logs.filter(l => l.startsWith('wingbeat:')).length !== 3) fail(`${where}: warnings: ${b.logs.join(' | ')}`);
             broken.clear();
+            const shapes = dark(FLOAT) + dark('<circle id="dot" r="0"/><path data-move="keys" data-every="10" data-keys="0; 100 shape:#dot" d="M20 60H380V90z" fill="#fd0"/>');
+            await asked(); await go(shapes, 2); quiet(b);
+            const both = await asked();
+            if (!both.includes('shape') || !both.includes('morph') || both.includes('draw')) fail(`${where}: a page with shapes downloaded ${both}`);
+            for (const file of ['shape', 'morph']) {
+                broken.add(`/${name}/motion/${file}-stamp.js`);
+                await go(shapes, 1); await sleep(400);
+                const state = await b.run("[...document.querySelectorAll('svg[data-motion]')].map(s=>s.classList.contains('is-waiting')?'waiting':s.classList.contains('is-motion')).join()");
+                if (state !== 'true,false' || b.logs.filter(l => l.startsWith('wingbeat:')).length !== 1) fail(`${where}: without ${file}.js the scenes started ${state}, warnings: ${b.logs.join(' | ')}`);
+                broken.clear();
+            }
         }
     },
     async 'the canvas of a distant scene sleeps, and a jump to it does not show an empty space'(b) {
@@ -3675,7 +3932,7 @@ const attempt = async (kind, name, run) => { const s = Date.now(); try { const s
 await Promise.all(kinds.flatMap((kind) => {
     // Every browser takes the next test from the queue; after a failed one, a new browser, so that it does not infect the next ones.
     const queue = Object.keys(TESTS).filter(wanted);
-    const main = Array.from({ length: Math.min(7, queue.length) }, async () => {
+    const main = Array.from({ length: Math.min(process.env.LANES || 7, queue.length) }, async () => {
         let b = await open(kind);
         for (let n; (n = queue.shift());) {
             // Nothing passes to the next test: the window goes back to its size, and a script that runs before every page needs a new browser.

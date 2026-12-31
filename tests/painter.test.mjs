@@ -348,7 +348,7 @@ const chrome = () => pixelsFor('chrome', 'Chrome/143.0.0.0 Safari/537.36');
 
 const TESTS = {
     async 'extras: only the families needed, the grid once and before the fields'() {
-        for (const [kinds, draw, want, shape] of [
+        for (const [kinds, draw, want, morph] of [
             [['float', undefined], false, []],
             [[], true, ['draw']],
             [['globe'], true, ['globe', 'draw', 'morph'], true],
@@ -356,7 +356,7 @@ const TESTS = {
             [['water', 'water', 'globe'], false, ['water', 'globe']],
             [['swarm', 'fluid', 'relief', 'mesh', 'snowflake'], true, ['fields', 'swarm', 'fluid', 'relief', 'effects', 'snowflake', 'draw']],
         ]) {
-            const files = extras(kinds, draw, shape);
+            const files = extras(kinds, draw, morph);
             if (files.join() !== want.join()) fail(`${kinds}: ${files} instead of ${want}`);
         }
     },
@@ -1058,6 +1058,27 @@ const TESTS = {
             if (most > limit) fail(`${what}: a jump of ${most.toFixed(0)} in one frame`);
             if (plan.at(-1)[1] === again && step(shot(s), shot(usual)) > .2) fail(`${what}: ends somewhere else`);
             if (what === 'once') { s.tell('play', again); run(20); s.tell('play', again); s.tell('play', { ...again, jump: true }); if (step(shot(s), shot(usual)) > .01) fail('a pause does not give the final pose at once'); }
+        }
+    },
+    async 'a repeated signal: a shape goes back through the ones on its way, and only between neighbours'() {
+        const spy = `data:text/javascript,${encodeURIComponent('export const seen = []; export const reshape = (px, w, h, { node }) => ({ node, bytes: 0, full: false, show: ({ form, part }) => { seen.push([form, part]); return []; } });')}`;
+        const { seen } = await import(spy);
+        for (const way of ['pixels', 'canvas']) {
+            const steps = [0, 1, 1, 2];
+            const s = await twinless(() => ({ ...scene(200, 120, NIGHT, [{ x: 20, y: 20, w: 40, h: 40, fill: RED, node: 0, morph: { node: 0 } }], [node('cue', { cue: 'a', every: 1, keys: keys([0], [.3, { form: 1 }], [.5, { form: 1 }], [1, { form: 2 }]) })]), extras: [spy] }), way === 'canvas');
+            for (const wait of [15, 40, 55]) {
+                run(90); s.tell('play', { name: 'a' }); run(wait);
+                let [last] = seen.at(-1);
+                s.tell('play', { name: 'a' });
+                for (let i = 0; i < 80; i += 1) {
+                    run();
+                    const [form, part] = seen.at(-1);
+                    if (Math.abs(form - last) > .55) fail(`${way}, after ${wait} frames: from shape ${last.toFixed(2)} to ${form.toFixed(2)} in one frame`);
+                    if (form < steps[part] - 1e-9 || form > steps[part] + 1 + 1e-9) fail(`${way}, after ${wait} frames: shape ${form.toFixed(2)} in stretch ${part}`);
+                    last = form;
+                }
+                if (last !== 2) fail(`${way}: ends at shape ${last}`);
+            }
         }
     },
     async 'wave: an even movement by a fraction of a pixel, and rows entering the frame'() {
