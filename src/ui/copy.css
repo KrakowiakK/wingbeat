@@ -106,8 +106,8 @@
     visibility: hidden;
 }
 
-/* No letter and no line leaves the body: it opens quickly, and they come when it is open. */
-[data-ui="copy"][data-shrink] {
+/* No letter and no line leaves the body: it opens quickly, and they come when it is open. At rest it is open already. */
+[data-shrink]:not([data-state="idle"]) {
     --wing-open: .12s;
     --wing-in: .15s .1s;
     --wing-wait: .1s;

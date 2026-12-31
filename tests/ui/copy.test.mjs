@@ -144,8 +144,8 @@ tests({
         await all('idle'); await t.sleep(400); await same('idle again');
     },
     async 'the plain icon and the scene are the same picture'(t) {
-        for (const dpr of t.b.view ? [1, 2] : [1]) {
-            if (t.b.view) await t.b.view(800, 600, dpr);
+        for (const dpr of t.b.view ? [1, 2, 3] : [1]) {
+            if (t.b.view) await t.b.view(300, 200, dpr); // small, so that a screenshot is quick
             for (const [what, bad, at] of [['idle', '', 0], ['done', '', 1320], ['fail', 'data-bad', 1300]]) {
                 await t.open(`<p>${button(`id="scene" data-job="20" ${bad}`)}</p><p>${button(`id="plain" data-plain data-job="20" ${bad}`)}</p>`, { head: HEAD, css: 'button:hover{--wing-near:0%!important}' });
                 await hover(t, '#scene'); await t.until('the scene', "document.querySelector('#scene .is-scene')"); await t.sleep(300);
@@ -251,6 +251,31 @@ tests({
         if (now.scenes !== 4 || now.canvases !== 4 || now.turning !== 1) t.fail(JSON.stringify(now));
         await t.run('(free.splice(0).forEach(go=>go()),1)');
         await t.until('all done', "[...document.querySelectorAll('button')].every(b=>b.dataset.state==='done')");
+    },
+    async 'a mouse that goes slowly through a list takes one scene along'(t) {
+        for (const dpr of t.b.view ? [1, 2, 3] : [1]) {
+            if (t.b.view) await t.b.view(500, 420, dpr);
+            // Texts of different lengths, so that the icons lie differently on the pixels; the last one has colours of its own.
+            await t.open(['Copy', 'Copy it', 'Copy this', 'Copy all'].map((text, i) => `<p>${button(`id="n${i}" data-text="x"`, `<span>${text}</span>`)} ${button(`id="p${i}" data-plain data-text="x"`, `<span>${text}</span>`)}</p>`).join('') + `<p style="--ui-accent:#0a0">${button('id="n4" data-text="x"')}</p>`, { head: HEAD, css: 'button:hover{--wing-near:0%!important}' });
+            await t.run("(window.made=0,new MutationObserver(list=>{for(const{addedNodes}of list)for(const node of addedNodes)if(node.localName==='canvas')made+=1}).observe(document,{childList:true,subtree:true}),1)");
+            for (let i = 0; i < 4; i += 1) {
+                await hover(t, `#n${i}`); await t.until('the scene', `document.querySelector('#n${i} .is-scene canvas')`); await t.sleep(250);
+                const far = apart(await t.shot(`moved-${i}-${dpr}x-scene`, { of: `#n${i} .wing-icon`, zoom: 6 }), await t.shot(`moved-${i}-${dpr}x-plain`, { of: `#p${i} .wing-icon`, zoom: 6 }), 60);
+                if (far > 3 * dpr) t.fail(`${i} at ${dpr}x: ${far} pixels differ from the plain icon`);
+            }
+            const now = await t.run("({made,canvases:document.querySelectorAll('canvas').length,own:[...document.querySelectorAll('button')].map(b=>b.querySelectorAll('.wing-icon').length+':'+b.querySelectorAll('svg').length+':'+b.lastElementChild.className).join()})");
+            if (now.made !== 1 || now.canvases !== 1) t.fail(`${now.made} scenes built, ${now.canvases} left`);
+            // The scene plays the state of the button it is in, and the button that gave it away still works.
+            await t.click('#n3'); await t.until('done', `${state('#n3')}==='done'`); await t.sleep(600);
+            if ((await t.shot('', { of: '#n3 .wing-icon' })).count(ACCENT) < 15) t.fail('no tick after the exchange');
+            await hover(t, '#n0'); await t.until('a second scene, because the first one is busy', "document.querySelector('#n0 .is-scene')");
+            await t.click('#n0'); await t.until('done', `${state('#n0')}==='done'`);
+            if (await t.run('made') !== 2) t.fail(`${await t.run('made')} scenes built for two that work`);
+            await t.until('both idle', `${state('#n0')}==='idle'&&${state('#n3')}==='idle'`); await t.sleep(1600);
+            await hover(t, '#n4'); await t.until('a scene in other colours', "document.querySelector('#n4 .is-scene')"); await t.sleep(200);
+            if ((await t.shot('', { of: '#n4 .wing-icon' })).count(ACCENT)) t.fail('the scene kept the colours of another button');
+        }
+        if (t.b.view) await t.b.view(800, 600, 1);
     },
     async 'keys, and the name of the button'(t) {
         await t.open(`${button('data-text="x" data-done="In the clipboard"')}`, { head: HEAD });
