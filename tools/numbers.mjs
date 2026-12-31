@@ -3,7 +3,8 @@
  *   node tools/numbers.mjs            measures dist, writes docs/sizes.json and the tables
  *   node tools/numbers.mjs --check    writes nothing, fails when they are out of date
  * Sizes: every file of dist separately, gzip level 9, 1 kB = 1000 B. Results of races with other libraries come from docs/benchmarks.json:
- * status "measured", date, conditions (sentences: the computer, the system, the browsers, what was measured and how), columns and rows of the table.
+ * status "measured", date, conditions (sentences: the computer, the system, the browsers, what was measured and how), columns and rows of the table;
+ * later: scenes measured on another day, each { date, wingbeat: the version }. They get a mark and a note under the table.
  */
 import { gzipSync } from 'node:zlib';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -46,6 +47,7 @@ const EN = {
     head: ['Scene', 'Wingbeat', 'CSS, layers', 'CSS, one SVG', 'Lottie, SVG', 'Lottie, canvas', 'dotLottie', 'Skottie', 'PixiJS, canvas', 'Rive'], number: n => n.toLocaleString('en'),
     pending: 'Not measured yet in the final setup. The table will appear here when the results are in `docs/benchmarks.json`.', no: 'no', screen: '× screen', rest: 'The other three tables: Chrome on a 2× screen, Firefox on 1× and 2×',
     legend: 'Million CPU cycles per second above the same page standing still, median of five rounds. Less is better, the least is in bold. \\* with the still background taken out by hand. † fewer than 57 frames per second reached the screen.',
+    later: ({ date, wingbeat }, before) => ` ‡ added later: measured on ${date} with Wingbeat ${wingbeat}, all the contestants together. The other scenes are from ${before.date}, with Wingbeat ${before.wingbeat}.`,
     small: ['Character, 1× screen, Chrome', 'Download, gzip', 'First moving frame', 'Memory', 'Main thread'],
 };
 const PL = {
@@ -53,6 +55,7 @@ const PL = {
     head: ['Scena', 'Wingbeat', 'CSS, warstwy', 'CSS, jedno SVG', 'Lottie, SVG', 'Lottie, canvas', 'dotLottie', 'Skottie', 'PixiJS, canvas', 'Rive'], number: n => n.toLocaleString('pl').replace(/\s/g, ' '),
     pending: 'Jeszcze nie zmierzone w ostatecznych warunkach. Tabela pojawi się tutaj, gdy wyniki trafią do `docs/benchmarks.json`.', no: 'nie umie', screen: '×', rest: 'Pozostałe trzy tabele: Chrome przy gęstości 2×, Firefox przy 1× i 2×',
     legend: 'Miliony cykli procesora na sekundę ponad tę samą stronę bez ruchu, mediana z pięciu serii. Mniej znaczy lepiej, najmniejsza liczba jest pogrubiona. \\* z nieruchomym tłem wydzielonym ręcznie. † na ekran trafiało mniej niż 57 klatek na sekundę.',
+    later: ({ date, wingbeat }, before) => ` ‡ dodane później: zmierzone ${date} z Wingbeat ${wingbeat}, wszyscy uczestnicy razem. Pozostałe sceny są z ${before.date}, z Wingbeat ${before.wingbeat}.`,
     small: ['Postać, gęstość 1×, Chrome', 'Do pobrania, gzip', 'Pierwsza klatka ruchu', 'Pamięć', 'Główny wątek'],
 };
 const benchmarks = (words) => {
@@ -60,14 +63,15 @@ const benchmarks = (words) => {
     const ids = race.libraries.map(l => l.id), of = (list, id, more = () => true) => list.find(r => r.library === id && more(r));
     const cycles = (browser, dpr) => table(words.head, Object.entries(words.scenes).map(([scene, name]) => {
         const row = race.results.filter(r => r.browser === browser && r.dpr === dpr && r.scene === scene), least = Math.min(...row.filter(r => r.cycles && !r.dropped).map(r => r.cycles.median));
-        return [name, ...ids.map((id) => { const r = of(row, id); if (!r.cycles) return words.no; const n = words.number(r.cycles.median); return `${r.cycles.median === least ? `**${n}**` : n}${r.split ? '\\*' : ''}${r.dropped ? '†' : ''}`; })];
+        return [`${name}${race.later?.[scene] ? '‡' : ''}`, ...ids.map((id) => { const r = of(row, id); if (!r.cycles) return words.no; const n = words.number(r.cycles.median); return `${r.cycles.median === least ? `**${n}**` : n}${r.split ? '\\*' : ''}${r.dropped ? '†' : ''}`; })];
     }));
+    const before = { date: race.date, wingbeat: race.libraries.find(l => l.id === 'wingbeat').version }, legend = words.legend + Object.values(race.later ?? {}).map(l => words.later(l, before)).join('');
     const title = (browser, dpr) => `**${{ chrome: 'Chrome', firefox: 'Firefox' }[browser]}, ${dpr}${words.screen}**`;
     const small = table(words.small, race.libraries.map(({ id, name, version }) => {
         const r = of(race.results, id, x => x.browser === 'chrome' && x.dpr === 1 && x.scene === 'character');
         return [`${name}${version ? ` ${version}` : ''}`, `${words.number(of(race.download, id).kilobytes)} kB`, `${words.number(of(race.start, id, x => x.browser === 'chrome').ms.median)} ms`, `${r.memory} MB`, `${Math.round(r.main)} ms/s`];
     }));
-    return [title('chrome', 1), '', cycles('chrome', 1), '', words.legend, '', `<details><summary>${words.rest}</summary>`, '', ...[['chrome', 2], ['firefox', 1], ['firefox', 2]].flatMap(([b, d]) => [title(b, d), '', cycles(b, d), '']), '</details>', '', small].join('\n');
+    return [title('chrome', 1), '', cycles('chrome', 1), '', legend, '', `<details><summary>${words.rest}</summary>`, '', ...[['chrome', 2], ['firefox', 1], ['firefox', 2]].flatMap(([b, d]) => [title(b, d), '', cycles(b, d), '']), '</details>', '', small].join('\n');
 };
 const BLOCKS = {
     size: ['README.md', () => table(['What the pictures on the page use', 'Download, gzip'], pages.map(p => [p.name, `${kB(p.gzip)} kB`]))],

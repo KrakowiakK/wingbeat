@@ -82,10 +82,11 @@ Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na po
 
 ## Porównanie wydajności
 
-Siedem scen, każda zbudowana własnymi środkami danej biblioteki, w Chrome 159 i Firefoksie 162 bez karty graficznej, na MacBooku z M4 Max. Pomiar przeprowadził autor Wingbeat. Skrypty, ustawienia każdej biblioteki i każda pojedyncza wizyta są w [`bench/`](bench/).
+Siedem scen, każda zbudowana własnymi środkami danej biblioteki, w Chrome 159 i Firefoksie 162 bez karty graficznej, na MacBooku z M4 Max. Sześć z nich zmierzono 2026-12-30 z Wingbeat 0.1.0, siódmą, zmianę kształtu, 2026-12-31 z wersją 0.3.0. Pomiar przeprowadził autor Wingbeat. Skrypty, ustawienia każdej biblioteki i każda pojedyncza wizyta są w [`bench/`](bench/).
 
 - **Gdzie wygrywa.** Sześć scen, dwie przeglądarki i dwie gęstości ekranu dają 24 porównania. W 20 z nich Wingbeat wykonał najmniej pracy, a w 14 był pierwszy w każdej z pięciu serii. Różnica jest największa, gdy przesuwa się cały obraz (następny w kolejności potrzebował 1,6 do 3,2 raza więcej) i gdy rysuje się kreska (1,6 do 2,3 raza).
-- **Gdzie przegrywa.** Gdy prawie nic się nie rusza, CSS wykonał w Chrome o około jedną czwartą mniej pracy. W tłumie w Chrome na ekranie 1× PixiJS jest o kilka procent tańszy, postać w Firefoksie na ekranie 2× to remis z CSS. Na ekranie 1× postać wyprzedza CSS tylko o 6%. CSS i Lottie szybciej pokazują pierwszą klatkę ruchu, CSS zajmuje dużo mniej pamięci (Wingbeat w większości scen potrzebuje jej najwięcej ze wszystkich, do 300 MB w Firefoksie na ekranie 2×). Mierzona wersja 0.1.0 nie umiała zmieniać jednego kształtu w drugi, więc w siódmej scenie nie bierze udziału; `shape:` doszło później i nie było jeszcze porównane.
+- **Gdzie przegrywa.** Gdy prawie nic się nie rusza, CSS wykonał w Chrome o około jedną czwartą mniej pracy. W tłumie w Chrome na ekranie 1× PixiJS jest o kilka procent tańszy, postać w Firefoksie na ekranie 2× to remis z CSS. Na ekranie 1× postać wyprzedza CSS tylko o 6%. CSS i Lottie szybciej pokazują pierwszą klatkę ruchu, CSS zajmuje dużo mniej pamięci (Wingbeat w większości scen potrzebuje jej najwięcej ze wszystkich, do 300 MB w Firefoksie na ekranie 2×).
+- **Zmiana kształtu doszła później.** Wingbeat umie ją dopiero od wersji 0.3.0, więc tę scenę zmierzono innego dnia, wszystkich dziewięciu uczestników razem. Jej wiersze można porównywać tylko ze sobą. Wingbeat wykonał najmniej pracy we wszystkich 4 porównaniach, w każdej z pięciu serii; najtańszy z pozostałych potrzebował od 2,2 do 3,4 raza tyle co on ([szczegóły](bench/README.md#the-scene-morph-measured-on-its-own)).
 
 <!-- numbers:benchmarks-pl -->
 **Chrome, 1×**
@@ -98,9 +99,9 @@ Siedem scen, każda zbudowana własnymi środkami danej biblioteki, w Chrome 159
 | Prawie nieruchoma | 172 | **127** | 129 | 318 | 227\* | 211\* | 278\* | 257\* | 194\* |
 | Rysowana kreska | **292** | 948 | 984 | 728 | 632 | 713 | 2101 | 544 | 679 |
 | Panorama | **473** | 1143 | 1130 | 1562 | 1381 | 846 | 4031† | 1024 | 1410 |
-| Zmiana kształtu | nie umie | 926 | 985 | 886 | 735 | 662 | 2664 | **641** | 758 |
+| Zmiana kształtu‡ | **270** | 792 | 879 | 798 | 737 | 639 | 2682 | 629 | 752 |
 
-Miliony cykli procesora na sekundę ponad tę samą stronę bez ruchu, mediana z pięciu serii. Mniej znaczy lepiej, najmniejsza liczba jest pogrubiona. \* z nieruchomym tłem wydzielonym ręcznie. † na ekran trafiało mniej niż 57 klatek na sekundę.
+Miliony cykli procesora na sekundę ponad tę samą stronę bez ruchu, mediana z pięciu serii. Mniej znaczy lepiej, najmniejsza liczba jest pogrubiona. \* z nieruchomym tłem wydzielonym ręcznie. † na ekran trafiało mniej niż 57 klatek na sekundę. ‡ dodane później: zmierzone 2026-12-31 z Wingbeat 0.3.0, wszyscy uczestnicy razem. Pozostałe sceny są z 2026-12-30, z Wingbeat 0.1.0.
 
 <details><summary>Pozostałe trzy tabele: Chrome przy gęstości 2×, Firefox przy 1× i 2×</summary>
 
@@ -114,7 +115,7 @@ Miliony cykli procesora na sekundę ponad tę samą stronę bez ruchu, mediana z
 | Prawie nieruchoma | 181 | **140** | 226 | 358 | 284\* | 176\* | 295\* | 243\* | 313\* |
 | Rysowana kreska | **525** | 1861 | 1874 | 1476 | 1991 | 1919 | 4079† | 821 | 2022 |
 | Panorama | **846** | 3995† | 4032 | 5139 | 4302† | 2706 | 4024† | 3784 | 4315† |
-| Zmiana kształtu | nie umie | 2030 | 1972 | 1994 | 2381 | 2049 | 4062† | **1912** | 2399 |
+| Zmiana kształtu‡ | **600** | 2075 | 2132 | 2129 | 2447 | 2078 | 4015† | 1969 | 2519 |
 
 **Firefox, 1×**
 
@@ -126,7 +127,7 @@ Miliony cykli procesora na sekundę ponad tę samą stronę bez ruchu, mediana z
 | Prawie nieruchoma | **155** | 172 | 337 | 1270 | 393\* | 176\* | 395\* | 523\* | 554\* |
 | Rysowana kreska | **363** | 1626 | 1502† | 1468 | 971 | 1096 | 3579† | 829 | 939 |
 | Panorama | **598** | 985 | 3170 | 2101 | 1163 | 1212 | 4072† | 1026 | 1186 |
-| Zmiana kształtu | nie umie | 1161 | 1212 | 1609 | **975** | 1033 | 4120† | 1014 | 1090 |
+| Zmiana kształtu‡ | **423** | 953 | 872 | 1406 | 892 | 1026 | 3921† | 936 | 979 |
 
 **Firefox, 2×**
 
@@ -138,7 +139,7 @@ Miliony cykli procesora na sekundę ponad tę samą stronę bez ruchu, mediana z
 | Prawie nieruchoma | **210** | 217 | 570 | 1975 | 857\* | 278\* | 1360\* | 1187\* | 1181\* |
 | Rysowana kreska | **888** | 3628 | 3134 | 2684 | 1778 | 3116 | 4141† | 1410 | 1815 |
 | Panorama | **1033** | 2149 | 4113† | 5121 | 3941 | 4190 | 4019† | 3191 | 3973 |
-| Zmiana kształtu | nie umie | 1876 | **1811** | 2793 | 1888 | 3386 | 4101† | 2271 | 1919 |
+| Zmiana kształtu‡ | **842** | 2053 | 1812 | 3252 | 2041 | 3490 | 4031† | 2394 | 2181 |
 
 </details>
 

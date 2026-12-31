@@ -13,6 +13,7 @@ Why without a graphics card: this is the case Wingbeat is written for. With a ca
 - [What is measured and how](#what-is-measured-and-how)
 - [Noise](#noise)
 - [The race of 2026-12-30](#the-race-of-2026-12-30)
+- [The scene morph, measured on its own](#the-scene-morph-measured-on-its-own)
 - [Reading the results](#reading-the-results)
 
 ## Running it
@@ -22,7 +23,7 @@ You need a Mac (the meter asks the macOS kernel), Node 22 or newer, the command 
 ```bash
 cd bench
 npm install                    # about 160 MB
-npm run summary                # the tables of the published race, from results/2026-12-30.json; needs no npm install
+npm run summary                # the tables of the published race, from results/; needs no npm install
 ```
 
 **A short run**, under a minute: one scene, two contestants, Chrome.
@@ -40,6 +41,12 @@ All the contestants in that scene take about 3 minutes (leave out `--who`: a par
 ./series.sh --plan             # the list of the parts and what is already there
 ./series.sh --part 1/4         # only every fourth part; --limit 10: at most that many parts
 ./series.sh --table            # the table of what is already there
+```
+
+**One scene alone**, all its contestants, 5 rounds: 200 visits, about 45 minutes. `morph` was measured this way.
+
+```bash
+./series.sh --scenes morph --start "" --to results/latest-morph
 ```
 
 The result is `results/latest/race.json` (every visit separately) and `results/latest/race.txt` (the median, the smallest and the largest of the rounds). The pages are built once, at the beginning, so the whole series runs on one version of the engine; `results/latest/public/engine.txt` says which. For a new version use `--fresh` or `--to another/directory`.
@@ -89,7 +96,7 @@ node over-time.mjs firefox --density 2 --pages wingbeat-character,css-character 
 | `large` | three large, slow surfaces with gradients | many pixels |
 | `still` | 460 shapes that stand still and one small motion | whether you pay for what does not move |
 | `line` | eight strokes that draw themselves (trim path) | strokes |
-| `morph` | one outline changes into another | **Wingbeat 0.1.0 could not do it and does not take part**; `shape:`, added later, has no page here yet |
+| `morph` | five outlines change into others with the same commands | changing outlines. **Wingbeat takes part only since 0.3.0**, so this scene has [a measurement of its own](#the-scene-morph-measured-on-its-own) |
 | `parallax` | five full, rich layers slide at different speeds | almost the whole frame changes all the time |
 
 Between keyframes the motion is always x²(3−2x), which is exactly `cubic-bezier(1/3, 0, 2/3, 1)`. Lottie gets this curve as the handles of its keyframes, CSS as `animation-timing-function`, Rive as its interpolator, Wingbeat has it built in, and PixiJS computes the formula. Where a phase shift cuts a step in two, the part is still a cubic curve, so Lottie and Rive have it exactly too.
@@ -100,7 +107,7 @@ Common to all: every page announces its own files with `preload` or `moduleprelo
 
 | Contestant | Settings | Source |
 |---|---|---|
-| `wingbeat` | `data-motion` and `data-move` on the plain SVG, the files of `dist` without a bundler, `modulepreload` for `motion.js` and `painter.js` | [guide](../docs/guide.md) |
+| `wingbeat` | `data-motion` and `data-move` on the plain SVG, in `morph` with `shape:` and the other outlines in `<defs>`, the files of `dist` without a bundler, `modulepreload` for `motion.js` and `painter.js` | [guide](../docs/guide.md) |
 | `dotlottie` | `DotLottieWorker` from the main package (ThorVG on the CPU, not `/webgl` or `/webgpu`), WASM with SIMD through `isWasmSimdSupported()`, `useFrameInterpolation: true` (otherwise it shows only the whole frames of the file), `devicePixelRatio` given outright, because by default it draws at 75% of the extra density | README and `dist/index.d.ts` of the package, [performance](https://docs.lottiefiles.com/en/runtimes/distributions/js/v0.x/advanced/performance) |
 | `lottie-svg`, `lottie-canvas` | lottie-web, the builds `lottie_light` and `lottie_light_canvas`, subframes and quality as by default; canvas with `clearCanvas: false`, because the background covers the whole frame | README, [Renderer Settings](https://github.com/airbnb/lottie-web/wiki/Renderer-Settings) |
 | `skottie` | CanvasKit `bin/full` (the only build with Skottie; the npm package is compiled without SIMD), `MakeSWCanvasSurface`, `MakeManagedAnimation`; `seekFrame` returns the rectangle of changes, and only that is painted and sent; the context has `{alpha: false}` | README and `types/index.d.ts` of the package |
@@ -139,6 +146,8 @@ The result of 2026-12-30, the worst moment of every contestant:
 The pixels in `line` are one dot, 12 px across, and in Firefox only Wingbeat gets it wrong. At 2.2 s the eighth stroke has only just begun (0.03% of its length), so all there is to see is its round end. Wingbeat paints it too pale, and `lottie-canvas` in Chrome does not paint it yet.
 
 That check stops the motion, and Wingbeat then paints everything exactly, although in motion it skips shifts below 0.1 px. So there is also `in-motion.mjs`: a screenshot taken in motion, the moment that fits it best, and the same measure. In Chrome at density 2 the mean difference of Wingbeat in motion is 0.30 in `character`, 0.45 in `crowd` and 0.51 in `parallax`, with nothing beyond the edges: the same as when it stands still, within 0.1. In Firefox it is 0.27 in `crowd` (1 pixel beyond the edges) and 0.08 in `parallax`. Skottie, which does not keep up in `parallax` at density 2, shows a wrong picture there: 5.3, and about 159,000 pixels beyond the edges. A lowered quality would show in the measurement too: `measure.mjs` saves the density of every canvas and Wingbeat's [quality level](../docs/internals.md#quality-levels), and the table then says `QUALITY LOWERED` or `COARSER CANVAS`. Level 0 is the ordinary state without a graphics card: full density up to 2, and 60 frames.
+
+Wingbeat in `morph` was checked on 2026-12-31, with the code of 0.3.0, at both densities, stopped and in motion. Its largest `mean` is 0.32 in Chrome and 0.03 in Firefox, and nothing lies beyond the edges. The other eight were checked again next to it, and they stay within the table above.
 
 ## What is measured and how
 
@@ -194,14 +203,14 @@ Memory jumps between visits by about 50 MB in Firefox and by 20–40 MB in Chrom
 | Size | 1860 visits, 5 rounds, 5 hours, one night |
 | Load of the computer | 5–33, half of the time above 11 |
 
-`npm run summary` prints all the tables. Wingbeat used the fewest cycles in 20 of the 24 tables it is in (six scenes, two browsers, two densities). In 14 of those 20 it was first in all five rounds; in the other six at least one contestant was cheaper in at least one round. Where it does not win:
+`npm run summary` prints all the tables, those of `morph` from [the later measurement](#the-scene-morph-measured-on-its-own). In the race of 2026-12-30 Wingbeat used the fewest cycles in 20 of the 24 tables it is in (six scenes, two browsers, two densities). In 14 of those 20 it was first in all five rounds; in the other six at least one contestant was cheaper in at least one round. Where it does not win:
 
 - In `still` in Chrome `css` needs about a quarter less. `css-svg` does too at density 1, and at density 2 `dotlottie-split` is level with Wingbeat. One small motion is what the browser does well by itself.
 - In `crowd` in Chrome at density 1 `pixi` is the cheapest, by a few per cent. The table shows it level with `wingbeat` and `css-svg` (649, 652 and 665 M cycles/s), but it charges `pixi` for work that was ours: see below.
 - In `character` in Firefox at density 2 `css`, `css-svg`, `dotlottie-split` and `wingbeat` cost the same.
 - `css`, `css-svg` and lottie-web show the first frame of motion sooner (measured in two scenes, at density 1) and download less, apart from `lottie-canvas` in `crowd`, which downloads 2 KB more.
 - Wingbeat takes the most memory of all in 10 of the 24 tables: up to about 300 MB above the still page in Firefox at density 2, and up to 167 MB in Chrome at density 2. Its startup is among the most expensive ones nearly everywhere.
-- In `morph` it does not take part.
+- In `morph` it did not take part: 0.1.0 could not turn one shape into another. The other eight ran without it, and their visits are still in the file.
 
 **A mistake of ours that cost PixiJS.** The page of `pixi` gets its poses from our script, and in the race that script worked out the keyframes of every element again in every frame. We found it after the race. Here it does that once. In `crowd`, with 150 moving elements, the old page did 13% more instructions than this one in Chrome and 7% more in Firefox (5% and 2% at density 2). In cycles it was 3–5% in Chrome at density 1, from 11 visits of each; the other cases have too few visits to say. The other scenes have at most 13 moving elements, so there it is next to nothing. The published tables are left as they were measured, so the rows of `pixi` in `crowd` are too high by that much. The visits of the comparison are in `results/2026-12-30-pixi.json`, with the old page as `pixi-raced`; compare them only with each other, because the load was different.
 
@@ -226,13 +235,39 @@ The file is a shortened copy of the raw output, with the fields renamed. Left ou
 
 Two more differences from what you will build today, both small. The engine was the development copy: the same code, but with other texts of messages, with comments in `motion.css`, which makes 1 KB more, and with an import of `motion.css` in `motion.js`, which the page mapped to an empty module. And the libraries were bundled together with a few settings that did not race, so their scripts were divided a little differently: dotLottie downloaded 11 KB more than it does now, the others less than 1 KB.
 
+## The scene morph, measured on its own
+
+Wingbeat learned to turn one shape into another in 0.3.0, after the race. So `morph` was measured again on 2026-12-31, with all its nine contestants together, in the same rounds, with the pages that the scripts in this folder build. **The other six scenes are from 2026-12-30, with Wingbeat 0.1.0.** Compare the numbers of `morph` only with each other: it was another day, another load and another version of the engine, and the rows that `morph` had on 2026-12-30 are not a part of any table here.
+
+| | |
+|---|---|
+| Computer, browsers, Node, libraries | the same versions as on 2026-12-30 |
+| Wingbeat | 0.3.0, the code of `dist` at commit `a37117b` |
+| Size | 200 visits, 5 rounds, about 40 minutes, in [`results/2026-12-31-morph.json`](results/2026-12-31-morph.json) |
+| Load of the computer | 7–20, half of the time above 11 |
+
+Millions of cycles per second above the page without motion, the median and the range of the rounds:
+
+| | `wingbeat` | The cheapest of the others | Its `× wb` | `fps` of `wingbeat` | Memory of `wingbeat` |
+|---|---:|---:|---:|---:|---:|
+| Chrome, density 1 | 270 [210–442] | `pixi` 629 [611–677] | 2.26 [1.52–2.99] | 60 | 43 MB |
+| Chrome, density 2 | 600 [502–653] | `pixi` 1,969 [1,943–2,052] | 3.39 [2.99–3.87] | 59.9 | 120 MB |
+| Firefox, density 1 | 423 [283–670] | `css-svg` 872 [723–1,305] | 2.15 [1.30–3.09] | 59.4 | 95 MB |
+| Firefox, density 2 | 842 [652–1,245] | `css-svg` 1,812 [1,740–2,085] | 2.19 [1.42–3.20] | 60 | 268 MB |
+
+Wingbeat used the fewest cycles in all 4 tables, and it was first in all five rounds of each. It took the most memory of all in one of them (Firefox, density 2), and its page downloads 86 KB.
+
+What the scene does not show: every outline has the same commands as the one it turns into, so all the contestants, Wingbeat among them, move the points one by one. How Wingbeat pairs outlines that do not match is not a part of the race, because the other libraries leave that to the author.
+
+`results/2026-12-30.json` still has the visits of `morph` without Wingbeat. `npm run summary` reads both files, and a later visit takes the place of an earlier one with the same scene, contestant, browser, density and round.
+
 ## Reading the results
 
 - **The author of Wingbeat ran the race.** He chose the scenes, wrote the pages of the other libraries from their documentation, and went on improving the engine between the trial runs and the race. Take it as a claim to check, and not as an independent test.
 - **One fast Mac.** A weak laptop has fewer cores, less cache and another ratio between them. We have not measured there.
 - **Other work ran on the same Mac during the night.** Above a load of about 4 our own rule is to trust the instructions and not the milliseconds, and the load was above 4 all the time. The rounds are interleaved and everybody runs next to everybody else, so it should not favour anyone, but it widens the ranges.
 - **Wingbeat skips work that nobody would see.** It does not repaint a part that has moved by less than 0.1 px, and does not send a frame in which nothing visible has changed. The other libraries draw every frame. Fewer frames in a slow scene therefore do not have to mean stutter; the table says `skips frames without a visible change` when the painter counted 60 frames but some of them changed nothing.
-- **Who does not keep up looks cheaper.** Fewer frames are less work, so the table writes `drops frames` and puts such a contestant at the end. Compare at most the cycles per frame there. Skottie drops frames in 19 of its 28 tables. `css-svg` does in four, all in Firefox (11–12 frames in `large` and `parallax` at density 2), `lottie-canvas` and `rive` in three each, in Chrome at density 2, and `css`, `dotlottie` and `lottie-svg` in one each.
+- **Who does not keep up looks cheaper.** Fewer frames are less work, so the table writes `drops frames` and puts such a contestant at the end. Compare at most the cycles per frame there. In the race of 2026-12-30 Skottie dropped frames in 19 of its 28 tables. `css-svg` did in four, all in Firefox (11–12 frames in `large` and `parallax` at density 2), `lottie-canvas` and `rive` in three each, in Chrome at density 2, and `css`, `dotlottie` and `lottie-svg` in one each.
 - **PixiJS runs its fallback renderer.** Its documentation calls the canvas renderer a last resort; the main one needs a graphics card and by design does not start here. The race says nothing about PixiJS in its usual conditions.
 - **The start is the first frame of motion, not the first picture.** `wingbeat`, `css` and `css-svg` have a finished drawing in the HTML that shows up at once; the canvases are empty until the start.
 - **Without a window.** The order of the contestants and the work of the CPU carry over to an ordinary window. How smooth it feels does not.

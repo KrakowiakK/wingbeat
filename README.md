@@ -82,10 +82,11 @@ Measured on `dist` by `npm run numbers`, every file compressed separately with g
 
 ## Benchmarks
 
-Seven scenes, each built with every library's own tools, in Chrome 159 and Firefox 162 without a graphics card, on a MacBook with an M4 Max. The author of Wingbeat ran the test. The scripts, the settings of every library and every single visit are in [`bench/`](bench/).
+Seven scenes, each built with every library's own tools, in Chrome 159 and Firefox 162 without a graphics card, on a MacBook with an M4 Max. Six of them were measured on 2026-12-30 with Wingbeat 0.1.0, the seventh, shape morph, on 2026-12-31 with 0.3.0. The author of Wingbeat ran the test. The scripts, the settings of every library and every single visit are in [`bench/`](bench/).
 
 - **Where it wins.** Six scenes, two browsers and two screen densities make 24 comparisons. Wingbeat did the least work in 20 of them, and in 14 it was first in every one of the five rounds. The gap is widest when the whole picture slides (the next best needed 1.6 to 3.2 times as much) and when lines are drawn (1.6 to 2.3 times).
-- **Where it loses.** When almost nothing moves, CSS did about a quarter less work in Chrome. In the crowd in Chrome on a 1× screen PixiJS is a few per cent cheaper, the character in Firefox on a 2× screen is level with CSS. On a 1× screen the character is only 6% ahead of CSS. CSS and Lottie show the first moving frame sooner, CSS takes far less memory (Wingbeat needs the most of all in most scenes, up to 300 MB in Firefox on a 2× screen). The version in the race, 0.1.0, could not turn one shape into another, so it does not take part in the seventh scene; `shape:` came later and has not raced yet.
+- **Where it loses.** When almost nothing moves, CSS did about a quarter less work in Chrome. In the crowd in Chrome on a 1× screen PixiJS is a few per cent cheaper, the character in Firefox on a 2× screen is level with CSS. On a 1× screen the character is only 6% ahead of CSS. CSS and Lottie show the first moving frame sooner, CSS takes far less memory (Wingbeat needs the most of all in most scenes, up to 300 MB in Firefox on a 2× screen).
+- **Shape morph was added later.** Wingbeat can do it only since 0.3.0, so this scene was measured on another day, all its nine contestants together. Compare its rows only with each other. Wingbeat did the least work in all 4 comparisons, in every one of the five rounds; the cheapest of the others needed 2.2 to 3.4 times as much ([details](bench/README.md#the-scene-morph-measured-on-its-own)).
 
 <!-- numbers:benchmarks -->
 **Chrome, 1× screen**
@@ -98,9 +99,9 @@ Seven scenes, each built with every library's own tools, in Chrome 159 and Firef
 | Mostly still | 172 | **127** | 129 | 318 | 227\* | 211\* | 278\* | 257\* | 194\* |
 | Line drawing | **292** | 948 | 984 | 728 | 632 | 713 | 2,101 | 544 | 679 |
 | Parallax | **473** | 1,143 | 1,130 | 1,562 | 1,381 | 846 | 4,031† | 1,024 | 1,410 |
-| Shape morph | no | 926 | 985 | 886 | 735 | 662 | 2,664 | **641** | 758 |
+| Shape morph‡ | **270** | 792 | 879 | 798 | 737 | 639 | 2,682 | 629 | 752 |
 
-Million CPU cycles per second above the same page standing still, median of five rounds. Less is better, the least is in bold. \* with the still background taken out by hand. † fewer than 57 frames per second reached the screen.
+Million CPU cycles per second above the same page standing still, median of five rounds. Less is better, the least is in bold. \* with the still background taken out by hand. † fewer than 57 frames per second reached the screen. ‡ added later: measured on 2026-12-31 with Wingbeat 0.3.0, all the contestants together. The other scenes are from 2026-12-30, with Wingbeat 0.1.0.
 
 <details><summary>The other three tables: Chrome on a 2× screen, Firefox on 1× and 2×</summary>
 
@@ -114,7 +115,7 @@ Million CPU cycles per second above the same page standing still, median of five
 | Mostly still | 181 | **140** | 226 | 358 | 284\* | 176\* | 295\* | 243\* | 313\* |
 | Line drawing | **525** | 1,861 | 1,874 | 1,476 | 1,991 | 1,919 | 4,079† | 821 | 2,022 |
 | Parallax | **846** | 3,995† | 4,032 | 5,139 | 4,302† | 2,706 | 4,024† | 3,784 | 4,315† |
-| Shape morph | no | 2,030 | 1,972 | 1,994 | 2,381 | 2,049 | 4,062† | **1,912** | 2,399 |
+| Shape morph‡ | **600** | 2,075 | 2,132 | 2,129 | 2,447 | 2,078 | 4,015† | 1,969 | 2,519 |
 
 **Firefox, 1× screen**
 
@@ -126,7 +127,7 @@ Million CPU cycles per second above the same page standing still, median of five
 | Mostly still | **155** | 172 | 337 | 1,270 | 393\* | 176\* | 395\* | 523\* | 554\* |
 | Line drawing | **363** | 1,626 | 1,502† | 1,468 | 971 | 1,096 | 3,579† | 829 | 939 |
 | Parallax | **598** | 985 | 3,170 | 2,101 | 1,163 | 1,212 | 4,072† | 1,026 | 1,186 |
-| Shape morph | no | 1,161 | 1,212 | 1,609 | **975** | 1,033 | 4,120† | 1,014 | 1,090 |
+| Shape morph‡ | **423** | 953 | 872 | 1,406 | 892 | 1,026 | 3,921† | 936 | 979 |
 
 **Firefox, 2× screen**
 
@@ -138,7 +139,7 @@ Million CPU cycles per second above the same page standing still, median of five
 | Mostly still | **210** | 217 | 570 | 1,975 | 857\* | 278\* | 1,360\* | 1,187\* | 1,181\* |
 | Line drawing | **888** | 3,628 | 3,134 | 2,684 | 1,778 | 3,116 | 4,141† | 1,410 | 1,815 |
 | Parallax | **1,033** | 2,149 | 4,113† | 5,121 | 3,941 | 4,190 | 4,019† | 3,191 | 3,973 |
-| Shape morph | no | 1,876 | **1,811** | 2,793 | 1,888 | 3,386 | 4,101† | 2,271 | 1,919 |
+| Shape morph‡ | **842** | 2,053 | 1,812 | 3,252 | 2,041 | 3,490 | 4,031† | 2,394 | 2,181 |
 
 </details>
 

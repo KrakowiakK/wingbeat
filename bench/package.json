@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node build.mjs",
     "series": "./series.sh",
-    "summary": "node summary.mjs results/2026-12-30.json"
+    "summary": "node summary.mjs results/2026-12-30.json results/2026-12-31-morph.json"
   },
   "dependencies": {
     "@lottiefiles/dotlottie-web": "0.86.0",
