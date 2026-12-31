@@ -1490,6 +1490,17 @@ const TESTS = {
             quiet(b);
         }
     },
+    async 'data-draw="#id" and data-along: a guide in another <svg> counts in its own coordinates, however large that one is shown'(b) {
+        const step = 'data-every="10" data-keys="0 linear; 100"';
+        const inner = `<g data-move="keys" ${step} data-draw="#way"><rect x="20" y="95" width="360" height="50" fill="#0a5"/></g><g data-move="path" ${step} data-along="#way"><circle r="12" fill="#fd0"/></g>`;
+        const way = '<g transform="translate(0 20)"><path id="way" d="M20 100C120 70 260 140 380 100" fill="none"/></g>';
+        await start(b, dark(`<defs>${way}</defs>${inner}`)); await load(b); await staged(b); await seek(b, 3); const own = await b.shot();
+        for (const size of ['width="0" height="0"', 'viewBox="0 0 400 300" width="0" height="0"', 'viewBox="0 0 400 300" width="100" height="90"', 'viewBox="-50 0 800 300" width="1600" height="600"']) {
+            await start(b, `${dark(inner)}<svg ${size} style="position:absolute;left:0;top:700px">${way}</svg>`); await load(b); await staged(b); await seek(b, 3);
+            await near(b, own, await b.shot(), .1, .001, size);
+            quiet(b);
+        }
+    },
     async 'data-draw: draws on a signal and goes back, and without motion the whole shows'(b) {
         const inner = '<path data-move="cue" data-cue="draw" data-every=".3" data-draw d="M40 60H360" stroke="#fd0" stroke-width="20"/><path data-move="scroll" data-draw="left" d="M40 120H360" stroke="#0a5" stroke-width="20"/><path data-move="keys" data-every="3" data-keys="0 draw:0; 50 draw:100; 100 wipe:100" data-draw d="M40 180H360" stroke="#00e" stroke-width="20"/>';
         const ends = (row, color) => [[80, row * 1.5, color], [520, row * 1.5, color]];

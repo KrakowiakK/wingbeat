@@ -448,9 +448,10 @@ const attrMatrix = once((el) => {
     return m === IDENTITY ? null : m;
 });
 const inset = (el) => mul([1, 0, 0, 1, el.x.baseVal.value, el.y.baseVal.value], el.viewBox.baseVal?.width ? fit(el, el.width.baseVal.value, el.height.baseVal.value, 1).view : IDENTITY);
+/** From el up to svg; a guide in another picture of the page counts in the coordinates of that one, however large it is shown. */
 const place = (el, svg) => {
     let m = IDENTITY;
-    for (let e = el; e && e !== svg; e = e.parentElement) { const own = attrMatrix(e); if (own) m = mul(own, m); }
+    for (let e = el; e?.ownerSVGElement && e !== svg; e = e.parentElement) { const own = attrMatrix(e); if (own) m = mul(own, m); }
     return m;
 };
 const IDENTITY = [1, 0, 0, 1, 0, 0];
