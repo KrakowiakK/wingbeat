@@ -2098,6 +2098,67 @@ const TESTS = {
         }
         if (bad.length) fail(bad.join('; '));
     },
+    async 'an effect behind a window or in a group that turns and grows: the trimmed canvas shows the same as one over the whole picture'(b) {
+        // SEED and ROUNDS look for more: SEED=7 ROUNDS=40.
+        let seed = Number(process.env.SEED || 5);
+        const rounds = Number(process.env.ROUNDS || 3);
+        const rnd = () => { seed = Math.imul(seed ^ seed >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0; return ((seed ^ seed >>> 13) >>> 0) / 2 ** 32; };
+        const real = (from, to) => +(from + (to - from) * rnd()).toFixed(1), pick = list => list[Math.floor(rnd() * list.length)];
+        const rect = ([x, y, w, h]) => `x="${x}" y="${y}" width="${w}" height="${h}"`;
+        const zone = (most) => { const [w, h] = [real(15, most), real(15, most)]; return [real(-10, 240 - w), real(-10, 180 - h), w, h]; };
+        const blots = () => Array.from({ length: 9 }, (_, i) => `<rect ${rect(zone(60))} fill="${pick(['#fd0', '#e33', '#0a7', '#36f', '#fff'])}" ${i > 7 && rnd() < .3 ? 'data-move="float" data-by="9" data-every="3"' : ''}/>`).join('');
+        const glass = () => { const z = zone(rnd() < .3 ? 150 : 70); return `<rect data-move="lens" ${rect(z)} rx="${real(0, Math.min(z[2], z[3]) / 2)}" data-by="${real(.3, 2)}" data-zoom="${real(1, 2)}" ${rnd() < .3 ? `data-blur="${real(1, 3)}"` : ''} fill="none"/>`; };
+        const effects = {
+            lens: glass, wide: () => glass().replace(/ width="[^"]*" height="[^"]*"/, ' width="190" height="16"'),
+            water: () => `<rect data-move="water" data-squash="${real(.5, 1.5)}" x="0" y="${real(70, 140)}" width="240" height="180" fill="none"/>`,
+            mesh: () => `<rect data-move="mesh" ${rect(zone(170))} fill="none"/>`,
+            fog: () => `<rect data-move="fog" data-by=".9" data-colors="#fff" ${rect(zone(170))} fill="none"/>`,
+        };
+        const plain = id => inner => inner;
+        const windows = [
+            id => inner => `<mask id="${id}" maskUnits="userSpaceOnUse" ${rect(zone(80))}><rect x="-99" y="-99" width="500" height="500" fill="#fff"/></mask><g mask="url(#${id})">${inner}</g>`,
+            id => inner => `<linearGradient id="${id}s"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient><mask id="${id}"><rect ${rect(zone(80))} fill="url(#${id}s)"/></mask><g mask="url(#${id})">${inner}</g>`,
+            id => inner => `<clipPath id="${id}"><rect ${rect(zone(80))} rx="9"/></clipPath><g clip-path="url(#${id})">${inner}</g>`,
+        ];
+        const pose = () => `x:${real(-60, 60)} y:${real(-40, 40)} turn:${real(-180, 180)} ${pick([`s:${real(.3, 1.4)}`, `sx:${real(.3, 1.4)} sy:${real(.3, 1.4)}`, ''])}`;
+        const carriers = [
+            () => inner => `<g data-move="keys" data-every="8" data-keys="0 ${pose()}; 40 ${pose()}; 100 ${pose()}">${inner}</g>`,
+            () => inner => `<g data-move="keys" data-keys="0 turn:90 ${pick(['', 'sx:1.4', 'sy:1.4 x:300'])}" data-origin="120 90">${inner}</g>`,
+            () => inner => `<g transform="rotate(${real(0, 90)} 120 90) scale(${real(.5, 1)} 1)"><g data-move="sway" data-by="60">${inner}</g></g>`,
+            () => inner => `<g data-move="spin" data-origin="120 90"><g data-move="pulse" data-by=".4">${inner}</g></g>`,
+        ];
+        const corners = [[0, 0], [239, 179]].map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="none" data-move="float" data-by="0"/>`).join(''); // the second canvas has to cover everything
+        const bad = new Map();
+        let trimmed = 0;
+        for (const dpr of [1, 2]) {
+            await b.view(1000, 700, dpr);
+            for (let round = 0; round < rounds; round += 1) {
+                const part = Array.from({ length: 6 }, (_, i) => {
+                    const at = seed, kind = pick(['lens', 'lens', 'wide', 'water', 'mesh', 'fog']);
+                    const [through, carried] = [i % 3 === 1 ? plain : pick(windows), i % 3 ? pick(carriers) : plain];
+                    const how = [blots(), effects[kind](), through, carried(), seed];
+                    return [`${dpr}x, ${round}.${i} ${kind}, seed ${at}`, k => { seed = how[4]; return how[0] + through(`w${i}${k}`)(how[3](how[1])); }];
+                });
+                const after = seed;
+                const spots = part.map((_, i) => [0, 1].map(k => [(i * 2 + k) % 4 * 240, Math.floor(i / 2) * 180, 240, 180]));
+                await start(b, part.map(([, draw], i) => [0, 1].map(k => `<svg data-motion viewBox="0 0 240 180" style="position:absolute;left:${spots[i][k][0]}px;top:${spots[i][k][1]}px;width:240px;height:180px"><rect x="-9" y="-9" width="260" height="200" fill="#0a1020"/>${draw(k)}${k ? corners : ''}</svg>`).join('')).join(''));
+                seed = after;
+                await b.run("import('/motion/ui/lens.js').then(()=>1)"); await load(b); await staged(b, part.length * 2);
+                trimmed += await b.run("[...document.querySelectorAll('canvas')].filter(c=>c.offsetWidth*c.offsetHeight<240*180).length");
+                for (const t of [.9, 3.7, 6.3]) {
+                    await b.run(`(document.querySelectorAll('svg[data-motion]').forEach(s=>api.seek(s,${t})),api.stats().then(()=>1))`); await sleep(120); // stats: every painter has done all it was asked for before
+                    const shot = await b.shot();
+                    const out = await b.run(`(async()=>{const i=new Image();i.src='data:image/png;base64,${shot}';await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return ${JSON.stringify(spots)}.map(two=>{const [a,b]=two.map(r=>g.getImageData(...r.map(v=>v*${dpr})).data);let n=0;for(let p=0;p<a.length;p++)n+=Math.abs(a[p]-b[p])>24;return n})})()`);
+                    out.forEach((n, i) => { if (n > 9) bad.set(part[i][0], Math.max(n, bad.get(part[i][0]) || 0)); });
+                    if (process.env.SHOTS && out.some(n => n > 9)) writeFileSync(`${process.env.SHOTS}/${b.kind}-trimmed-${dpr}-${round}-${t}.png`, Buffer.from(shot, 'base64'));
+                }
+                quiet(b);
+            }
+        }
+        await b.view(1000, 700, 1);
+        if (bad.size) fail(`${bad.size} differ: ${[...bad].map(one => one.join(': ')).join('; ')}`);
+        if (trimmed < rounds * 6) fail(`only ${trimmed} canvases were trimmed`);
+    },
     async 'a fast stretch of motion is not cut off: a flight with a long pause, a turn on the spot, back, and tilting after the cursor'(b) {
         // The reference is the same shape drawn straight in that pose. Outside a short segment the motion does not reach there at all.
         const lot = '<path id="flight" d="M20 60H380" fill="none"/><path id="corner" d="M60 290V120H20" fill="none"/>';

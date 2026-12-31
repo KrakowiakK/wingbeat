@@ -475,6 +475,8 @@ const spread = ([x0, y0, x1, y1], [a, b, c, d, e, f]) => {
     const [t, u, v, w] = [b * x0, b * x1, d * y0, d * y1];
     return [Math.min(p, q) + Math.min(r, s) + e, Math.min(t, u) + Math.min(v, w) + f, Math.max(p, q) + Math.max(r, s) + e, Math.max(t, u) + Math.max(v, w) + f];
 };
+/** How many times a transform stretches things in one direction at most, and in one at least. */
+const stretch = ([a, b, c, d]) => { const [p, q] = [Math.hypot(a + d, b - c) / 2, Math.hypot(a - d, b + c) / 2]; return [p + q, Math.abs(p - q)]; };
 const edges = ({ x, y, w, h }) => [x, y, x + w, y + h];
 const overlap = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
 const find = (svg, ref) => { try { return svg.querySelector(ref) || document.querySelector(ref); } catch { return null; } }; // an invalid selector points to nothing
@@ -931,10 +933,9 @@ async function dissect(svg, effects, pen) {
             turns ||= nodes[i].kind === 'spin' || (nodes[i].kind === 'path' && nodes[i].turn);
         }
         if (node < 0) return null;
-        const { rest: [a, b, c, d, e, f], density = 1 } = nodes[node];
-        const half = (a * a + b * b + c * c + d * d) / 2;
-        const gap = Math.sqrt(Math.max(0, half * half - (a * d - b * c) ** 2));
-        const [long, short] = [Math.sqrt(half + gap), Math.sqrt(Math.max(0, half - gap))];
+        const { rest, density = 1 } = nodes[node];
+        const [a, b, c, d, e, f] = rest;
+        const [long, short] = stretch(rest);
         const flat = short > 0 && (side === 'stroke' ? long / short > 1.01 : turns && long / short > 1.2); // the pen that outlines a changing shape is round
         if (!flat && density === 1) return null;
         const k = density * long;
@@ -1254,6 +1255,10 @@ function reach(piece, nodes) {
     let box = piece.fx ? piece.zone : spread(edges(piece), piece.frame || IDENTITY);
     if (piece.spare) box = box.map((v, i) => (i < 2 ? v - piece.spare : v + piece.spare));
     if (piece.fx === 'water') box = [box[0], box[1] - (box[3] - box[1]) * (piece.squash || 1) - 60, box[2], box[3]]; // what it reflects has to be on the canvas
+    // An effect goes where its group carries its middle and may grow with it, but it does not turn, and some do not go at all: aurora, fog, mesh, water.
+    const [around, x, y] = [box, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    let size = 1;
+    if (piece.fx) box = [x, y, x, y];
     for (let i = piece.node, rider = null; i >= 0; i = nodes[i].parent) {
         const n = nodes[i];
         if (n.when) continue;
@@ -1284,9 +1289,13 @@ function reach(piece, nodes) {
             if (below) { const steep = Math.atan(by * (7.5 * (n.waves ?? 1) + 1.6) / (n.box[3 - k] || 1)) * 180 / Math.PI; box = [-1, -.5, 0, .5, 1].map(q => spread(box, pose({ turn: q * steep }, spot(below)))).reduce(join); }
             continue;
         }
-        box = path(n, nodes).reduceRight((from, runs) => runs.flat().reduce((sum, m) => join(sum, spread(from, m)), EMPTY), box);
+        box = path(n, nodes).reduceRight((from, runs) => {
+            const all = runs.flat();
+            if (piece.fx) size *= all.reduce((most, m) => Math.max(most, stretch(m)[0]), 1);
+            return all.reduce((sum, m) => join(sum, spread(from, m)), EMPTY);
+        }, box);
     }
-    return box;
+    return piece.fx ? join(around, box.map((v, i) => v + (around[i] - [x, y][i % 2]) * size)) : box;
 }
 /** The motions of a piece, starting from the furthest ancestor. */
 const above = (p, nodes) => { const list = []; for (let i = p.node; i >= 0; i = nodes[i].parent) list.unshift(nodes[i]); return list; };
@@ -2061,7 +2070,8 @@ class Scene {
             const cut = async () => {
                 ({ background, pieces, nodes, panes } = await dissect(svg, pixels, pen));
                 // A window has to know only the area that something inside it reaches.
-                const seen = (p) => { p.span = reach(p, nodes); return views(p).reduce((b, o) => { const c = overlap(b, o.box); o.span = join(o.span, c); return c; }, p.span); };
+                // An effect is counted from its whole frame, and glass and water show what lies beside the window: all of that has to be on the canvas.
+                const seen = (p) => { p.span = reach(p, nodes); const shown = views(p).reduce((b, o) => { const c = overlap(b, o.box); o.span = join(o.span, c); return c; }, p.span); return p.fx ? p.span : shown; };
                 moving = pieces.map(seen).reduce(join, EMPTY);
                 panes = panes.filter(o => !o.gone && o.span !== EMPTY);
                 sheet = null;
