@@ -85,11 +85,9 @@ export function icon(box, picture, { signal, engine, calm, look }, { scene, show
         room = giver.give();
         own.append(room);
         svg = room.firstElementChild;
-        for (const layer of [...room.children].slice(1)) {
-            const { left, top } = layer.getBoundingClientRect();
-            const off = v => Math.round(v * devicePixelRatio) / devicePixelRatio - v;
-            Object.assign(layer.style, { left: `${parseFloat(layer.style.left) + off(left)}px`, top: `${parseFloat(layer.style.top) + off(top)}px` });
-        }
+        const snap = v => Math.round(v * devicePixelRatio) / devicePixelRatio;
+        const here = own.getBoundingClientRect();
+        for (const { style } of [...room.children].slice(1)) for (const side of ['left', 'top']) style[side] = `${snap(parseFloat(style[side])) + snap(here[side]) - here[side]}px`;
     };
     /** The plain SVG and the scene change places in one frame, and only when the scene shows the state of this moment. */
     const reveal = (mine) => {
