@@ -2548,6 +2548,60 @@ const TESTS = {
         } finally { await b.calm?.(false); }
         await b.run('(api.pause(false),1)');
     },
+    async 'a number set by the page leads any motion: in the first frame, softly and at once, when paused, without motion and after a worker\'s failure'(b) {
+        const square = (at, more = '') => `<rect x="20" y="${at}" width="40" height="40" fill="#fd0" ${more}/>`;
+        // A slider, a strip that goes round, a flight, a line, two in turn, a quarter of a turn, and one that waits for another number.
+        const led = `${square(10, 'data-move="keys" data-lead="volume" data-keys="0; 100 x:300"')}
+            <g clip-path="url(#slot)"><g data-move="keys" data-lead="digit loop" data-keys="0; 100 y:-120"><path d="M340 100h40v60h-40zM340 220h40v60h-40z" fill="#e00"/><path d="M340 160h40v60h-40z" fill="#00e"/></g></g>
+            <path id="way" d="M40 90H240" fill="none"/>${square(70, 'data-move="path" data-along="#way" data-lead="volume"').replace('x="20"', 'x="20" id="flyer"')}
+            <path d="M20 280H320" fill="none" stroke="#fff" stroke-width="20" data-move="keys" data-draw data-lead="volume"/>
+            <g data-move="keys" data-lead="volume" data-each=".5" data-keys="0; 50 x:200; 100 x:200">${square(120)}${square(165)}</g>
+            <rect x="80" y="220" width="60" height="16" fill="#0a5" data-move="spin" data-by="-90" data-origin="80 236" data-lead="volume"/>${square(215, 'data-move="keys" data-lead="other" data-keys="0; 100 x:300"')}`;
+        const page = (mode = '') => dark(`<clipPath id="slot"><rect x="330" y="100" width="60" height="60"/></clipPath>${led}`).replace('data-motion', `data-motion="${mode}"`);
+        const at = (x, y, color) => [Math.round(x * 1.5), Math.round(y * 1.5), color];
+        const zero = [at(40, 30, YELLOW), at(340, 30, NIGHT), at(360, 130, RED), at(40, 90, YELLOW), at(30, 280, NIGHT), at(40, 140, YELLOW), at(40, 185, YELLOW), at(120, 228, GREEN), at(40, 235, YELLOW)];
+        const half = [at(190, 30, YELLOW), at(40, 30, NIGHT), at(360, 130, BLUE), at(140, 90, YELLOW), at(150, 280, WHITE), at(190, 280, NIGHT), at(240, 140, YELLOW), at(40, 185, YELLOW), at(40, 235, YELLOW)];
+        const full = [at(340, 30, YELLOW), at(40, 30, NIGHT), at(360, 130, RED), at(240, 90, YELLOW), at(310, 280, WHITE), at(240, 140, YELLOW), at(240, 185, YELLOW), at(120, 228, NIGHT), at(72, 200, GREEN), at(40, 235, YELLOW)];
+        const lead = (volume, digit, time) => `api.lead(document.querySelector('svg'),{volume:${volume},digit:${digit}},{time:${time}})`;
+        const slow = lead(.5, .5, 60); // a minute: whoever finds it on its way there has not gone at once
+        const soon = `import('/motion/motion.js').then(m=>{window.api=m;`;
+        const ways = {
+            'before the build': async () => { await b.run(`${soon}${slow}})`); await staged(b); },
+            'while building': async () => { await b.run(`(()=>{const P=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...x){P.call(this,m,...x);if(m.do==='scene'){Worker.prototype.postMessage=P;${slow}}}})()`); await load(b); await staged(b); },
+            'when paused': async () => { await load(b); await staged(b); await b.run(`(api.pause(true),${slow},1)`); },
+            'when paused, before the scene exists': async () => { await b.run(`${soon}m.pause(true);${slow}})`); await staged(b); },
+            'on its way when the pause comes': async () => { await load(b); await staged(b); await b.run(`(${slow},1)`); await b.run('(api.pause(true),1)'); },
+            'at level 5': async () => { await load(b); await staged(b); await b.run(`(crew.forEach(w=>w.postMessage({do:'slow',to:5})),${slow},1)`); },
+            'after seek()': async () => { await load(b); await staged(b); await seek(b, 0); await b.run(`(${slow},1)`); },
+            'before the worker\'s failure': async () => { await load(b); await staged(b); await b.run(`(${lead(.5, .5, 0)},1)`); await b.run("(crew.forEach(w=>w.onerror(new Event('error'))),1)"); await sleep(600); if ((await b.run('api.stats()')).worker) fail('still a worker'); },
+            'after a change of size': async () => { await load(b); await staged(b); await b.run(`(${lead(.5, .5, 0)},document.querySelector('svg').style.cssText='width:500px;height:375px',1)`); await sleep(500); await b.run("(document.querySelector('svg').style.cssText='width:600px;height:450px',1)"); await sleep(500); await staged(b); },
+            'with reduced motion': b.calm && (async () => { await b.calm(true); await load(b); await staged(b); await b.run(`(${slow},1)`); }),
+        };
+        try {
+            for (const [way, act] of Object.entries(ways)) if (act) {
+                await start(b, page());
+                await b.run('(()=>{window.crew=[];const W=Worker;window.Worker=class extends W{constructor(...a){super(...a);crew.push(this)}}})()');
+                await act(); await sleep(300);
+                await expect(b, way, ...half); quiet(b);
+            }
+        } finally { await b.calm?.(false); }
+        await b.run('(api.pause(false),1)');
+        for (const mode of ['', 'canvas', 'still']) {
+            await start(b, page(mode)); await load(b); await staged(b); await sleep(300);
+            await expect(b, `${mode}: nothing set yet`, ...zero);
+            if (await pace(b)) fail(`${mode}: does not sleep before a number comes`);
+            for (const [what, act, want] of [['at once', lead(.5, .5, 0), half], ['softly', lead(1, 1, .4), full], ['past the end', lead(3, 2.5, .2), full.with(2, half[2])], ['back', lead(0, -7, .4), zero]]) {
+                await b.run(`(${act},1)`); await sleep(1500);
+                if (await pace(b)) fail(`${mode}, ${what}: did not fall asleep again`);
+                await expect(b, `${mode}, ${what}`, ...want);
+            }
+            await b.run(`(${slow},1)`); await sleep(400);
+            if (mode !== 'still') { if (!await pace(b)) fail(`${mode}: the way to the number is not shown`); await expect(b, `${mode}: at the start of a long way`, ...zero.slice(0, 1)); }
+            quiet(b);
+        }
+        await b.run("(api.lead(document.querySelector('svg'),{volume:'much',digit:0}),api.lead(null,{volume:1}),1)");
+        if (b.logs.filter(l => /lead: "volume" is not a number/.test(l)).length !== 1) fail(`no warning about a number that is not one: ${b.logs}`);
+    },
     async 'a state changed when paused and while building'(b) {
         const tall = '<div class="box"><svg data-motion data-state="a" viewBox="0 0 400 2400" style="width:400px;height:2400px"><rect x="-9" y="-9" width="420" height="2420" fill="#0a1020"/><g data-when="a"><rect y="20" width="60" height="2300" fill="#e00"/></g><g data-when="b"><rect y="20" width="60" height="2300" fill="#00e"/></g><circle cx="200" cy="60" r="30" fill="#fd0" data-move="float"/></svg></div>';
         await start(b, tall); await load(b); await staged(b); await sleep(200); await expect(b, 'state a', [20, 100, RED]);
@@ -3288,6 +3342,10 @@ const TESTS = {
             'data-move="globe" data-map="#still"': /data-map="#still": expected the #id of a <symbol>/,
             'data-move="fog" data-colors="#fff pinkish"': /"pinkish" is not a colour/,
             'data-move="swarm" data-shapes="ball"': /data-shapes="ball"/,
+            'data-move="float" data-lead=""': /data-lead="": expected the name of a number/,
+            'data-move="spin" data-lead="turn round"': /data-lead="turn round": expected the name of a number, optionally followed by loop/,
+            'data-move="blink" data-lead="wink"': /data-lead means nothing with data-move="blink"/,
+            'data-move="sway" data-lead="wind loop" data-every="3"': /data-every means nothing with data-move="sway"/,
             'data-move="particles" data-density=".5"': /data-density means nothing with data-move="particles"/,
         };
         const harmless = 'data-move="float" data-by="0" data-spread="3" data-bs-toggle="x" data-testid="a"'; // a typo in a name: a warning, but the motion works

@@ -98,13 +98,39 @@ There is no build step and nothing to configure. The engine finds every `<svg da
 `"0 alpha:0; 40 y:-20 s:1.2 ease-out; 100"`: a percentage of the time, values, and the curve of the stretch that starts here. **A value you leave out is as drawn in the picture, not as in the previous keyframe**: repeat what should stay. Put values with separate rhythms on a group inside a group, for example `x` outside and `y` inside.
 
 - **Values:** `x`, `y`, `turn` (degrees), `s`, `sx`, `sy` (scale), `alpha`, `draw` and `wipe` ([below](#drawing-itself-data-draw)), `shape:#id` ([below](#turning-into-another-shape-shape)), `at` (only in `path`: the place on the path in per cent), `time:1.5` (in `cue`: the group gains a second and a half of motion, so it speeds up for a moment).
-- **Curves:** `ease` (the default), `linear`, `ease-in`, `ease-out`, `back` (overshoots the target and returns), `bounce`, `step` (stands still until the next keyframe).
+- **Curves:** `ease` (the default; with [`data-lead`](#led-by-a-number-data-lead) it is `linear`), `linear`, `ease-in`, `ease-out`, `back` (overshoots the target and returns), `bounce`, `step` (stands still until the next keyframe).
 - **A different curve for one value**, after a slash. A thrown ball: `"0 y:0/ease-out x:0/linear; 50 y:-150/ease-in x:100/linear; 100 x:200"`.
 - **The timetable of a flight:** `data-move="path" data-keys="0 at:0; 40 at:50; 60 at:50; 100 at:100"` stops halfway. Such a flight does not fade at its ends by itself.
 
 ### One after another: `data-each`
 
 `data-each=".08"` gives the same motion to every child separately, to each next one 0.08 s later (the opposite of a positive `data-delay` in a continuous motion). On `<text>` it splits the text into letters. You can add `random` (a random order, always the same one) and `words` (words instead of letters). It works with everything except `scroll`, `follow`, `frames` and the effects. Build entrances with `cue`: `keys` runs in a loop, so at the start the later children would show the end of the previous period.
+
+### Led by a number: `data-lead`
+
+`data-lead="volume"` puts a number from your script in place of time: 0 is the beginning of the motion and 1 its end. For sliders, gauges, counters and progress. Any motions may share a number, and a picture may have many of them.
+
+```html
+<svg data-motion viewBox="0 0 400 120" aria-hidden="true">
+  <rect width="400" height="120" fill="#0c1530"/>
+  <path d="M40 60H360" stroke="#4bf" stroke-width="12" stroke-linecap="round" data-move="keys" data-lead="volume" data-draw/>
+  <circle cx="40" cy="60" r="18" fill="#fff" data-move="keys" data-lead="volume" data-keys="0; 100 x:320"/>
+</svg>
+<input type="range" max="1" step="any" value=".3" aria-label="Volume">
+<script type="module">
+  import { lead } from '/wingbeat/wingbeat.js';
+  const [svg, input] = document.querySelectorAll('svg, input');
+  lead(svg, { volume: input.value });
+  input.addEventListener('input', () => lead(svg, { volume: input.value }, { time: 0 })); // under a finger: at once
+</script>
+```
+
+- **It works with** `float`, `sway`, `spin`, `pulse`, `glow`, `orbit`, `path`, `keys`, `particles`, `wave`, `frames` and motions of your own, which get the number instead of the seconds. `data-every` then means nothing, and `data-delay` and `data-each` count in the number: with `data-each=".1"` every next child starts 0.1 later, so the fifth one is at its end at 1.4.
+- **It stops at 0 and 1**, whatever number you give. With `loop` it goes round instead: 1, 2 and −1 look like 0. A strip with ten digits and the first one again under them turns from 9 to 0 and on with `data-lead="units loop" data-keys="0; 100 y:-400"` and `lead(svg, { units: n / 10 })`, where `n` keeps growing. A needle: `data-move="spin" data-by="270"`, or a clock hand with `loop`.
+- **Softly:** the picture reaches the number in 0.3 s, or `{ time: 1 }`. When the number changes on the way, the motion goes on from where it is, with its speed. `{ time: 0 }` is for what a finger holds. One number has one speed at a time; what should come later, like the tail of a drop, gets a second number.
+- **A number is never lost:** you may set it before the scene is built, and the first frame already has it. When paused, off screen, stopped with `seek` or with reduced motion the picture goes to the number at once.
+- **Over a real control:** put an `<input type="range">` with `opacity: 0` over the picture, so the keys and screen readers work: `examples/numbers.html` in the repository.
+- **Level with the finger.** In Chrome `pointermove` comes just after the painter has begun its frame, so the picture is one frame behind an HTML element moved in the same event. On `pointerrawupdate` it is not.
 
 ### Drawing itself: `data-draw`
 
@@ -190,13 +216,14 @@ A stop button: `<button data-motion-toggle aria-pressed="false">`. WCAG 2.2.2 re
 ### JavaScript API
 
 ```js
-import { play, pause, seek, refresh, scan, addMove, addEffect, ground, poster, unveil, stats } from '/wingbeat/wingbeat.js';
+import { play, lead, pause, seek, refresh, scan, addMove, addEffect, ground, poster, unveil, stats } from '/wingbeat/wingbeat.js';
 ```
 
 | Function | What it does |
 |---|---|
 | `play(svg, 'hop')` | starts every `cue` and `burst` with this name from the beginning; if they were just going back, they go on from where they are. Called again during the motion (fast clicking) it does not jump: a `cue` moves to its new beginning within 0.12 s |
 | `play(svg, 'hop', { back: true })` | takes them back from where they are, without a delay, for example when the cursor leaves |
+| `lead(svg, { volume: .4 })`, `lead(svg, { x: .1, y: .7 }, { time: 0 })` | sets the numbers that lead motions: softly, in 0.3 s or in `time` seconds, or at once, see [`data-lead`](#led-by-a-number-data-lead) |
 | `pause()`, `pause(true)`, `pause(false)` | toggles, stops, resumes all motion on the page. When paused, `play` gives the final pose at once, and entrances are over, also those interrupted halfway |
 | `seek(svg, 4.2)`, `seek(svg)` | stops one picture at this second of its continuous motion, or at the current moment; `cue` and `scroll` stay where they were, also when the page is paused. The picture stands there also after `refresh` and after it comes back on screen, until `seek(svg, false)` lets it go on. For a screenshot: `pause(true); seek(svg, 12)` |
 | `refresh(svg)` | call it **after every change to the picture, its colours or attributes** (a dark theme, for example), also while the engine is still building the scene, and when the picture moved only because the style of its parent changed; by itself the engine notices only `data-state`, a change of size and new siblings |

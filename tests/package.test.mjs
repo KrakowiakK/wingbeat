@@ -53,7 +53,7 @@ test('the guide describes every attribute and every function, and no others', ()
     }
     const names = (text, end) => text.match(new RegExp(`\\{ ([\\w, ]+) \\} from '${end}'`))[1].split(', ').sort();
     const open = names(read('src/wingbeat.js'), './motion.js');
-    assert.deepEqual(names(guide, '/wingbeat/wingbeat.js'), open, 'the first import in the guide names all the functions');
+    assert.deepEqual(names(guide.split('### JavaScript API')[1], '/wingbeat/wingbeat.js'), open, 'the import under JavaScript API names all the functions');
     for (const name of open) assert.match(guide, new RegExp(`\`${name}\\(`), `the function ${name} is missing`);
     const internal = ['modules', 'route']; // for bundlers and for the tests
     assert.deepEqual([...engine.matchAll(/^export (?:const|async function|function) (\w+)/gm)].map(([, name]) => name).filter(name => !internal.includes(name)).sort(), open);

@@ -16,9 +16,11 @@ When a shape moves in an SVG, the browser draws the area it touches from scratch
 
 1. **It divides the picture** into a still background and moving pieces, and draws each of them once, to a bitmap, at the final resolution. Filters and gradients are free after that.
 2. **It paints only what has changed enough to be seen**, in tiles of 64×16 px, to an opaque canvas, with a kernel in WebAssembly SIMD.
-3. **It sleeps when nothing changes:** in the pauses of `path`, `blink` and `frames`, during stops in keyframes, after a `cue`, beside a snowflake that has finished growing. A signal, a state, the cursor and scrolling wake it up. A gaze needs almost 2 s to reach its target, so in a scene that otherwise stands still `data-glance` keeps the painter awake for 60–70% of the time instead of 5%: use it where something moves all the time anyway.
+3. **It sleeps when nothing changes:** in the pauses of `path`, `blink` and `frames`, during stops in keyframes, after a `cue`, beside a snowflake that has finished growing. A signal, a state, a number from `lead()`, the cursor and scrolling wake it up. A gaze needs almost 2 s to reach its target, so in a scene that otherwise stands still `data-glance` keeps the painter awake for 60–70% of the time instead of 5%: use it where something moves all the time anyway.
 4. **It paints in workers**, four at most, so the scripts of the page do not stop it. It builds scenes on the main thread, before anybody reaches them, in portions of about 8 ms, so the page can answer in the meantime, also on an old computer. If you change a picture while it is being built, call `refresh(svg)`, as after any other change.
 5. **It stands still when nobody sees the page** (a hidden tab, a page put away after a click on "back"). After the return the motion goes on from the same moment, and a pause stays a pause.
+
+**A number under a finger** (`lead()` with `time: 0`) goes to the painter in a message and shows in its next frame, also after a sleep, and one frame per tick is painted however many numbers come. Measured from the frames that reach the screen, against an HTML element moved in the same `pointermove`: in Firefox level with it, in Chrome one frame behind, and two in a scene that takes a large part of the frame to paint. Chrome gives `pointermove` to the page when the painters have already begun that frame; on `pointerrawupdate` the light scenes are level with the element. Painting straight away, before the tick, was tried: in Chrome it helps only heavy scenes, and in Firefox the picture runs a frame ahead of the page around it.
 
 Two routes lead to the screen. When the first element of the picture covers the whole frame, the pixel painter (`pixels.js`) composes an opaque image by itself. Otherwise the pieces are pasted on an ordinary transparent canvas with the methods of the browser: the motions are the same, but the special effects need the pixel painter.
 
@@ -71,8 +73,8 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `globe.js` | 5,932 | 2,859 |
 | `morph.js` | 30,018 | 13,610 |
 | `motion.css` | 974 | 416 |
-| `motion.js` | 102,600 | 37,299 |
-| `painter.js` | 30,058 | 12,098 |
+| `motion.js` | 103,445 | 37,574 |
+| `painter.js` | 31,087 | 12,490 |
 | `pixels.js` | 47,421 | 18,866 |
 | `relief.js` | 11,943 | 5,453 |
 | `shape.js` | 5,697 | 2,736 |
@@ -82,7 +84,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `ui/lens-paint.js` | 18,452 | 7,585 |
 | `ui/lens.js` | 1,418 | 813 |
 | `water.js` | 7,967 | 3,455 |
-| `wingbeat.js` | 242 | 205 |
+| `wingbeat.js` | 247 | 208 |
 
 Measured on `dist` by `npm run numbers`, each file compressed separately. `motion.css` holds the same styles as `style.js`, for a `<link>` in the page.
 <!-- /numbers:files -->

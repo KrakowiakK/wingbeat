@@ -1,2 +1,2 @@
 /*! Wingbeat 0.3.0 | MIT License | (c) 2026 Kris Krakowiak | https://github.com/KrakowiakK/wingbeat */
-import'./style.js';import'./painter.js';export{play,pause,seek,refresh,scan,addMove,addEffect,ground,poster,unveil,stats}from'./motion.js';
+import'./style.js';import'./painter.js';export{play,lead,pause,seek,refresh,scan,addMove,addEffect,ground,poster,unveil,stats}from'./motion.js';

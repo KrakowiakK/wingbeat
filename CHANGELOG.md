@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - `data-move="lens"`: a round, pill-shaped or rounded piece of clear or frosted glass that bends the picture under it, also what moves there. A motion, the cursor or a finger leads it. It is an add-on, `ui/lens.js`; pages without it download nothing more. An example: `examples/lens.html`.
 - `addEffect()`: a special effect in a file of its own, with its own kernel, also registered after the engine has started.
+- `data-lead="name"` and `lead(svg, { name: .4 })`: a number set by a script leads a motion instead of time, at once under a finger or softly, stopped at its ends or going round with `loop`. For sliders, gauges, counters and progress.
+
+### Changed
+
+- The engine is 0.7 kB larger to download (gzip).
 
 ## [0.3.0] - 2026-12-31
 

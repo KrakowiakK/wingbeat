@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Led by a number · Wingbeat examples</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../dist/motion.css">
+    <script type="module" src="../dist/wingbeat.js"></script>
+</head>
+<body>
+<main>
+    <nav><a href="./">All examples</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <h1>Led by a number</h1>
+    <p>An ordinary <code>&lt;input type="range"&gt;</code> lies over the picture and takes the finger and the keys. The script only passes its value to <code>lead()</code>: at once while it is dragged, softly after a click on a button.</p>
+    <div class="picture dial">
+        <svg data-motion viewBox="0 0 960 520" aria-hidden="true">
+            <clipPath id="slot"><rect x="-44" y="-92" width="88" height="120"/></clipPath>
+            <rect width="960" height="520" fill="#20262e"/>
+            <path d="M173 317a120 120 0 1 1 174 0" fill="none" stroke="#39424e" stroke-width="18" stroke-linecap="round"/>
+            <path d="M173 317a120 120 0 1 1 174 0" fill="none" stroke="#f2a65a" stroke-width="18" stroke-linecap="round" data-move="keys" data-lead="volume" data-draw/>
+            <path d="M253 240L182 304L190 311Z" fill="#f4efe6" stroke="#f4efe6" stroke-width="6" stroke-linejoin="round" data-move="spin" data-by="267" data-origin="260 233" data-lead="volume"/>
+            <circle cx="260" cy="233" r="20" fill="#f4efe6"/>
+            <g font-size="120" font-weight="700" font-family="system-ui, sans-serif" text-anchor="middle" fill="#f4efe6">
+            <g transform="translate(620 176)" clip-path="url(#slot)">
+                <g data-move="keys" data-lead="tens loop" data-keys="0; 100 y:-1200">
+                    <text y="0">0</text><text y="120">1</text><text y="240">2</text><text y="360">3</text><text y="480">4</text><text y="600">5</text><text y="720">6</text><text y="840">7</text><text y="960">8</text><text y="1080">9</text><text y="1200">0</text>
+                </g>
+            </g>
+            <g transform="translate(710 176)" clip-path="url(#slot)">
+                <g data-move="keys" data-lead="units loop" data-keys="0; 100 y:-1200">
+                    <text y="0">0</text><text y="120">1</text><text y="240">2</text><text y="360">3</text><text y="480">4</text><text y="600">5</text><text y="720">6</text><text y="840">7</text><text y="960">8</text><text y="1080">9</text><text y="1200">0</text>
+                </g>
+            </g>
+            </g>
+            <path d="M120 434H840" stroke="#39424e" stroke-width="12" stroke-linecap="round"/>
+            <path d="M120 434H840" stroke="#f2a65a" stroke-width="12" stroke-linecap="round" data-move="keys" data-lead="volume" data-draw/>
+            <circle cx="120" cy="434" r="24" fill="#f4efe6" data-move="keys" data-lead="volume" data-keys="0; 100 x:720"/>
+        </svg>
+        <input type="range" min="0" max="99" step="any" value="30" aria-label="Volume">
+    </div>
+    <div class="row">
+        <button data-to="5">Quiet</button>
+        <button data-to="60">Normal</button>
+        <button data-to="99">Loud</button>
+    </div>
+    <style>
+        .dial { position: relative }
+        .dial input { position: absolute; z-index: 3; left: 10%; top: 76%; width: 80%; height: 15%; margin: 0; opacity: 0; cursor: grab; touch-action: pan-y }
+        .dial:has(input:focus-visible) { outline: 3px solid #f2a65a; outline-offset: 4px }
+    </style>
+    <script type="module">
+        import { lead } from '../dist/wingbeat.js';
+
+        const svg = document.querySelector('svg[data-motion]');
+        const input = document.querySelector('input');
+        const show = (time) => {
+            const volume = Math.round(input.value);
+            input.setAttribute('aria-valuetext', `${volume}%`);
+            lead(svg, { volume: input.value / 99 }, { time });
+            lead(svg, { tens: Math.floor(volume / 10) / 10, units: volume / 10 }); // the digits turn softly also under the finger
+        };
+        show(0);
+        input.addEventListener('input', () => show(0));
+        for (const button of document.querySelectorAll('[data-to]')) button.addEventListener('click', () => { input.value = button.dataset.to; show(.7); });
+    </script>
+</main>
+</body>
+</html>
