@@ -116,12 +116,3 @@
     opacity: 0;
     transition: opacity 0s .3s;
 }
-
-/* The system draws with its own few colours, and leaves out shadows: the edge shows where the button is. */
-@media (forced-colors: active) {
-    [data-ui="heart"] {
-        --ui-ink: ButtonText;
-        --ui-body: ButtonFace;
-        --ui-accent: Highlight;
-    }
-}

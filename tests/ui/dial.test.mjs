@@ -243,6 +243,7 @@ tests({
         await t.sleep(900);
         await check('calm');
         await t.media({});
+        await t.sleep(500); // the scene is made anew now; a page that is left meanwhile complains in WebKit
     },
     async 'a dark theme set on <html> reaches a scene that is already there'(t) {
         await open(t, dial(60), { css: '.dark{color-scheme:dark}' });

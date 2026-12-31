@@ -8,30 +8,136 @@
     <link rel="stylesheet" href="../../dist/ui/ui.css">
     <link rel="stylesheet" href="stage.css">
     <script type="module" src="../../dist/ui/ui.js"></script>
+    <style>
+        .row { display: flex; flex-wrap: wrap; gap: .75rem }
+        .small > [data-ui] { inline-size: 9rem }
+        .large > [data-ui] { inline-size: 16rem }
+        .ground > small { text-align: center }
+        .flat { --ui-body: transparent; --ui-lift: 0 }
+        #many { justify-content: center; gap: 1rem }
+        #many > [data-ui] { inline-size: 8.5rem }
+    </style>
 </head>
 <body>
 <main>
     <nav><a href="./">Wingbeat UI</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
     <h1>Dial</h1>
-    <p>A range that is turned like a knob. It keeps its keys, its focus and its place in a form.</p>
-    <div class="stage">
+    <p>A range that is turned like a knob. It keeps its keys, its focus and its place in a form. Take hold of the ring, press anywhere on the scale, or use the arrow keys; in the middle a finger scrolls the page.</p>
+    <div class="row">
+        <button type="button" data-value="19">19</button>
+        <button type="button" data-value="28">28</button>
+        <button type="button" data-value="68">68</button>
+        <button type="button" data-value="100">100</button>
+        <button type="button" data-value="0">0</button>
+    </div>
+    <div class="stage" id="first">
         <div class="ground white">
-            <div data-ui="dial"><input type="range" min="0" max="100" value="68" aria-label="Volume"></div>
+            <div data-ui="dial" data-unit="%"><input type="range" min="0" max="100" value="68" aria-label="Humidity"><small>Humidity</small></div>
             <small>White</small>
         </div>
         <div class="ground dark">
-            <div data-ui="dial"><input type="range" min="0" max="100" value="68" aria-label="Volume"></div>
+            <div data-ui="dial" data-unit="%"><input type="range" min="0" max="100" value="68" aria-label="Humidity"><small>Humidity</small></div>
             <small>Dark</small>
         </div>
         <div class="ground tint">
-            <div data-ui="dial"><input type="range" min="0" max="100" value="68" aria-label="Volume"></div>
+            <div data-ui="dial" data-unit="%"><input type="range" min="0" max="100" value="68" aria-label="Humidity"><small>Humidity</small></div>
             <small>A page with its own colours</small>
         </div>
+    </div>
+
+    <h2>Other scales</h2>
+    <p>The ends and the step come from the control, the scale fits them. Whole numbers from 0 to 100 roll, others change at once.</p>
+    <div class="stage">
+        <div class="ground white">
+            <div data-ui="dial" data-unit="°"><input type="range" min="15" max="25" step=".5" value="21.5" aria-label="Temperature"><small>Living room</small></div>
+            <small>15 to 25 in halves</small>
+        </div>
+        <div class="ground dark">
+            <div data-ui="dial" data-arc="0 360" data-unit="s"><input type="range" min="0" max="60" value="25" aria-label="Timer"><small>Timer</small></div>
+            <small>A full circle: <code>data-arc="0 360"</code></small>
+        </div>
+        <div class="ground white">
+            <div data-ui="dial" data-arc="-90 180"><input type="range" min="0" max="10" value="7" aria-label="Volume"><small>Volume</small></div>
+            <small>Eleven steps on half a circle</small>
+        </div>
+        <div class="ground dark">
+            <div data-ui="dial"><input type="range" min="0" max="8000" step="50" value="3250" aria-label="Turns a minute"><small>rpm</small></div>
+            <small>To 8000 in fifties</small>
+        </div>
         <div class="ground white" dir="rtl" lang="ar">
-            <div data-ui="dial"><input type="range" min="0" max="100" value="68" aria-label="مستوى الصوت"></div>
-            <small>Right to left</small>
+            <div data-ui="dial" data-unit="٪"><input type="range" min="0" max="100" value="42" aria-label="مستوى الصوت"><small>مستوى الصوت</small></div>
+            <small>من اليمين إلى اليسار</small>
+        </div>
+        <div class="ground white" lang="de">
+            <div data-ui="dial" data-unit="%"><input type="range" min="0" max="100" value="57" aria-label="Luftfeuchtigkeit im Wohnzimmer"><small>Luftfeuchtigkeit im Wohnzimmer</small></div>
+            <small>A long caption</small>
         </div>
     </div>
+
+    <h2>It only shows</h2>
+    <p>Over a <code>&lt;meter&gt;</code> or a <code>&lt;progress&gt;</code> it cannot be turned, and follows the attribute.</p>
+    <div class="stage">
+        <div class="ground white">
+            <div data-ui="dial" data-unit="%"><meter min="0" max="100" value="84" aria-label="Battery"></meter><small>Battery</small></div>
+            <small>A meter</small>
+        </div>
+        <div class="ground dark">
+            <div data-ui="dial" data-unit="%"><progress id="load" max="100" value="0" aria-label="Upload"></progress><small>Upload</small></div>
+            <button type="button" id="start">Start</button>
+            <small>A progress that arrives in jumps</small>
+        </div>
+        <div class="ground white">
+            <div data-ui="dial" data-unit="%"><input type="range" min="0" max="100" value="30" aria-label="Humidity" disabled><small>Humidity</small></div>
+            <small>Disabled</small>
+        </div>
+    </div>
+
+    <h2>Sizes</h2>
+    <p>One rule of the page: <code>[data-ui="dial"] { inline-size: 16rem }</code>.</p>
+    <div class="stage">
+        <div class="ground white small">
+            <div data-ui="dial" data-unit="%"><input type="range" min="0" max="100" value="35" aria-label="Humidity"></div>
+            <small>9rem</small>
+        </div>
+        <div class="ground white large">
+            <div data-ui="dial" data-unit="%"><input type="range" min="0" max="100" value="76" aria-label="Humidity"><small>Humidity</small></div>
+            <small>16rem</small>
+        </div>
+        <div class="ground white flat">
+            <div data-ui="dial" data-unit="%"><input type="range" min="0" max="100" value="50" aria-label="Humidity"><small>Humidity</small></div>
+            <small>No plate: <code>--ui-body: transparent; --ui-lift: 0</code></small>
+        </div>
+    </div>
+
+    <h2>Many at once</h2>
+    <p>Twenty of them. At rest they paint nothing. <button type="button" id="mix">Other values</button></p>
+    <div class="stage">
+        <div class="ground white wide"><div class="many" id="many"></div></div>
+    </div>
 </main>
+<script type="module">
+    import { update } from '../../dist/ui/ui.js';
+
+    /** A value set by a script: the page says so with update(). */
+    const set = (box, value) => { box.querySelector('input').value = value; update(box); };
+
+    document.querySelector('main').addEventListener('click', ({ target }) => {
+        if (target.dataset.value) for (const box of document.querySelectorAll('#first [data-ui]')) set(box, target.dataset.value);
+    });
+
+    const many = document.querySelector('#many');
+    many.innerHTML = Array.from({ length: 20 }, (_, i) => `<div data-ui="dial"><input type="range" min="0" max="100" value="${(i * 37 + 12) % 101}" aria-label="Channel ${i + 1}"></div>`).join('');
+    document.querySelector('#mix').addEventListener('click', () => { for (const box of many.children) set(box, Math.floor(Math.random() * 101)); });
+
+    const load = document.querySelector('#load');
+    document.querySelector('#start').addEventListener('click', ({ target }) => {
+        target.disabled = true;
+        load.value = 0;
+        const more = setInterval(() => {
+            load.value += 4 + Math.random() * 16;
+            if (load.value === load.max) { clearInterval(more); target.disabled = false; }
+        }, 700);
+    });
+</script>
 </body>
 </html>

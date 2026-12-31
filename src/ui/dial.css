@@ -6,7 +6,9 @@
     display: inline-grid;
     place-items: center;
     inline-size: 13.75rem;
+    max-inline-size: 100%;
     aspect-ratio: 1;
+    container-type: inline-size;
     isolation: isolate;
 }
 
@@ -18,7 +20,8 @@
     z-index: -1;
     border: 1px solid transparent;
     border-radius: 50%;
-    background: linear-gradient(145deg, color-mix(in oklab, var(--ui-body), light-dark(#fff, #34424a) calc(50% * var(--ui-lift))), var(--ui-body) 45%, color-mix(in oklab, var(--ui-body), #000 calc(6% * var(--ui-lift)))) border-box;
+    background: var(--ui-body) border-box;
+    background-image: linear-gradient(145deg, color-mix(in oklab, var(--ui-body), light-dark(#fff, #34424a) calc(50% * var(--ui-lift))), var(--ui-body) 45%, color-mix(in oklab, var(--ui-body), #000 calc(6% * var(--ui-lift))));
     box-shadow:
         0 1px 2px rgb(0 0 0 / calc(.1 * var(--ui-lift))),
         0 14px 30px -10px rgb(0 0 0 / calc(var(--ui-lift) * .25)),
@@ -58,20 +61,23 @@
     opacity: 0;
 }
 
-/* The caption: whatever else the author has put into the box. */
+/* The caption: whatever else the author has put into the box. It grows with the dial, and a long one fits between the ends of the ring. */
 :where([data-ui="dial"]) > :not(input, meter, progress, .wing-own) {
     position: absolute;
-    inset-block-start: 65%;
-    max-inline-size: 50%;
+    inset-block-start: 63%;
+    max-inline-size: 38%;
     color: var(--ui-dim);
-    font-size: .8125rem;
-    line-height: 1.2;
+    font-size: clamp(.6875rem, 5.5cqi, 1rem);
+    line-height: 1.15;
     text-align: center;
+    text-wrap: balance;
+    hyphens: auto;
 }
 
 [data-ui="dial"] > .wing-own {
     position: absolute;
     inset: 0;
+    direction: ltr;
 }
 
 [data-ui="dial"] > .wing-own > svg {
@@ -114,7 +120,7 @@
     cursor: grabbing;
 }
 
-[data-ui="dial"]:has(> :disabled) > .wing-own {
+[data-ui="dial"]:has(> :disabled) > :not(input) {
     opacity: .5;
     --ui-accent: var(--ui-line);
 }
@@ -185,13 +191,8 @@
     paint-order: stroke;
 }
 
-/* The system draws with its own few colours, and leaves out shadows: the edge shows where the plate is. */
 @media (forced-colors: active) {
-    [data-ui="dial"] {
-        --ui-ink: CanvasText;
-        --ui-dim: CanvasText;
-        --ui-line: GrayText;
-        --ui-body: Canvas;
-        --ui-accent: Highlight;
+    .wing-ticks:not(.wing-done) {
+        stroke: GrayText;
     }
 }
