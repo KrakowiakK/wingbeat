@@ -11,7 +11,8 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 FLAGS=(--target=wasm32 -O2 -fno-unroll-loops -fno-vectorize -fno-slp-vectorize -ffast-math -msimd128 -mbulk-memory -ffreestanding -fno-builtin-memset -nostdlib -Wall -Wno-unknown-pragmas)
 STACK=2048
 "$CLANG" "${FLAGS[@]}" -c kernel.c -o "$TMP/k.o"
-# The first page of memory: the shared image and sine (kernel.c), then separate constants and stacks (the largest frame has 192 B).
+# The first 72 KiB of memory (top in ../src/pixels.js): the shared image and sine (kernel.c), then a separate place for the constants and the stack
+# of each kernel (the largest frame has 192 B).
 base=5120
 build() { # file, end of its place in memory, functions
     local file="$1" end="$2"

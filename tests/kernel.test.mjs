@@ -803,8 +803,6 @@ const CASES = {
         const [one, two] = [1, 2].map((form) => { s.veil.show({ form }, true); s.veil.show({ form: 0 }, true); return s.px.slice(); });
         same(one, two, 'pixels differ');
     },
-    // From pose to pose the kernel only corrects the bitmap and marks the tiles in which something changed. Whatever it did before, an exact pose is the
-    // one that a new sprite shows, the rest is close to it, and an image repainted only in the marked tiles is the whole image.
     // Between two shapes of different kinds: matched, with subpaths left over, and in a stroke the way the outline is wound never makes a hole.
     'shape: on the way from the formula': () => {
         const [w, h, rule, u] = [int(40, 140), int(40, 120), pick(['nonzero', 'evenodd']), real(.1, .9)];
@@ -817,6 +815,8 @@ const CASES = {
         if (line && parts.some(p => p.lone)) return; // a line that grows is thinner
         formula(shape(w, h, forms, { rule, line, k: 1 }), line ? stroked(now, w, h, line) : filled(now, w, h, rule), 'on the way', 30, 255, u);
     },
+    // From pose to pose the kernel only corrects the bitmap and marks the tiles in which something changed. Whatever it did before, an exact pose is the
+    // one that a new sprite shows, the rest is close to it, and an image repainted only in the marked tiles is the whole image.
     'shape: a change leaves nothing behind': () => {
         const kind = rnd();
         const [w, h, rule] = [kind < .05 ? int(500, 800) : int(12, 200), int(12, 150), pick(['nonzero', 'evenodd'])];

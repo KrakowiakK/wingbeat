@@ -2048,7 +2048,7 @@ const TESTS = {
             await start(b, part.map(([, inner], i) => [0, 1].map(k => `<svg data-motion viewBox="0 0 400 300" data-gust="3" style="position:absolute;left:${spots[i][k][0]}px;top:${spots[i][k][1]}px;width:160px;height:120px">${defs}<rect x="-9" y="-9" width="420" height="320" fill="#0a1020"/>${inner}${k ? corners : ''}</svg>`).join('')).join(''));
             await load(b); await staged(b, part.length * 2);
             for (const t of [1.1, 3.7, 7.3, 11.8]) {
-                await b.run(`(document.querySelectorAll('svg[data-motion]').forEach(s=>api.seek(s,${t})),1)`); await sleep(250);
+                await b.run(`(document.querySelectorAll('svg[data-motion]').forEach(s=>api.seek(s,${t})),api.stats().then(()=>1))`); await sleep(120); // stats: every painter has done all it was asked for before
                 const shot = JSON.stringify(await b.shot());
                 const out = await b.run(`(async()=>{const i=new Image();i.src='data:image/png;base64,'+${shot};await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return ${JSON.stringify(spots)}.map(two=>{const [a,b]=two.map(r=>g.getImageData(...r).data);let n=0;for(let p=0;p<a.length;p++)n+=Math.abs(a[p]-b[p])>24;return n})})()`);
                 out.forEach((n, i) => { if (n > 9) bad.push(`${part[i][0]}, t=${t}: ${n}`); });
@@ -3883,14 +3883,24 @@ const ALONE = {
             const sharp = await b.shot();
             await seek(b, false);
             // As long as someone scrolls, the canvas stays whole: a change of size loses a frame. It falls asleep only when the page has stood still
-            // for a while.
+            // for a while (STILL in motion.js: 2 s). On a busy computer two of these scrolls may lie further apart than that, and then it is right
+            // to sleep. So the page measures the longest gap, and only a short one says anything; after a long one we scroll again.
             const wide = () => b.run("document.querySelector('canvas').width");
             const full = await wide();
-            for (let i = 0; i < 14; i += 1) { await b.run(`(scrollTo(0,${i % 2 * 40}),1)`); await sleep(200); }
-            if (await wide() !== full) fail(`${where}: the canvas fell asleep while scrolling`);
+            await b.run("(window.gap=0,window.last=performance.now(),window.rest=()=>{const now=performance.now();gap=Math.max(gap,now-last);last=now;return gap},addEventListener('scroll',rest),1)");
+            for (let tries = 0; tries < 5; tries += 1) {
+                for (let i = 0; i < 14; i += 1) { await b.run(`(scrollTo(0,${i % 2 * 40}),1)`); await sleep(200); }
+                const [width, gap] = await b.run("[document.querySelector('canvas').width,rest()]");
+                if (width === full) break;
+                if (gap < 1900) fail(`${where}: the canvas fell asleep while scrolling, with at most ${Math.round(gap)} ms between two scrolls`);
+                await b.run('(scrollTo(0,1e6),1)'); for (let i = 0; i < 60 && await wide() !== full; i += 1) await sleep(50);
+                await b.run('(gap=0,last=performance.now(),1)');
+            }
             await b.run('(scrollTo(0,0),1)'); await sleep(2600);
+            const plain = where === 'page' && b.kind !== 'chrome-gpu';
+            if (plain) for (let i = 0; i < 50 && await wide() === full; i += 1) await sleep(100);
             const width = await wide();
-            if (where === 'page' && b.kind !== 'chrome-gpu' && width !== 38) fail(`the canvas of a distant scene is ${width} wide`); // with a card a canvas gets ready bitmaps, and its own size means nothing
+            if (plain && width !== 38) fail(`the canvas of a distant scene is ${width} wide`); // with a card a canvas gets ready bitmaps, and its own size means nothing
             const jump = () => b.run('(scrollTo(0,1e6),new Promise(r=>{setTimeout(r,600)}))');
             let blurred = 0;
             for (const frame of b.film ? await b.film(jump) : [await jump()].slice(1)) {

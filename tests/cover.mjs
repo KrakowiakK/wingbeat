@@ -19,8 +19,9 @@ const self = fileURLToPath(import.meta.url);
 function countKernel() {
     const [calls, real] = [{}, WebAssembly.instantiate];
     WebAssembly.instantiate = async (...how) => {
-        const { exports } = await real.apply(WebAssembly, how);
-        return { exports: Object.fromEntries(Object.entries(exports).map(([name, f]) => { calls[name] ??= 0; return [name, typeof f === 'function' ? (...a) => { calls[name] += 1; return f(...a); } : f]; })) };
+        const got = await real.apply(WebAssembly, how), { exports } = got.instance ?? got; // from bytes it is a pair: a module and an instance
+        const counted = { exports: Object.fromEntries(Object.entries(exports).map(([name, f]) => { calls[name] ??= 0; return [name, typeof f === 'function' ? (...a) => { calls[name] += 1; return f(...a); } : f]; })) };
+        return got.instance ? { ...got, instance: counted } : counted;
     };
     process.on('exit', () => { if (Object.keys(calls).length) writeFileSync(join(process.env.COVER, `kernel-${process.argv[1].match(/(\w+)\.test/)[1]}.json`), JSON.stringify(calls)); });
 }
@@ -32,7 +33,7 @@ async function collect(dir) {
         child.stdout.on('data', (d) => { text += d; });
         child.on('exit', (code) => { writeFileSync(join(dir, `${name}.log`), text); console.log(`${name}: ${code ? `ERROR, see ${join(dir, `${name}.log`)}` : 'passed'}`); done(); });
     });
-    await Promise.all([...['painter', 'kernel', 'pace'].map(name => test(name, ['--import', pathToFileURL(self).href], { NODE_V8_COVERAGE: join(dir, 'node') })), test('browser', [])]);
+    await Promise.all([...['painter', 'kernel', 'match', 'pace'].map(name => test(name, ['--import', pathToFileURL(self).href], { NODE_V8_COVERAGE: join(dir, 'node') })), test('browser', [])]);
 }
 
 /** The characters that are code (1), that is, not a comment, a space or mere punctuation, and the number of functions. */
