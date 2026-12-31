@@ -1,6 +1,123 @@
-:where([data-ui="heart"]) {
+/* The body: a soft round button under one lamp, or a pill when there is a text beside the heart. */
+[data-ui="heart"] {
+    --wing-light: light-dark(#fff, rgb(255 255 255 / .12));
     display: inline-grid;
-    place-items: center;
+    grid-auto-flow: column;
+    place-content: center;
+    align-items: center;
+    column-gap: .5em;
+    box-sizing: border-box;
     min-inline-size: var(--ui-size);
     min-block-size: var(--ui-size);
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: calc(var(--ui-size) / 2);
+    font: inherit;
+    color: var(--ui-ink);
+    background: var(--ui-body);
+    box-shadow: 0 1px 2px rgb(0 0 0 / calc(.14 * var(--ui-lift))), 0 6px 14px -6px rgb(0 0 0 / calc(.28 * var(--ui-lift))), inset 0 1px 1px var(--wing-light);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+[data-ui="heart"]:active {
+    box-shadow: 0 1px 1px rgb(0 0 0 / calc(.2 * var(--ui-lift))), inset 0 1px 2px rgb(0 0 0 / calc(.08 * var(--ui-lift)));
+}
+
+[data-ui="heart"]:has(> :not(input, .wing-own)) {
+    padding: .5em 1.1em .5em .8em;
+}
+
+[data-ui="heart"]:has(> :disabled),
+[data-ui="heart"]:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+/* The checkbox itself lies over all of it, without a look of its own, so its focus ring is the one of the browser or of the page. */
+[data-ui="heart"].is-ui > input {
+    position: absolute;
+    inset: -1px;
+    inline-size: auto;
+    block-size: auto;
+    margin: 0;
+    border-radius: inherit;
+    appearance: none;
+    cursor: inherit;
+}
+
+[data-ui="heart"] > .wing-icon {
+    order: -1;
+    inline-size: calc(var(--ui-size) * 6 / 11);
+    aspect-ratio: 1;
+}
+
+.wing-line,
+.wing-full {
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+}
+
+.wing-line {
+    fill: none;
+    stroke: var(--ui-ink);
+}
+
+.wing-pen {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 6.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.wing-spark {
+    fill: none;
+    stroke: var(--ui-accent);
+    stroke-width: 1.6;
+}
+
+.wing-tone-0 {
+    stop-color: color-mix(in oklab, var(--ui-accent) 80%, #fff);
+}
+
+.wing-tone-1 {
+    stop-color: color-mix(in oklab, var(--ui-accent) 94%, #fff);
+}
+
+.wing-tone-2 {
+    stop-color: color-mix(in oklab, var(--ui-accent) 82%, #000);
+}
+
+.wing-tone-3 {
+    stop-color: var(--ui-accent);
+}
+
+/* The plain drawing: the pen has not begun, or it is through. */
+[data-ui="heart"] svg {
+    transform-origin: 50% 54%;
+}
+
+[data-ui="heart"] svg:not([data-motion], .is-on) .wing-pen {
+    stroke-dashoffset: 1;
+}
+
+[data-ui="heart"] svg:not([data-motion]) .wing-pen {
+    stroke-dasharray: 1;
+}
+
+/* Under the full tone the outline would show as a dark fringe. It goes when the pen is through. */
+[data-ui="heart"] .is-on .wing-line {
+    opacity: 0;
+    transition: opacity 0s .3s;
+}
+
+/* The system draws with its own few colours, and leaves out shadows: the edge shows where the button is. */
+@media (forced-colors: active) {
+    [data-ui="heart"] {
+        --ui-ink: ButtonText;
+        --ui-body: ButtonFace;
+        --ui-accent: Highlight;
+    }
 }
