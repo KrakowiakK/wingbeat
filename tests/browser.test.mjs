@@ -10,6 +10,7 @@ import { available, open, sleep } from './browsers.mjs';
 const TYPES = { js: 'text/javascript', css: 'text/css', html: 'text/html', woff2: 'font/woff2' };
 const PHOTO = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="150" height="150" fill="#d33"/><rect x="150" width="150" height="150" fill="#3a3"/><rect y="150" width="150" height="150" fill="#33d"/><circle cx="225" cy="225" r="70" fill="#dc3"/></svg>';
 const broken = new Set(); // addresses that answer 503 for now
+const slow = new Set(); // addresses that answer after a while
 const pages = new Map(); // ready pages: address -> HTML
 const policies = new Map(); // the first part of the address -> the Content-Security-Policy of the page and its files
 const hits = []; // what the browsers asked for; the tests run side by side, so each reads only its own section and deletes nothing
@@ -30,6 +31,7 @@ const answer = async (q, r) => {
         r.writeHead(broken.has(path) ? 503 : 200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' }).end(PHOTO); return;
     }
     if (path.startsWith('/never/')) { await sleep(20000); r.destroy(); return; }
+    if (slow.has(path)) await sleep(1200);
     if (broken.has(path)) { r.writeHead(503).end(); return; }
     if (path.endsWith('.bin')) path = path.replace('.bin', '.woff2'); // a font under another extension
     const [, stamped] = path.match(/^\/[\w-]+\/motion\/(\w+)-stamp\.js$/) || [];
@@ -1580,7 +1582,7 @@ const TESTS = {
         await start(b, dark(`<g transform="rotate(30) scale(9)"><defs><circle id="unit" r="20" transform="translate(100 100) scale(3)"/></defs></g>${ring(9, 'data-move="keys" data-keys="0 shape:#unit"')}`)); await load(b); await staged(b); await seek(b, 1);
         await near(b, plain, await b.shot(), .1, .002, 'a scaled target');
     },
-    async 'shape: per cent from CSS, a radius of zero, any transform of the target, an outline closed by hand'(b) {
+    async 'shape: per cent from CSS, a radius of zero or an enormous one, any transform of the target, an outline closed by hand'(b) {
         const css = '<style>.round{cx:12.5%;cy:16.6667%;r:10%}.box{x:5%;y:10%;width:15%;rx:5%}.turned{transform:rotate(45deg);transform-origin:50px 50px}</style>';
         const look = 'fill="#fd0" stroke="#e00" stroke-width="2%"';
         const BOX = 'd="M20 20H80V80H20z"';
@@ -1591,6 +1593,7 @@ const TESTS = {
             ['rect x="20" y="20" width="60" height="60" rx="0" ry="12"', 'rect x="20" y="30" width="60" height="40" rx="9" ry="0"', `path ${BOX}`, 'path d="M20 30H80V70H20z"'],
             [`path ${BOX}`, 'rect x="30" y="40" width="40" height="20" transform="rotate(90)" transform-origin="50 50"', `path ${BOX}`, 'rect x="40" y="30" width="20" height="40"'],
             [`path ${BOX}`, 'rect class="turned" x="30" y="30" width="40" height="40"', `path ${BOX}`, 'rect x="30" y="30" width="40" height="40" transform="rotate(45 50 50)"'],
+            [`path ${BOX}`, 'path d="M20 80A1e8 1e8 0 0 1 80 80L50 20z"', `path ${BOX}`, 'path d="M20 80L80 80L50 20z"'], // an arc that is all but straight
             [`path ${BOX}`, 'line x1="5%" y1="10%" x2="20%" y2="25%"', `path ${BOX}`, 'line x1="20" y1="30" x2="80" y2="75"'],
         ];
         const page = (draw, defs = '') => css + dark(`${defs}${list.map((names, i) => cell(i, draw(names, i))).join('')}`);
@@ -1718,6 +1721,8 @@ const TESTS = {
             k => `<g opacity=".5">${star(60, 60, 1.5, k, 'fill="#e00"')}${star(120, 90, 1.5, k, 'fill="#fd0" stroke="#00e" stroke-width="9"')}</g>`,
             k => star(20, 20, 2, k, 'fill="url(#g)"', 'style="mix-blend-mode:plus-lighter"') + star(150, 60, 2, k, 'fill="#8c8"', 'style="mix-blend-mode:multiply"') + star(100, 120, 1.5, k, 'fill="none" stroke="#777" stroke-width="12"', 'style="mix-blend-mode:screen"'),
             k => star(20, 20, 2, k, 'fill="url(#g)" stroke="#fff" stroke-width="5"', 'clip-path="url(#ring)"') + star(200, 20, 2, k, 'fill="#e00"', 'mask="url(#half)"') + star(90, 150, 1.5, k, 'fill="#0a5" stroke="#fd0" stroke-width="12"', 'opacity=".6"'),
+            // A translucent element may have a window of its own.
+            k => star(180, 60, 2, k, 'fill="#0a5" stroke="#fd0" stroke-width="12"', 'opacity=".6" clip-path="url(#ring)"'),
         ];
         const page = (k, mode) => GRID + scenes.map(s => board(`<defs>${own}<path id="to" ${to}/><clipPath id="ring"><circle cx="50" cy="50" r="36"/></clipPath><linearGradient id="fall"><stop stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="half" maskUnits="userSpaceOnUse" width="100" height="100"><rect width="100" height="100" fill="url(#fall)"/></mask></defs>${s(k)}`, mode)).join('');
         await start(b, page('svg', '')); const plain = await b.shot();
@@ -1727,6 +1732,10 @@ const TESTS = {
             await near(b, plain, await b.shot(), .6, .0065, mode || 'pixels');
             quiet(b);
         }
+        // The window of a stroke may lie beside the shape itself.
+        await start(b, dark('<defs><clipPath id="side"><rect width="60" height="300"/></clipPath><path id="to" d="M80 60H200V240H80z"/></defs><path d="M90 60H300V240H90z" fill="none" stroke="#fd0" stroke-width="80" clip-path="url(#side)" data-move="keys" data-every="10" data-keys="0 linear; 100 shape:#to"/>'));
+        await load(b); await staged(b); await seek(b, 5); quiet(b);
+        await expect(b, 'a window beside the shape', [60, 225, NIGHT], [78, 225, YELLOW], [96, 225, NIGHT]);
         // Whatever else happens to an element happens to its shapes too: the same scene, in which the element had this shape from the start (x:0, because
         // keyframes that change nothing would bend with the wave, and a shape rides it).
         const crew = path => `<g data-move="wave" data-pin="none" data-axis="y" data-by="12" data-every="4"><rect y="200" width="400" height="60" fill="#06a"/><g transform="translate(150 110)">${path('data-move="keys" data-keys="0')}</g></g>
@@ -1758,6 +1767,9 @@ const TESTS = {
             await tell(); await until(b, other, 'repeated at the end');
             quiet(b);
         }
+        // data-draw does not work with a shape, and then it does not keep it awake either.
+        await start(b, dark(`<defs><path id="to" ${to}/></defs>${path(from, 'data-draw data-move="keys" data-every="40" data-keys="0 shape:#to; 60 shape:#to; 100"')}`)); await load(b); await staged(b); await sleep(300);
+        if (await pace(b) > 1) fail('data-draw keeps a shape awake');
         // Two keyframes with the same shape are a rest, and a loop starts again after it.
         await start(b, dark(`<defs><path id="to" ${to}/></defs>${path(from, 'data-move="keys" data-every="40" data-keys="0 shape:#to; 60 shape:#to; 100"')}`)); await load(b); await staged(b); await sleep(300);
         if (await pace(b) > 1) fail('a loop that rests is painted');
@@ -3667,7 +3679,16 @@ const ALONE = {
                 const state = await b.run("[...document.querySelectorAll('svg[data-motion]')].map(s=>s.classList.contains('is-waiting')?'waiting':s.classList.contains('is-motion')).join()");
                 if (state !== 'true,false' || b.logs.filter(l => l.startsWith('wingbeat:')).length !== 1) fail(`${where}: without ${file}.js the scenes started ${state}, warnings: ${b.logs.join(' | ')}`);
                 broken.clear();
+                // The server is well again: one refresh() is enough.
+                await b.run('(api.refresh(),1)'); await staged(b, 2);
             }
+            // When the bad answer comes, the page has already given the element another motion. The scene does not need the file any more.
+            const file = `/${name}/motion/shape-stamp.js`;
+            broken.add(file); slow.add(file);
+            await b.go(stamped(name, shapes)); await asked();
+            await b.run("(()=>{const p=document.querySelector('path[data-move]');p.dataset.keys='0; 100 x:20';api.refresh();return 1})()"); await staged(b, 2); await sleep(1500);
+            broken.clear(); slow.clear();
+            await staged(b, 2);
         }
     },
     async 'the canvas of a distant scene sleeps, and a jump to it does not show an empty space'(b) {

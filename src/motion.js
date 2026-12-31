@@ -590,7 +590,7 @@ function bow(x, y, [rx, ry, lean, large, sweep], ex, ey) {
     const from = Math.atan2(-oy, -ox);
     const turn = 2 * Math.asin(Math.min(1, half / grow));
     const all = (large ? 2 * Math.PI - turn : turn) * (sweep ? 1 : -1);
-    const n = Math.ceil(Math.abs(all) / Math.PI * 2 - 1e-6);
+    const n = Math.ceil(Math.abs(all) / Math.PI * 2 - 1e-6) || 1; // an arc of a huge circle is almost straight, but it is there
     const pull = Math.tan(all / n / 4) * 4 / 3;
     const at = (u, v) => [x + m[0] * (u + ox) + m[2] * (v + oy), y + m[1] * (u + ox) + m[3] * (v + oy)];
     return Array.from({ length: n }, (_, i) => {
@@ -733,9 +733,9 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
     }
     if (dataset.draw !== undefined && (custom[kind] || names.includes('draw'))) p.draw = dataset.draw.trim();
     if (names.includes('keys') && !custom[kind] && (kind !== 'path' || dataset.keys !== undefined)) {
-        const draw = p.draw !== undefined;
-        p.keys = keyframes(dataset.keys || (draw ? '0; 100' : ''));
+        p.keys = keyframes(dataset.keys || (p.draw !== undefined ? '0; 100' : ''));
         p.forms = p.keys.some(k => k.form) && forge.forms(el, svg, p.keys);
+        const draw = p.draw !== undefined && !p.forms; // they do not go together, see dye() in shape.js
         const shown = p.keys.some(k => 'draw' in k || 'wipe' in k);
         if (shown && !draw) hint(el, 'data-keys: draw and wipe work only with data-draw');
         // With reduced motion nothing waits for scrolling or for its turn in the loop: everything is visible at once.
@@ -924,7 +924,7 @@ async function dissect(svg, effects, pen) {
         const soft = /url|gradient/.test(mask);
         let shaped = inner || cut || soft;
         if (shaped) for (let i = node; i >= 0; i = nodes[i].parent) if (!nodes[i].when) {
-            hint(el, 'clip-path and mask on an element that moves itself travel with each of its parts separately; clip a group that stands still');
+            if (!nodes[node].forms) hint(el, 'clip-path and mask on an element that moves itself travel with each of its parts separately; clip a group that stands still');
             shaped = false;
             break;
         }
@@ -952,7 +952,7 @@ async function dissect(svg, effects, pen) {
             if (!b.width && !b.height && !side) continue; // a shape may grow from a point
             const own = attrMatrix(el);
             const m = own ? mul(matrix, own) : matrix;
-            if (side) { paint = forge.dye(el, side, m, node, nodes[node], chain, pen); pad += paint.over; }
+            if (side) paint = forge.dye(el, side, m, node, nodes[node], chain, pen);
             box = join(box, sign ? spread(sign.box, m) : overlap(paint?.box || framed(el, m, b), hole(svg, m, pen.style(el))));
             if (side) continue;
             const zoom = Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
@@ -1854,7 +1854,7 @@ class Scene {
         const shapes = !forge && this.svg.querySelector(SHAPES);
         if (shapes) import('./shape.js').then((file) => { forge ||= file.createForge({ find, hint, curvesOf, carry, join, spread, invert, bbox, attrMatrix, make }); }, error => hint(this.svg, error.message)).then(() => {
             if (scenes.get(this.svg) !== this) return;
-            if (forge) this.build(); else this.fail();
+            if (forge) this.build(this.force); else if (this.svg.querySelector(SHAPES)) this.fail(); // the page may have taken the shapes back
         });
         for (const el of this.svg.querySelectorAll('image[data-href]')) { el.setAttribute('href', el.dataset.href); delete el.dataset.href; }
         const urls = [...this.svg.querySelectorAll('image')].map(address).filter(u => u && !arrived.has(u));

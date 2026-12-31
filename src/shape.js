@@ -75,8 +75,8 @@ export const createForge = ({ find, hint, curvesOf, carry, join, spread, invert,
         },
         /**
          * One side of the element as a piece of the picture that holds the paint alone. m: from the element to the piece, node: the number of the
-         * motion that has the shapes, chain: the groups around. Returns the plan for morph.js, the frame of all the shapes, how far a stroke reaches
-         * out of it, and how to draw the paint.
+         * motion that has the shapes, chain: the groups around. Returns the plan for morph.js, the frame of all the shapes with their stroke, and how
+         * to draw the paint.
          */
         dye(el, side, m, node, { forms, keys, draw }, chain, pen) {
             const css = pen.style(el);
@@ -87,11 +87,11 @@ export const createForge = ({ find, hint, curvesOf, carry, join, spread, invert,
             for (const { parts } of forms) for (const { curves } of parts) carry(curves, m).forEach((v, i) => { box[i % 2] = Math.min(box[i % 2], v); box[i % 2 + 2] = Math.max(box[i % 2 + 2], v); });
             // Every point goes to the next shape along a straight line, so nothing leaves their common frame, unless back overshoots by a tenth.
             const past = keys.some(key => (key.own?.form || key.ease) === 'back') ? .1 * Math.max(box[2] - box[0], box[3] - box[1]) : 0;
+            const reach = past + (line && line.half * Math.max(1.5, line.join === 'miter' && line.miter)); // 1.5 covers the corners of a square cap
             return {
                 // Which way a line runs says nothing about holes when there is no fill, so the matching may turn every one of them. See sort() in morph.js.
                 morph: { node, line, rule: sides(css).join() === 'stroke' ? 'evenodd' : css.fillRule, forms, m, steps: keys.map(key => key.form) },
-                box,
-                over: past + (line && line.half * Math.max(1.5, line.join === 'miter' && line.miter)), // 1.5 covers the corners of a square cap
+                box: box.map((v, i) => (i < 2 ? v - reach : v + reach)),
                 /**
                  * area: how much has to be painted; skip: what the window around the element has taken over. A stroke wider than the whole piece covers all
                  * of it, and covers it once, which counts for a translucent paint. Gradients and patterns still go by the frame of the element's own shape.
