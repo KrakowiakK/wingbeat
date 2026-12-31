@@ -2159,6 +2159,30 @@ const TESTS = {
         if (bad.size) fail(`${bad.size} differ: ${[...bad].map(one => one.join(': ')).join('; ')}`);
         if (trimmed < rounds * 6) fail(`only ${trimmed} canvases were trimmed`);
     },
+    async 'a lens over something in the same translucent group: one line in the console, its plain shape, and everything else moves on'(b) {
+        const picture = (group, motion = '') => `<svg ${motion && 'data-motion'} viewBox="0 0 400 300" style="position:absolute;left:0;top:0;width:400px;height:300px"><rect width="400" height="300" fill="#123"/>${group}
+            <rect ${motion || 'transform="translate(90 0)"'} x="10" y="230" width="60" height="50" fill="#fd0"/></svg>`;
+        const group = (attrs = '', lens = '') => `<g ${attrs}><rect x="60" y="40" width="280" height="160" fill="#e33"/><circle ${lens} cx="200" cy="120" r="70" fill="#fff" fill-opacity=".3"/><rect x="160" y="100" width="80" height="40" fill="#0a7"/></g>`;
+        const motion = 'data-move="keys" data-every="4" data-keys="0 x:90; 40 x:90; 60 x:250; 100 x:250"';
+        for (const [name, attrs, more] of [['opacity', 'opacity=".5"', ''], ['a soft mask', 'mask="url(#fade)"', '<linearGradient id="slope"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient><mask id="fade"><rect width="400" height="300" fill="url(#slope)"/></mask>']]) {
+            await start(b, picture(more + group(attrs)));
+            const want = await b.shot();
+            await start(b, picture(more + group(attrs, 'data-move="lens"'), motion));
+            await b.run("import('/motion/ui/lens.js').then(()=>1)"); await load(b); await staged(b); await seek(b, 1); await sleep(400);
+            const said = b.logs.filter(l => l.includes('wingbeat:'));
+            if (said.length !== 1 || !said[0].includes('lens') || !said[0].includes('same translucent group')) fail(`${name}: ${said.join(' | ') || 'silence'}`);
+            const d = await compare(b, want, await b.shot(), 24);
+            if (d.far > .001) fail(`${name}: ${(d.far * 100).toFixed(2)} % differs from the plain picture`);
+            await seek(b, 3);
+            await expect(b, `${name}, later`, [40, 255, [17, 34, 51]], [290, 255, [255, 221, 0]]);
+            b.logs.length = 0;
+            quiet(b);
+        }
+        // A sharp window is fine: there the lens works.
+        await start(b, picture(`<clipPath id="slot"><rect x="70" y="50" width="250" height="140"/></clipPath>${group('clip-path="url(#slot)"', 'data-move="lens"')}`, motion));
+        await b.run("import('/motion/ui/lens.js').then(()=>1)"); await load(b); await staged(b); await seek(b, 1); await sleep(300);
+        quiet(b);
+    },
     async 'a fast stretch of motion is not cut off: a flight with a long pause, a turn on the spot, back, and tilting after the cursor'(b) {
         // The reference is the same shape drawn straight in that pose. Outside a short segment the motion does not reach there at all.
         const lot = '<path id="flight" d="M20 60H380" fill="none"/><path id="corner" d="M60 290V120H20" fill="none"/>';

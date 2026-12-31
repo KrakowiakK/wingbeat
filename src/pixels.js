@@ -272,6 +272,7 @@ export async function createPixels(data) {
         const art = o.sw && data.sheet.getImageData(o.sx, o.sy, o.sw, o.sh).data;
         const [left, top_] = [round(o.x * view[0] + view[4]), round(o.y * view[3] + view[5])];
         const [state, one, plain, soft] = [new Uint32Array(tiles), new Uint8Array(TW * TH), new Map([[0, 0], [255, 1]]), Uint8Array.from({ length: 256 }, (_, a) => round(o.alpha * a))];
+        let faint = 0; // a whole tile is translucent, so not just the smooth edge of something sharp
         for (let i = 0; i < tiles; i += 1) {
             const [x0, y0] = [i % cols * TW, floor(i / cols) * TH];
             // Entirely outside the drawing of the window.
@@ -283,13 +284,14 @@ export async function createPixels(data) {
                 low = min(low, line & 255);
                 high = max(high, line >> 8);
             }
+            if (low && high < 255) faint = 1;
             if (low < high || !plain.has(low)) { // tiles with a single opacity share the same pattern
                 state[i] = alloc(TW * TH);
                 if (low === high) { one.fill(low); plain.set(low, state[i]); }
                 new Uint8Array(memory.buffer, state[i], TW * TH).set(one);
             } else state[i] = plain.get(low);
         }
-        Object.assign(o, { tiles: alloc(tiles * 4), seen: alloc(tiles), full: alloc(tiles), rows: [] });
+        Object.assign(o, { tiles: alloc(tiles * 4), seen: alloc(tiles), full: alloc(tiles), rows: [], faint }); // faint: 1 = nothing lies in it yet, 2 = something does
         new Uint32Array(memory.buffer, o.tiles, tiles).set(state);
         const up = o.chain.at(-2);
         const [seen, full, above, whole] = [o.seen, o.full, up?.seen, up?.full].map(at => at && new Uint8Array(memory.buffer, at, tiles));
@@ -672,6 +674,10 @@ export async function createPixels(data) {
     }
     const flips = pieces.filter(q => q.flip >= 0);
     pieces.forEach((p, i) => {
+        const make = effects[p.fx];
+        // The layer of an effect that reads ends the one below it together with its windows, so a translucent group would be laid down in two parts
+        // and show through itself. Water has always been painted like that ("What not to combine" in the guide).
+        for (const o of p.glass || none) { if (o.faint > 1 && make?.reads && !make.hides) throw RangeError(`${p.fx} over something in the same translucent group (opacity, mask)`); o.faint &&= 2; }
         for (const q of flips) if (q.anchor === i) add(q, { ...figure(q, seat(q), undefined, 'behind'), rear: true });
         if (!p.fx) {
             const n = nodes[p.node];
@@ -685,7 +691,6 @@ export async function createPixels(data) {
         // A swarm flies out beyond its shape, so it paints on a larger field.
         if (p.fx === 'swarm') { const m = min(p.area[2] - p.area[0], p.area[3] - p.area[1]) * .3; p.area = [p.area[0] - m, p.area[1] - m, p.area[2] + m, p.area[3] + m]; p.grown = m; }
         p.box = box(p);
-        const make = effects[p.fx];
         if (make.reads && stage.items.length) { if (make.hides && p.node < 0 && !p.glass) stage.hidden = p.box; stage = open(); }
         const last = i === pieces.length - 1;
         const from = top;

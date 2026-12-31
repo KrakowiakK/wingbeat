@@ -235,7 +235,8 @@ function wild(random, { kinds, special = 1, lazy = 0, effects = true, leads = 0 
  * A window on a page is a group, and all of a group lies in one place. So a piece in a window that others have already left gets another window that
  * looks the same: the painter may keep a window open for as long as it is the same one, and then the parts of the group do not show through one
  * another. An orbit gets only the windows that everything from its planet up lies in: one of its own could cut a group in two, see "What not to
- * combine" in the guide. An orbit that passes behind something in the middle of a group has a test of its own, "window: on its way behind…".
+ * combine" in the guide. An orbit that passes behind something in the middle of a group has a test of its own, "window: on its way behind…". A lens
+ * starts a new translucent window, because over something in the same one it is refused.
  */
 function group(pieces, panes) {
     const chain = (i) => (i >= 0 ? [...chain(panes[i].up), i] : []);
@@ -247,7 +248,8 @@ function group(pieces, panes) {
         else for (const like of chains[p.pane] || []) {
             const [last, up] = [lists.at(-1)?.[list.length], list.at(-1)?.at ?? -1];
             const fresh = !taken.has(like) && panes[like].up === up;
-            list.push(last?.like === like ? last : { like, at: fresh ? like : panes.push({ ...panes[like], up }) - 1 });
+            const alone = p.fx === 'lens' && (panes[like].soft || panes[like].alpha < 1);
+            list.push(last?.like === like && !alone ? last : { like, at: fresh ? like : panes.push({ ...panes[like], up }) - 1 });
             taken.add(like);
         }
         lists.push(list);
@@ -279,10 +281,11 @@ function changing({ rnd, int, real, pick }, { x, y, w, h }, leader, list) {
     return { node: leader, rule: pick(['nonzero', 'evenodd']), line: rnd() < .5 ? null : { half: real(.3, 9), join: pick(['miter', 'round', 'bevel']), cap: pick(['butt', 'round', 'square']), miter: 4 }, forms: Array.from({ length: last + 1 }, form), steps: list.map(k => k.form) };
 }
 /** A random shape of a window: a circle, a gradient or a grid with holes. */
-function pane({ int, pick }, w, h) {
+function pane({ int }, w, h) {
     const [ow, oh] = [int(1, w), int(1, h)];
-    const seen = pick([(x, y) => 255 * Math.max(0, Math.min(1, (Math.min(ow, oh) / 2 - Math.hypot(x + .5 - ow / 2, y + .5 - oh / 2)))), (x, y) => 255 * y / oh, (x, y) => ((x >> 5) + (y >> 5) & 1 ? 255 : 0), () => 255]);
-    return { x: int(0, w - ow), y: int(0, h - oh), w: ow, h: oh, fill: (x, y) => [255, 255, 255, seen(x, y)] };
+    const kind = int(0, 3);
+    const seen = [(x, y) => 255 * Math.max(0, Math.min(1, (Math.min(ow, oh) / 2 - Math.hypot(x + .5 - ow / 2, y + .5 - oh / 2)))), (x, y) => 255 * y / oh, (x, y) => ((x >> 5) + (y >> 5) & 1 ? 255 : 0), () => 255][kind];
+    return { x: int(0, w - ow), y: int(0, h - oh), w: ow, h: oh, soft: kind === 1, fill: (x, y) => [255, 255, 255, seen(x, y)] };
 }
 
 // ---------- the sleeping painter ----------
@@ -2298,6 +2301,33 @@ const TESTS = {
             const shoot = async list => (await show(scene(300, 200, hills, list, [], { dots }))).exact(1);
             const with_ = above ? [...art, ...others, glass] : [...art, glass, ...others];
             same(await shoot(with_.map(p => ({ ...p }))), await shoot([...art, ...others].map(p => ({ ...p }))), 1, 0, `${dots}x, ${others.length ? 'water' : 'no water'}, glass ${above ? 'on top' : 'under it'}`, 300);
+        }
+    },
+    async 'lens: over something in the same translucent group it is refused, and nowhere else'() {
+        const none = { by: 0, zoom: 1, split: 0, shine: 0, shadow: 0, colors: [[1, 1, 1]] };
+        const block = (fill, pane = 0) => ({ x: 0, y: 0, w: 128, h: 64, fill, pane });
+        const glass = (pane = 0, more = {}) => ({ fx: 'lens', zone: [32, 0, 96, 64], round: 0, ...none, ...more, pane });
+        const soft = { x: 0, y: 0, w: 128, h: 64, fill: x => [255, 255, 255, 64 + x] };
+        const sharp = { x: 10, y: 5, w: 90, h: 50, fill: () => [255, 255, 255, 255] };
+        const half = { alpha: .5 };
+        const paint = async (pieces, panes) => { const s = stage(); await s.build(scene(128, 64, () => [0, 0, 0], pieces, [], { panes })); return { s, at: s.events.length ? 0 : s.exact()[20 * 128 + 64] & 0xffffff }; };
+        const [dark, full] = [0x008000, 0x00ff00]; // half of green, and the whole of it
+        for (const [name, pieces, panes, want] of [
+            ['between two in a translucent group', [block(RED), glass(), block(GREEN)], [half]],
+            ['in a soft mask', [block(RED), glass(), block(GREEN)], [soft]],
+            ['over another lens', [glass(), glass(), block(GREEN)], [half]],
+            ['deeper, in a sharp window', [block(RED), glass(1), block(GREEN)], [half, { ...sharp, up: 0 }]],
+            ['the first in the group', [glass(), block(GREEN)], [half], dark],
+            ['first in the group, and something under the group', [block(RED, -1), glass(), block(GREEN)], [half], 0x008080],
+            ['in a sharp window', [block(RED), glass(), block(GREEN)], [sharp], full],
+            ['above the group', [block(RED), block(GREEN), glass(-1)], [half], dark],
+            ['in another group', [block(RED), glass(1), block(GREEN, 1)], [half, half], 0x008040],
+            // Its parts show through one another, as they always have ("What not to combine" in the guide), but the picture still moves.
+            ['water', [block(RED), { ...glass(), fx: 'water', zone: [0, 48, 128, 64] }, block(GREEN)], [half], 0x008040]
+        ]) {
+            const { s, at } = await paint(pieces, panes);
+            const refused = s.events.length === 1 && s.events[0].lost === 'memory' && /lens.*same translucent group/.test(s.events[0].text) && !s.canvas.puts;
+            if (want === undefined ? !refused : s.events.length || far(at, want) > 1) fail(`${name}: ${s.events[0]?.text || `#${(at & 255).toString(16)}, ${(at >> 8 & 255).toString(16)}`}`);
         }
     },
     async 'lens: it shows the background also from under water that nobody sees there'() {
