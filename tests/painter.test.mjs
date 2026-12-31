@@ -1459,6 +1459,48 @@ const TESTS = {
         if (!(at(heir) > 5 && at(heir) < 150)) fail(`during the handover: at ${at(heir)} instead of on its way`);
         run(60); is(heir, 'after the handover', 300);
     },
+    async 'a number that is interrupted never passes what was asked for, also when the new way is slower, and neither its place nor its speed jumps'() {
+        const at = s => spot(s.px, 400, red).x - 10;
+        const make = async () => { const n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }); const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [n], { leads: { n: 0 } })); run(3); return [s, () => n.led.at]; };
+        const lead = (s, n, time) => s.tell('lead', { to: { n }, time });
+        // .6 in a tenth of a second, and after one frame slowly back: it may go on, but never past .6.
+        const [quick] = await make();
+        lead(quick, .6, .1); run(1); lead(quick, 0, 1);
+        const film = Array.from({ length: 90 }, () => { run(); return at(quick); });
+        if (Math.max(...film) > 180) fail(`asked for 180 at most, at ${Math.max(...film)}: ${film.slice(0, 12)}`);
+        if (film.at(-1)) fail(`and back it is at ${film.at(-1)}`);
+        // The same target, only slower: no further than the target, and not there at once either.
+        const [slower] = await make();
+        lead(slower, .8, .3); run(6); lead(slower, .8, 1);
+        const on = Array.from({ length: 70 }, () => { run(); return at(slower); });
+        if (Math.max(...on) > 240 || on.some((x, i) => x < on[i - 1]) || on[20] > 237 || on.at(-1) < 238) fail(`slower to the same target: ${on}`);
+        // Any interruptions, with any times: between the lowest and the highest target since the start.
+        const { rnd, real, int, pick } = dice(11);
+        for (let k = 0; k < 150; k += 1) {
+            clean();
+            const [s, now] = await make();
+            let [low, high, last] = [0, 0, .3];
+            for (let i = 0; i < 8; i += 1) {
+                const [to, time] = [real(-1, 2), rnd() < .4 ? last : 10 ** real(-1.6, .5)];
+                // The speed over a tenth of a millisecond, just before and just after: with the same time it is the same.
+                const speeds = [0, 1].map((after) => { if (after) lead(s, to, time); const from = now(); run(1, .1); return (now() - from) * 1e4; });
+                [low, high] = [Math.min(low, to), Math.max(high, to)];
+                const most = (high - low) * 6.6 / time; // a spring over the whole way is never faster than a third of this
+                if (time === last && Math.abs(speeds[1] - speeds[0]) > .03 * most) fail(`sequence ${k}: the speed jumps from ${speeds[0]} to ${speeds[1]}`);
+                last = time;
+                for (let j = int(0, 14), was = now(); j > 0; j -= 1) {
+                    run(1, pick([1000 / 60, 1000 / 60, 1000 / 144, 50]));
+                    const x = now();
+                    if (x < low - .01 * (high - low) || x > high + .01 * (high - low)) fail(`sequence ${k}: at ${x}, asked for ${low} to ${high}`);
+                    was = x;
+                }
+            }
+        }
+        // And the same way at every frame rate, but for the frame in which it turns.
+        const ways = [];
+        for (const hz of [60, 240]) { clean(); const [s, now] = await make(); lead(s, 1, .3); run(hz / 10, 1000 / hz); lead(s, 0, .8); ways.push(Array.from({ length: 12 }, () => { run(hz / 20, 1000 / hz); return now(); })); }
+        if (ways[0].some((x, i) => Math.abs(x - ways[1][i]) > .02)) fail(`it depends on the frame rate: ${ways.map(way => way.map(x => x.toFixed(3))).join(' and ')}`);
+    },
     async 'a number that goes round has one phase for every motion: -.25 is .75, and 1 is 0'() {
         const box = [10, 10, 100, 80];
         const film = async (kind, rest, n) => {

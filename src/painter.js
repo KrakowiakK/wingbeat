@@ -296,17 +296,23 @@ function advance(n, dt) {
  * A number set by the page (data-lead) goes to its target like a spring that does not swing: q.time seconds to 99% of the way, 0 = at once. When the
  * target changes on the way, it goes on with the speed it has, so nothing jerks. It is counted from the formula and not step by step, so it is the
  * same motion at 20 and at 144 frames.
+ * Asked on the way to be slower, it may have more speed than the slower spring can lose before the end. That is why there are two rates, the solution
+ * of x'' + (w + brake)·x' + w·brake·x = 0: the way is covered at the rate w of the new time, and the speed is still lost at the rate it was gained
+ * with. Then the speed never exceeds brake times the distance to the furthest target there has been, so the number cannot pass it. From the first
+ * frame in which w alone is enough, both rates are the same again.
  */
 const spring = (q, dt) => {
     const w = 6.6 / q.time;
     const far = q.at - q.to;
-    const push = (q.speed + w * far) * dt;
+    const lean = q.speed + w * far; // of the same sign as the speed: away from the target, or so fast that it would run past it
+    const brake = q.brake = lean * q.speed > 0 ? Math.max(w, q.brake) : w;
+    const more = (w - brake) * dt;
     const fade = Math.exp(-w * dt);
-    const at = q.to + (far + push) * fade;
-    const speed = (q.speed - w * push) * fade;
+    const left = (far + lean * dt * (Math.expm1(more) / more || 1)) * fade; // 0 / 0: one rate
+    const speed = lean * fade * Math.exp(more) - w * left;
     // No time, endless time and what cannot be counted land at once: a comparison with NaN is never true.
-    q.still = !(w > 0 && Math.abs(at) < 1e99 && Math.abs(far) + Math.abs(q.speed / w) > 1e-4);
-    Object.assign(q, { at, speed });
+    q.still = !(w > 0 && Math.abs(left) < 1e99 && Math.abs(far) + Math.abs(q.speed / w) > 1e-4);
+    Object.assign(q, { at: q.to + left, speed });
     if (q.still) land(q);
 };
 /** Straight to the target, to rest there. */
