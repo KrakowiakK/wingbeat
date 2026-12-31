@@ -129,9 +129,10 @@ export async function createPixels(data) {
     let top = 73728; // below: the constants and stacks of our own kernels, see kernel/build.sh
     const alloc = (bytes) => {
         const at = top;
+        // A whole 8K screen takes less. Whoever wants more, by mistake or not, or less than nothing, gets an ordinary canvas and the plain shape instead
+        // of the effect.
+        if (!(bytes >= 0 && top + bytes < 2 ** 30)) throw RangeError('no memory of such a size');
         top += ceil(bytes / 16) * 16 + 64; // spare room for reading a vector past the end
-        // A whole 8K screen takes less. Whoever wants more, by mistake or not, gets an ordinary canvas and the plain shape instead of the effect.
-        if (!(top <= 2 ** 30)) throw RangeError('the scene is over 1 GB');
         const missing = top - memory.buffer.byteLength;
         if (missing > 0) memory.grow(ceil(missing / 65536));
         return at;

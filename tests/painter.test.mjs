@@ -2091,6 +2091,19 @@ const TESTS = {
         const s = await show(scene(400, 300, hills, [{ fx: 'lens', zone: [100, 100, 200, 200], round: 50, blur: 3, ...none }]));
         const bytes = s.paint({ do: 'count' }).bytes; if (bytes > 2.2e6) fail(`an ordinary one takes ${bytes} bytes`);
     },
+    async 'an effect from outside that asks for less than nothing gets no memory of its neighbours'() {
+        const outside = code => ({ extras: [`data:text/javascript,${encodeURIComponent(`export const createEffects = ({ alloc }) => ({ bad: () => { ${code}; return []; } });`)}`] });
+        const effect = { fx: 'bad', zone: [0, 0, 50, 50] };
+        for (const code of ['alloc(128); alloc(-256); alloc(128)', 'alloc(-1)', 'alloc(NaN)', 'alloc()', 'alloc(Infinity)', 'try { alloc(-1e5) } catch { throw new RangeError(String(alloc(16) > 7e4)) }']) {
+            const s = stage();
+            await s.build(scene(100, 60, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, effect], [], outside(code)));
+            if (s.events.length !== 1 || s.events[0].lost !== 'memory' || s.canvas.puts) fail(`${code}: ${JSON.stringify(s.events)}`);
+            if (code.startsWith('try') && !s.events[0].text.includes('true')) fail('a refused request moves the end of the memory');
+        }
+        await show(scene(100, 60, hills, [effect], [], outside('const a = alloc(0), b = alloc(1), c = alloc(17); if (!(b >= a && c > b)) throw new Error([a, b, c])')));
+        // The engine's own ones ask for nothing negative, also when they lie beyond the frame or have no size.
+        for (const fx of ['aurora', 'fog', 'mesh', 'water', 'fluid', 'snowflake', 'swarm']) for (const zone of [[-300, -300, -200, -200], [400, 300, 500, 400], [40, 20, 40, 20], [-90, 20, -80, 20.5]]) await show(scene(100, 60, hills, [{ fx, zone, count: 50 }]));
+    },
     async 'snowflake: its memory grows with its size, and goes back with the scene'() {
         const s = stage();
         const bytes = async (pieces) => { await s.build(scene(400, 400, NIGHT, pieces)); run(3); return s.paint({ do: 'count' }).bytes; };
