@@ -4022,7 +4022,7 @@ const ALONE = {
         if (Math.abs(anew - whole) > whole / 200) fail(`grown anew, it has ${anew} pixels of ice instead of ${whole}`);
         quiet(b);
         await start(b, flake('data-kind="cube"')); await load(b); await sleep(500);
-        if (!b.logs.some(l => l.includes('dendrite, star, fern or needles'))) fail(`warnings: ${b.logs.join(' | ')}`);
+        if (!b.logs.some(l => l.includes('dendrite, star, fern, needles'))) fail(`warnings: ${b.logs.join(' | ')}`);
         if (!b.calm) return undefined;
         await b.calm(true);
         for (const [attrs, more, least, most] of [['', '', .98, 1.02], ['data-delay="-3"', '', .98, 1.02], ['', 'data-still=".4"', 0, .25]]) {

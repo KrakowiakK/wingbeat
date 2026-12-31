@@ -94,28 +94,8 @@ void clip(i32 x0, i32 y0, i32 x1, i32 y1) {
     CL = SCREEN->left = MAX(0, x0); CT = SCREEN->top = MAX(0, y0);
     CR = SCREEN->right = MIN(W, x1); CB = SCREEN->bottom = MIN(H, y1);
 }
-/** Pixels as they are. Short rows by hand: V8 calls a C function for every memory.copy, and that costs as much as copying a hundred pixels. */
-static __attribute__((noinline)) void copy(u32 *d, const u32 *s, i32 n) {
-    if (n > 256) { __builtin_memcpy(d, s, n * 4); return; }
-    for (; n >= 8; n -= 8, d += 8, s += 8) { const v128_t a = wasm_v128_load(s), b = wasm_v128_load(s + 4); wasm_v128_store(d, a); wasm_v128_store(d + 4, b); }
-    if (n >= 4) { wasm_v128_store(d, wasm_v128_load(s)); n -= 4; d += 4; s += 4; }
-    if (n > 0) store_part(d, load_part(s, n), n);
-}
-typedef struct { i16 from, to; u8 solid, flat; i16 part; } Run; // flat: the whole run has one colour, part: the island it lies on
-/** The layer below, but not where the long full runs of the lowest sprite, which stands at x, y (1/256 of a pixel), are about to hide it. sh = 0: everywhere. */
-void restore(i32 sh, const i32 *first, const Run *runs, i32 x, i32 y) {
-    const i32 X = x >> 8, Y = y >> 8, w = W, right = CR, bottom = CB;
-    u32 *d = fb + CT * w; const u32 *s = back + CT * w;
-    for (i32 dy = CT; dy < bottom; dy++, d += w, s += w) {
-        i32 from = CL;
-        if (dy > Y && dy < Y + sh) for (const Run *q = runs + first[dy - Y], *end = runs + first[dy - Y + 1]; q < end; q++) {
-            if (!q->solid || q->to - q->from < 24) continue;
-            const i32 a = MIN(right, X + q->from);
-            if (a > from) copy(d + from, s + from, a - from);
-            from = MAX(from, X + q->to);
-        }
-        if (from < right) copy(d + from, s + from, right - from);
-    }
+void restore(void) {
+    if (CR > CL) for (i32 y = CT; y < CB; y++) __builtin_memcpy(fb + y * W + CL, back + y * W + CL, (CR - CL) * 4);
 }
 /** Straight alpha from getImageData -> premultiplied. */
 void premultiply(u32 *p, i32 n) {
@@ -132,6 +112,7 @@ void premultiply(u32 *p, i32 n) {
  * The map of a sprite: which parts of a row draw anything at all, and which are full and need no blending with the background. Row v takes samples
  * from v and v-1 and from u and u-1, so we look at all four. first[v]..first[v+1]: the numbers of its runs. out = 0: only counts the runs.
  */
+typedef struct { i16 from, to; u8 solid, flat; i16 part; } Run; // flat: the whole run has one colour, part: the island it lies on
 /**
  * An island: a rectangle of the sprite that holds something, with a transparent 1 px margin. The empty rest of a sparse drawing (a starry sky) takes
  * no memory. at: the address of pixel (0, 0) of the whole sprite, as if its rows were as wide as the island, so pixel (u, v) is always at + v·wide +
@@ -218,7 +199,7 @@ INLINE void row(u32 *d, const u32 *r0, const u32 *r1, i32 n, i32 fx, i32 fy, i32
     else blend_row(d, r0, r1, n, fx, fy, alpha, 0, 0, PASS);
 }
 INLINE void row_solid(u32 *d, const u32 *r0, const u32 *r1, i32 n, i32 fx, i32 fy, GIVEN) {
-    if (!(fx | fy)) { copy(d, r1, n); return; }
+    if (!(fx | fy)) { __builtin_memcpy(d, r1, n * 4); return; }
     const v128_t wx = wasm_i16x8_splat(fx << 7), wy = wasm_i16x8_splat(fy << 7);
     for (; n > 0; n -= 4, d += 4, r0 += 4, r1 += 4) { // inside a patch everything is opaque, and blending 255 with 255 gives 255
         const v128_t s1 = wasm_v128_load(r1); v128_t rb = RB(s1), ga = GA(s1);

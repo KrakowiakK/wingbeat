@@ -601,13 +601,14 @@ function bow(x, y, [rx, ry, lean, large, sweep], ex, ey) {
 const NUMBER = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?';
 const ARC = new RegExp(`((?:${NUMBER}[\\s,]*){3}[01])[\\s,]*([01])[\\s,]*((?:${NUMBER}[\\s,]*){2})`, 'gi'); // arc flags may be glued together: a5 5 0 0110 10
 /**
- * The path as cubic curves, [x0, y0, x1, y1, x2, y2, x3, y3], in parts, one for every stroke of the pen. kin: the commands they come from, without
- * shorthand, and how many curves each gave. Invalid data and other shapes (null) are left to the browser.
+ * The path as cubic curves: [x0, y0, x1, y1, x2, y2, x3, y3]. Invalid data and other shapes (null) are left to the browser. kin takes the commands the
+ * curves come from, and how many each gave; M alone is a move.
  */
-function curvesOf(track, d = track.getAttribute('d')) {
-    if (!/^\s*m[amlhvcsqtz\d\s,.+e-]*$/i.test(d)) return null;
-    const parts = [];
-    let [x, y, sx, sy, cx, cy, last, part] = [0, 0, 0, 0, 0, 0, ''];
+function curvesOf(track, kin = []) {
+    const d = track.getAttribute('d') || '';
+    if (track.localName !== 'path' || !/^\s*m[amlhvcsqtz\d\s,.+e-]*$/i.test(d)) return null;
+    const curves = [];
+    let [x, y, sx, sy, cx, cy, last] = [0, 0, 0, 0, 0, 0, ''];
     for (const [, letter, list] of d.matchAll(/([a-z])((?:[^a-z]|e[-+]?\d)*)/gi)) {
         const kind = letter.toUpperCase();
         const n = ((kind === 'A' ? list.replace(ARC, '$1 $2 $3 ') : list).match(new RegExp(NUMBER, 'gi')) || []).map(Number);
@@ -618,7 +619,7 @@ function curvesOf(track, d = track.getAttribute('d')) {
             const [ox, oy] = letter === kind ? [0, 0] : [x, y];
             const at = kind === 'H' ? [p[0] + ox, y] : kind === 'V' ? [x, p[0] + oy] : kind === 'A' ? [p[5] + ox, p[6] + oy] : p.map((v, k) => v + (k % 2 ? oy : ox));
             const [ex, ey] = kind === 'Z' ? [sx, sy] : at.slice(-2);
-            if (kind === 'M' && !i) { [x, y, sx, sy, last, part] = [ex, ey, ex, ey, 'M']; continue; }
+            if (kind === 'M' && !i) { [x, y, sx, sy, last] = [ex, ey, ex, ey, 'M']; kin.push('M'); continue; }
             const mirror = [2 * x - cx, 2 * y - cy];
             let c = [x + (ex - x) / 3, y + (ey - y) / 3, x + (ex - x) * 2 / 3, y + (ey - y) * 2 / 3];
             if (kind === 'C') c = at.slice(0, 4);
@@ -629,24 +630,19 @@ function curvesOf(track, d = track.getAttribute('d')) {
                 c = [x + (cx - x) * 2 / 3, y + (cy - y) * 2 / 3, ex + (cx - ex) * 2 / 3, ey + (cy - ey) * 2 / 3];
             }
             const more = kind === 'A' ? bow(x, y, p.map((v, k) => (k < 2 ? Math.abs(v) : v)), ex, ey) : [[x, y, ...c, ex, ey]];
-            if (!part && more.length) parts.push(part = { kin: '', closed: false, curves: [] });
-            part?.curves.push(...more);
-            if (part) part.kin += ({ M: 'L', H: 'L', V: 'L', S: 'C', T: 'Q' }[kind] || kind) + more.length;
-            if (part && kind === 'Z') { part.closed = true; part = null; }
+            curves.push(...more);
+            kin.push(kind + more.length);
             [x, y, last] = [ex, ey, kind];
         }
     }
-    return parts;
+    return curves;
 }
-const curvesIn = track => (track.localName === 'path' ? curvesOf(track)?.flatMap(part => part.curves) : null);
-/** Numbers x, y, x, y… moved by a matrix. */
-const carry = (list, m) => list.map((v, i) => (i % 2 ? m[1] * list[i - 1] + m[3] * v + m[5] : m[0] * v + m[2] * list[i + 1] + m[4]));
 /**
  * 121 points, each the same distance further. getPointAtLength computes the length of the path anew for every question (up to 9 ms per path, 60 on an
  * old computer), so we measure ordinary paths ourselves.
  */
 export function route(track) {
-    const curves = curvesIn(track);
+    const curves = curvesOf(track);
     if (!curves) return along(track, 120);
     const point = ([x0, y0, x1, y1, x2, y2, x3, y3], t) => {
         const [a, b, c, e] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
@@ -683,13 +679,13 @@ function plan(by, el, svg, matrix, p, pen) {
         const css = pen.style(s);
         if (!by) glow = Math.max(glow, overhang({ stroke: 'none', filter: css.filter }, svg) * .7); // the glow at the end of a line fades gradually instead of breaking off at the stroke
         if (!(s instanceof SVGGeometryElement) || (!by && (css.display === 'none' || s.closest('defs, symbol, clipPath, mask, pattern, marker')))) continue;
-        let curves = curvesIn(s);
+        let curves = curvesOf(s);
         if (!curves) { // short straight lines between the points; anything further than a step is the next stroke of the pen
             const step = s.getTotalLength() / 230;
             curves = along(s, 240).map((b, i, list) => [list[i - 1] || b, b]).filter(([a, b], i) => i && Math.hypot(b.x - a.x, b.y - a.y) < step).map(([a, b]) => [a.x, a.y, a.x, a.y, b.x, b.y, b.x, b.y]);
         }
         const m = mul(inner, by ? place(s, svg) : mul(matrix, place(s, el)));
-        curves = curves.map(c => carry(c, m));
+        curves = curves.map(c => c.map((v, i) => (i % 2 ? m[1] * c[i - 1] + m[3] * v + m[5] : m[0] * v + m[2] * c[i + 1] + m[4])));
         if (curves.length) lines.push({ curves, half: parseFloat(css.strokeWidth) / 2 * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])), round: css.strokeLinecap === 'round' });
     }
     if (lines.length) return { by, lines, glow };
@@ -722,6 +718,7 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
     Object.assign(p, { part, parts, el: custom[kind] && el, every: number('every') || PERIOD[kind] || 6, delay: (number('delay') || 0) + (kind === 'cue' || kind === 'burst' ? late : -late) });
     if (kind === 'blink') p.seed ??= number('delay') || 0; // shared by the children of data-each: they blink alike, only later
     const numbers = (name, n) => { const v = dataset[name].trim().split(/[ ,]+/).map(Number); return v.length === n && v.every(Number.isFinite) ? v : bad(name, `${n} numbers separated by spaces`); };
+    const one = (name, ...words) => (!dataset[name] || words.includes(dataset[name]) ? dataset[name] : bad(name, list(words)));
     /** The element an attribute points to. */
     const aim = (name, want, fits = Boolean, ref = dataset[name]) => { const t = find(svg, ref); return t && fits(t) ? t : bad(name, `the #id of ${want} on this page`, ref); };
     const symbol = (name, ref) => aim(name, 'a <symbol> with a viewBox', t => t.viewBox?.baseVal?.width, ref);
@@ -734,7 +731,7 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
     if (dataset.draw !== undefined && (custom[kind] || names.includes('draw'))) p.draw = dataset.draw.trim();
     if (names.includes('keys') && !custom[kind] && (kind !== 'path' || dataset.keys !== undefined)) {
         p.keys = keyframes(dataset.keys || (p.draw !== undefined ? '0; 100' : ''));
-        p.forms = p.keys.some(k => k.form) && forge.forms(el, svg, p.keys);
+        p.forms = forge?.forms(el, svg, p.keys);
         const draw = p.draw !== undefined && !p.forms; // they do not go together, see dye() in shape.js
         const shown = p.keys.some(k => 'draw' in k || 'wipe' in k);
         if (shown && !draw) hint(el, 'data-keys: draw and wipe work only with data-draw');
@@ -745,11 +742,10 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
         else if (p.keys.some(k => 'far' in k)) throw new Error('data-keys: at: is a place on a path, it works only with data-move="path"');
     }
     if (kind === 'cue' || kind === 'burst') p.cue = dataset.cue?.trim() || bad('cue', 'the name of a signal, e.g. view', dataset.cue);
-    if (dataset.pin && !/^(left|right|top|bottom|none)$/.test(dataset.pin)) bad('pin', 'left, right, top, bottom or none');
-    p.pin = dataset.pin || (kind === 'wave' ? 'left' : '');
+    p.pin = one('pin', 'left', 'right', 'top', 'bottom', 'none') || (kind === 'wave' ? 'left' : '');
     box ||= framed(el);
-    if (dataset.axis && !/^[xy]$/.test(dataset.axis)) bad('axis', 'x or y');
-    if (kind === 'wave') { p.axis = dataset.axis; const [x0, y0, x1, y1] = spread(box, rest); p.box = [x0, y0, x1 - x0, y1 - y0]; }
+    p.axis = one('axis', 'x', 'y');
+    if (kind === 'wave') { const [x0, y0, x1, y1] = spread(box, rest); p.box = [x0, y0, x1 - x0, y1 - y0]; }
     if (effect) {
         p.colors = (dataset.colors || '').split(/\s+/).filter(Boolean).map(rgb);
         p.shapes = (dataset.shapes || 'sphere').split(/\s+/).filter(Boolean);
@@ -758,7 +754,7 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
         if (dataset.bump && names.includes('bump')) symbol('bump');
         if (dataset.around) { const ball = aim('around', 'an element'); p.around = framed(ball, place(ball, svg)); }
         if (dataset.sun) p.sun = numbers('sun', 3);
-        if (names.includes('kind')) p.crystal = /^(dendrite|star|fern|needles)?$/.test(dataset.kind ?? '') ? dataset.kind : bad('kind', 'dendrite, star, fern or needles');
+        if (kind === 'snowflake') p.crystal = one('kind', 'dendrite', 'star', 'fern', 'needles');
         p.zone = spread(box, rest);
     }
     if (dataset.behind) aim('behind', 'an element');
@@ -898,7 +894,7 @@ async function dissect(svg, effects, pen) {
         const half = (a * a + b * b + c * c + d * d) / 2;
         const gap = Math.sqrt(Math.max(0, half * half - (a * d - b * c) ** 2));
         const [long, short] = [Math.sqrt(half + gap), Math.sqrt(Math.max(0, half - gap))];
-        const flat = (turns || side === 'stroke') && short > 0 && long / short > (side ? 1.01 : 1.2); // the pen that outlines a changing shape is round
+        const flat = short > 0 && (side === 'stroke' ? long / short > 1.01 : turns && long / short > 1.2); // the pen that outlines a changing shape is round
         if (!flat && density === 1) return null;
         const k = density * long;
         return flat ? [a / k, b / k, c / k, d / k, e, f] : [1 / density, 0, 0, 1 / density, 0, 0];
@@ -944,7 +940,6 @@ async function dissect(svg, effects, pen) {
         if (frame) matrix = mul(unframe, matrix);
         let box = EMPTY;
         let pad = 1;
-        let paint;
         const refs = new Set();
         const under = chain.length ? pen.inherited(chain.at(-1)) : pen.top;
         for (const el of els) {
@@ -952,19 +947,19 @@ async function dissect(svg, effects, pen) {
             if (!b.width && !b.height && !side) continue; // a shape may grow from a point
             const own = attrMatrix(el);
             const m = own ? mul(matrix, own) : matrix;
-            if (side) paint = forge.dye(el, side, m, node, nodes[node], chain, pen);
-            box = join(box, sign ? spread(sign.box, m) : overlap(paint?.box || framed(el, m, b), hole(svg, m, pen.style(el))));
+            if (side) sign = forge.dye(el, side, m, node, nodes[node], chain, pen);
+            box = join(box, overlap(side ? sign.box : sign ? spread(sign.box, m) : framed(el, m, b), hole(svg, m, pen.style(el))));
             if (side) continue;
             const zoom = Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
             for (const e of [el, ...el.querySelectorAll('*')]) pad = Math.max(pad, (overhang(pen.style(e), svg) + (sign?.over || 0)) * zoom + 1);
         }
         if (box[2] < box[0] || box[3] < box[1]) return; // empty, or entirely outside its clip-path
-        if (!side) pad += chain.reduce((sum, el) => sum + (pen.style(el).filter === 'none' ? 0 : overhang(pen.style(el), svg)), 0);
+        pad += chain.reduce((sum, el) => sum + (pen.style(el).filter === 'none' ? 0 : overhang(pen.style(el), svg)), 0);
         const area = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
         const bare = []; // copies of the elements that are windows, without the window's properties
         /** A copy of the element that contains the piece; whatever its window took over stays in the window. */
         const wrap = (el, make) => { const o = panes.find(q => q.el === el); const c = make(o?.skip); if (o) bare.push([o, c]); return [c]; };
-        let content = sign || side ? wrap(els[0], skip => (sign ? sign.draw(under, refs, skip) : paint.draw(area, refs, skip))) : els.map(el => pen.copy(el, under, refs));
+        let content = sign ? wrap(els[0], skip => sign.draw(under, refs, skip, area)) : els.map(el => pen.copy(el, under, refs));
         for (let i = chain.length - 1; i >= 0; i -= 1) content = wrap(chain[i], (skip) => {
             const el = chain[i];
             if (!shells.has(el)) { const own = new Set(); shells.set(el, [pen.shell(el, [], i ? pen.inherited(chain[i - 1]) : pen.top, own, skip), own]); }
@@ -982,7 +977,7 @@ async function dissect(svg, effects, pen) {
             g.append(...content);
             content = [g];
         }
-        const piece = { el: els[0], content, refs, node, flip, frame, soft: !frame && !side && softens(node), pane: through, bare, blend, anchor: -1, x: area[0], y: area[1], w: area[2] - area[0], h: area[3] - area[1], morph: paint?.morph };
+        const piece = { el: els[0], content, refs, node, flip, frame, soft: !frame && !side && softens(node), pane: through, bare, blend, anchor: -1, x: area[0], y: area[1], w: area[2] - area[0], h: area[3] - area[1], morph: sign?.morph };
         pieces.push(piece);
         return piece;
     };
@@ -1066,7 +1061,7 @@ async function dissect(svg, effects, pen) {
             if (holds.has(el) && !(set && solid(el, set))) yield* walk(el.children, [...chain, el], at, n, f, pane(el, at, n, through), late);
             else if (set?.forms) {
                 const sides = forge.sides(pen.style(el));
-                const glass = sides[1] && pen.style(el).opacity < 1 ? pane(el, at, n, through) : through; // the fill and the stroke fade as one
+                const glass = sides[1] ? pane(el, at, n, through) : through; // the fill and the stroke fade as one
                 for (const side of sides) cut([el], chain, matrix, n, f, glass, null, side);
             }
             else reveal(cut([el], chain, matrix, n, f, through), el, at, set ? n : -1);
@@ -1094,7 +1089,7 @@ async function dissect(svg, effects, pen) {
         p.anchor = anchors.get(nodes[p.flip].behind);
         if (p.anchor >= 0) first = Math.min(first, p.anchor);
     }
-    for (const n of nodes) { delete n.behind; delete n.forms; }
+    for (const n of nodes) delete n.behind;
     const gust = Number(svg.dataset.gust);
     const { x: left, width: wide } = svg.viewBox.baseVal;
     if (gust) for (const n of nodes) if (/^(sway|wave)$/.test(n.kind) && !custom[n.kind]) Object.assign(n, { gust, far: Math.max(0, Math.min(1, ((n.box ? n.box[0] + n.box[2] / 2 : n.rest[0] * n.origin[0] + n.rest[2] * n.origin[1] + n.rest[4]) - left) / wide)) });
@@ -1846,13 +1841,13 @@ class Scene {
 
     /**
      * Photos, typefaces and shape.js are downloaded beside the queue: meanwhile other scenes go on being built, and this one returns when it has
-     * everything.
+     * everything. Returns whether something is missing.
      * A photo with data-href starts only here. A hidden picture (display: none) needs nothing yet: there will be no scene until it shows.
      */
     late() {
         if (!this.svg.getClientRects().length) return false;
         const shapes = !forge && this.svg.querySelector(SHAPES);
-        if (shapes) import('./shape.js').then((file) => { forge ||= file.createForge({ find, hint, curvesOf, carry, join, spread, invert, bbox, attrMatrix, make }); }, error => hint(this.svg, error.message)).then(() => {
+        if (shapes) import('./shape.js').then((file) => { forge = file.createForge({ find, hint, curvesOf, join, spread, invert, bbox, attrMatrix, make }); }, error => hint(this.svg, error.message)).then(() => {
             if (scenes.get(this.svg) !== this) return;
             if (forge) this.build(this.force); else if (this.svg.querySelector(SHAPES)) this.fail(); // the page may have taken the shapes back
         });
@@ -1860,7 +1855,7 @@ class Scene {
         const urls = [...this.svg.querySelectorAll('image')].map(address).filter(u => u && !arrived.has(u));
         const words = this.type ? [] : texts(this.svg);
         if (urls.length || words.length) this.fetch(urls, words);
-        return !!shapes || urls.length + words.length > 0;
+        return shapes || urls.length + words.length;
     }
 
     /**
@@ -2191,7 +2186,7 @@ class Scene {
             this.rail = this.frames.find(el => /auto|scroll/.test(styleOf(el, 'overflowY')) && range(el) > (range(root) > 1 ? el.clientHeight / 2 : 1)) || root;
             this.pin = this.scrolls && pinned(svg);
             this.scrolled = this.scrolls ? this.progress() : 0;
-            const grown = Math.max(...pieces.map(p => (p.fx === 'snowflake' ? 1.1 * p.every - p.delay : 0))); // what may not move from the start shows a finished crystal
+            const grown = pieces.find(p => p.fx === 'snowflake')?.every * 99 || 0; // what may not move from the start shows a finished crystal
             const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.flatMap(p => [p.fx, p.draw && 'draw', p.morph && 'shape'])), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still ?? grown), past };
             // A painter in the main thread shows the first frame before tell() returns, so reveal() has to know all this already.
             this.aside = still ? still.area.w * still.area.h * 4 : 0;

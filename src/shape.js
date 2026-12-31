@@ -4,8 +4,10 @@
  * Nothing is imported here, motion.js hands over what is needed: a page that loads it from an address of its own (motion.js?v=2) would get a second
  * engine.
  */
-export const createForge = ({ find, hint, curvesOf, carry, join, spread, invert, bbox, attrMatrix, make }) => {
+export const createForge = ({ find, hint, curvesOf, join, spread, invert, bbox, attrMatrix, make }) => {
     const KINDS = 'path, rect, circle, ellipse, line, polyline or polygon';
+    /** Numbers x, y, x, y… moved by a matrix. */
+    const carry = (list, m) => list.map((v, i) => (i % 2 ? m[1] * list[i - 1] + m[3] * v + m[5] : m[0] * v + m[2] * list[i + 1] + m[4]));
     /**
      * A length from the rules or the attributes, null for auto. all: what 100% is. The element itself would know it too, but Safari refuses to say it
      * inside a <symbol>.
@@ -34,6 +36,20 @@ export const createForge = ({ find, hint, curvesOf, carry, join, spread, invert,
         [rx, ry] = [Math.min(rx, w / 2), Math.min(ry, h / 2)];
         return `M${x + rx} ${y}H${x + w - rx}${arc(0, x + w, y + ry)}V${y + h - ry}${arc(0, x + w - rx, y + h)}H${x + rx}${arc(0, x, y + h - ry)}V${y + ry}${arc(0, x + rx, y)}z`;
     }
+    /** The outline in parts, one for every stroke of the pen: { kin, curves }. In kin a shorthand counts as what it stands for: H is a line. */
+    function read(el) {
+        const [kin, parts] = [[], []];
+        const curves = curvesOf({ localName: 'path', getAttribute: () => outline(el) }, kin);
+        let part;
+        if (curves) for (const word of kin) {
+            if (word === 'M') { part = null; continue; }
+            if (!part) parts.push(part = { kin: '', curves: [] });
+            part.kin += word.replace(/[MHV]/, 'L').replace('S', 'C').replace('T', 'Q');
+            part.curves.push(...curves.splice(0, +word.slice(1)).flat());
+            if (word[0] === 'Z') part = null;
+        }
+        return parts;
+    }
     /** What the element has, in the order of painting: fill, stroke. */
     const sides = (css) => {
         const list = ['fill', 'stroke'].filter(side => !/^(none|transparent|rgba\(.*, 0\))$/.test(css[side]) && parseFloat(css[`${side}Opacity`]) && (side === 'fill' || parseFloat(css.strokeWidth)));
@@ -43,9 +59,11 @@ export const createForge = ({ find, hint, curvesOf, carry, join, spread, invert,
         sides,
         /**
          * The shapes that the keyframes of el lead through, in its own coordinates, each { kin, parts: [{ closed, curves }] }; every keyframe gets the
-         * number of its shape as form. The same shape twice in a row counts once. A keyframe without shape: has the element's own.
+         * number of its shape as form. The same shape twice in a row counts once. A keyframe without shape: has the element's own. Nothing when no
+         * keyframe has a shape.
          */
         forms(el, svg, keys) {
+            if (!keys.some(key => key.form)) return null;
             const known = new Map(); // element -> its shape: one that comes back is not described twice
             const forms = [];
             let last;
@@ -56,11 +74,12 @@ export const createForge = ({ find, hint, curvesOf, carry, join, spread, invert,
             for (const key of keys) {
                 const from = key.form ? find(svg, key.form) : el;
                 if (from !== last) {
-                    const parts = from && curvesOf(from, outline(from));
+                    const parts = from && read(from);
                     if (!parts?.length) return wrong(key.form ? `shape:${key.form} is not the #id of a ${KINDS} with valid data` : `shape: works on a ${KINDS} with valid data`);
                     const own = from !== el && attrMatrix(from);
-                    if (!known.has(from)) known.set(from, { kin: parts.map(part => part.kin).join(), parts: parts.map(({ closed, curves }) => {
-                        const list = own ? carry(curves.flat(), own) : curves.flat();
+                    if (!known.has(from)) known.set(from, { kin: parts.map(part => part.kin).join(), parts: parts.map(({ kin, curves }) => {
+                        const closed = kin.includes('Z');
+                        const list = own ? carry(curves, own) : curves;
                         // M20 50z is a point, and a point has the round ends of an open line
                         if (closed || !bare) return { closed: closed && (from.localName !== 'path' || list.some((v, i) => v !== list[i % 2])), curves: list };
                         // A fill closes its outline by itself. With that line written down, the matching knows the whole of it.
@@ -97,7 +116,7 @@ export const createForge = ({ find, hint, curvesOf, carry, join, spread, invert,
                  * area: how much has to be painted; skip: what the window around the element has taken over. A stroke wider than the whole piece covers all
                  * of it, and covers it once, which counts for a translucent paint. Gradients and patterns still go by the frame of the element's own shape.
                  */
-                draw: (area, refs, skip = []) => {
+                draw: (_, refs, skip = [], area) => {
                     const { x, y, width, height } = bbox(el);
                     const [w, h] = [width || .01, height || .01]; // a flat line and a point have no corners, and beyond their ends there would be no paint
                     const [x0, y0, x1, y1] = join(spread(area, invert(m)), [x, y, x + width, y + height]);
