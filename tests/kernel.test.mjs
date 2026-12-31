@@ -759,6 +759,50 @@ const CASES = {
         const parts = Array.from({ length: int(1, 2) }, () => outline(w, h, int(1, 5), rnd() < .5, .1));
         formula(shape(w, h, [parts], { line }), stroked(parts, w, h, line), 'stroke', 255); // a mitre exactly at its limit is there or not, and a curve folded onto itself counts twice
     },
+    // What random shapes hardly ever hit: a line that turns straight back, many turns in one place, a line much wider than the bend it takes.
+    'shape: turns and folds': () => {
+        const pen = (half, join = 'miter', cap = 'butt') => ({ half, join, cap, miter: 4 });
+        const back = [path([[8, 10], [40, 10], [20, 10]])];
+        const cross = [path([[48, 20], [48, 76], [48, 48], [20, 48], [76, 48]])]; // the plus of an icon in one line
+        const [fold, slope] = [[30, 8, 30, 24, 30, 24, 30, 8], [30, 8, 29.9, 24, 30.1, 24, 30, 8]].map(curves => [{ closed: false, curves }]);
+        const ring = r => [{ closed: true, curves: [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]].flatMap(([a, b, c, d]) => [a, b, a + .5523 * c, b + .5523 * d, c + .5523 * a, d + .5523 * b, c, d].map(v => 60 + r * v)) }];
+        const square = path([[10, 10], [50, 10], [50, 50], [10, 50], [10, 10]], true);
+        const shuttle = [path(Array.from({ length: 70 }, (_, i) => [i % 2 ? 60 : 10, 40]))];
+        for (const [name, parts, line] of [
+            ...['miter', 'bevel', 'round'].flatMap(join => [[`there and back, ${join}`, back, pen(4, join)], [`a line closed onto itself, ${join}`, [path([[8, 10], [40, 10], [8, 10]], true)], pen(4, join)]]),
+            ['the same aslant', [path([[8, 10], [51, 32], [8, 10]], true)], pen(4)], // its edges lie on each other, and each may count only once
+            ['a plus in one line', cross, pen(6, 'round', 'round')], ['a curve that folds back', fold, pen(3)], ['a curve that almost folds back', slope, pen(3)],
+            ['a ring wider than its own hole', ring(12), pen(40)], ['a tiny ring', ring(.5), pen(30)],
+            ['32 squares in one place', Array(32).fill(square)], ['64 squares in one place', Array(64).fill(square)], ['a line that goes to and fro 69 times', shuttle, pen(5)],
+        ]) {
+            const s = shape(120, 120, [parts], { line, k: 1 });
+            const want = line ? stroked(parts, 120, 120, line) : filled(parts, 120, 120, 'nonzero');
+            s.veil.show({ form: 0 }, true);
+            const off = Array.from(s.px, (v, i) => Math.abs((v >>> 24) - want[i])).filter(v => v > 60).length;
+            if (off) throw new Error(`${name}: ${off} pixels are wrong`);
+        }
+    },
+    // An edge that is none of the curves moves too: the line that closes an open fill, and a stroke that gets wider in its place.
+    'shape: an edge that is not a curve': () => {
+        const dot = [120, 60].map(v => path([[v, 30], [v, 30]]));
+        for (const [name, forms, line] of [
+            ['the line that closes a fill', [[path([[20, 100], [20, 20], [90, 20]])], [path([[20, 100], [20, 20], [30, 20]])]]],
+            ['a dot that grows', [[path([[10, 90], [140, 90]])], [path([[10, 90], [140, 90]]), dot[0]]], { half: 12, join: 'round', cap: 'round', miter: 4 }],
+            ['a dot that vanishes', [dot, [dot[0]]], { half: 12, join: 'round', cap: 'square', miter: 4 }],
+        ]) {
+            const [s, fresh] = [0, 0].map(() => shape(150, 120, forms, { line, rule: 'evenodd', mixed: true, k: 1 }));
+            for (const form of [.1, .5, .9]) s.veil.show({ form, part: 0 }, false);
+            fresh.veil.show({ form: .9, part: 0 }, true);
+            const off = Array.from(s.px, (v, i) => Math.abs((v >>> 24) - (fresh.px[i] >>> 24))).filter(v => v > 8).length;
+            if (off) throw new Error(`${name}: ${off} pixels are left behind`);
+        }
+    },
+    'shape: a curve with hardly any direction looks the same whatever was drawn before': () => {
+        const spot = [{ closed: false, curves: [40, 40, 40.00012, 40, 40.00008, 40, 40.000095, 40] }];
+        const s = shape(96, 96, [spot, [path([[40, 40], [70, 40]])], [path([[40, 40], [40, 70]])]], { line: { half: 8, join: 'miter', cap: 'square', miter: 4 }, k: 1 });
+        const [one, two] = [1, 2].map((form) => { s.veil.show({ form }, true); s.veil.show({ form: 0 }, true); return s.px.slice(); });
+        same(one, two, 'pixels differ');
+    },
     // From pose to pose the kernel only corrects the bitmap and marks the tiles in which something changed. Whatever it did before, an exact pose is the
     // one that a new sprite shows, the rest is close to it, and an image repainted only in the marked tiles is the whole image.
     // Between two shapes of different kinds: matched, with subpaths left over, and in a stroke the way the outline is wound never makes a hole.
@@ -841,6 +885,8 @@ function outline(w, h, n, closed, out, seed = false) {
     }
     return { closed, curves };
 }
+/** A subpath of straight lines through the points. */
+const path = (dots, closed = false) => ({ closed, curves: dots.slice(1).flatMap((q, i) => [0, 1 / 3, 2 / 3, 1].flatMap(t => q.map((v, k) => dots[i][k] + (v - dots[i][k]) * t))) });
 /** A comb of thin teeth, 12 px apart. */
 function comb(w, h) {
     const dots = Array.from({ length: w / 12 | 0 }, (_, i) => [[i * 12 + 2, h], [i * 12 + 6 + real(-2, 2), real(0, h / 2)], [i * 12 + 9, h]]).flat();
@@ -864,7 +910,7 @@ function formula(s, want, name, mean, most = 255, form = 0) {
     let [sum, n] = [0, 0];
     s.px.forEach((v, i) => {
         const x = i % s.w;
-        if (!x || x === s.w - 1 || i < s.w || i >= want.length - s.w) return; // the margin is always empty
+        if (!x || x === s.w - 1 || i < s.w || i >= want.length - s.w) { if (v) throw new Error(`pixel ${x},${Math.floor(i / s.w)} lies in the margin, which is always empty`); return; }
         const d = Math.abs((v >>> 24) - want[i]);
         if (d > most) throw new Error(`pixel ${x},${Math.floor(i / s.w)}: ${v >>> 24} instead of ${want[i].toFixed(0)}`);
         if (want[i] > .5 && want[i] < 254.5 || d > 1) { sum += d; n += 1; }
@@ -891,12 +937,13 @@ function bumpy(w, h, steep = real(0, 40), density = rnd()) {
 }
 
 const SLOW = ['fog', 'fluid', 'fluid: a step from the formula', 'snowflake', 'snowflake: painted in steps'];
+const ONCE = ['shape: turns and folds', 'shape: an edge that is not a curve', 'shape: a curve with hardly any direction looks the same whatever was drawn before']; // nothing in them is random
 const [count, worst] = [{}, {}];
 let failed = 0;
 const only = process.argv[3];
 for (const [name, run] of Object.entries(CASES)) {
     if (only && !name.startsWith(only)) continue;
-    const rounds = SLOW.includes(name) ? 60 : /^shape: .* formula$/.test(name) ? 150 : 400;
+    const rounds = ONCE.includes(name) ? 1 : SLOW.includes(name) ? 60 : /^shape: .* formula$/.test(name) ? 150 : 400;
     let i = 0;
     let from = seed;
     try { for (; i < rounds; i += 1) { from = seed; scene(); run(); check(name); solid(name); } console.log(`✓ ${name} (${rounds})`); } catch (e) { failed += 1; console.log(`✗ ${name}, trial ${i}, seed ${from}: ${e.message}`); }

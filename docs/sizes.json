@@ -22,8 +22,8 @@
       "gzip": 2859
     },
     "morph.js": {
-      "bytes": 28313,
-      "gzip": 12849
+      "bytes": 28705,
+      "gzip": 13017
     },
     "motion.css": {
       "bytes": 974,
@@ -105,7 +105,7 @@
         "shape.js",
         "morph.js"
       ],
-      "gzip": 84210
+      "gzip": 84378
     },
     {
       "name": "… and `water`",
@@ -152,7 +152,7 @@
         "water.js",
         "wingbeat.js"
       ],
-      "gzip": 121879
+      "gzip": 122047
     },
     {
       "name": "Motions, when every picture has `data-motion=\"canvas\"`",

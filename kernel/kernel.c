@@ -1219,7 +1219,7 @@ void relief(const u32 *src, const int8_t *normal, const u8 *cells, i32 w, i32 h,
 #define LINE 544   // a row of the wedge; eight cells to spare on the left
 #define CELLS (LINE * 260)
 #define CELL(x, y) ((y) * LINE + 8 + (x))
-#define MOST 24000 // the largest crystal has 23,018 cells of ice in its wedge
+#define MOST 24000 // the largest crystal has 22,389 cells of ice in its wedge
 #define ARM 462    // and its arms have 460 cells
 #define SPAN (2 * ARM + 2)
 #define AGES 6
@@ -1576,7 +1576,7 @@ typedef struct { float at, count, closed, grow; } Strand; // a subpath: its curv
 /** Laid out by JS, 4 bytes each. */
 typedef struct {
     u32 *px; const u32 *ink; u8 *cover; u64 *map; i32 *first; Run *runs; u8 *fields; // ink 0: one colour; map: for every block whether it draws anything, and whether it is full
-    i16 *pile; u64 *live; Run *spare; float *now; // working places, shared by all shapes; the first two are empty between frames
+    i32 *pile; u64 *live; Run *spare; float *now; // working places, shared by all shapes; the first two are empty between frames
     i32 w, h, wide, words; u32 colour; i32 solid, folds, top, bottom; // wide: a row of pile and cover, words: of live; top, bottom: the rows that hold anything
     i32 stroke, join, cap; float half, miter, cos, sin, grow; // the step of an arc, and how much longer its radius is, so that the polygon has the area of the circle
 } Shape;
@@ -1587,13 +1587,13 @@ typedef struct { u8 *map; i32 cols, rows, x, y, side, wide, high; } Grid;
 #define BIT(b) (1ull << 63 >> (b))
 #define ONWARD(b) ((b) < 64 ? ~0ull >> (b) : 0) // the blocks b..63
 #define ZEROS(v) ({ const u64 v_ = v; v_ ? __builtin_clzll(v_) : 64; })
-static struct { i16 *pile; u64 *live; i32 wide, words, left, right, top, bottom; } bed;
+static struct { i32 *pile; u64 *live; i32 wide, words, left, right, top, bottom; } bed;
 /**
  * One row of an edge that reaches the next pixel at most: it runs from a to b (a <= b, in 1/65536 px) and takes d of the height of the row; rate: how
  * much of it per 1/65536 px, times 2^32. Without a single condition: whether it stays in its pixel is a coin toss, and a processor that guesses wrong
  * loses more time than all this takes.
  */
-INLINE void step(i16 *p, u64 *m, i32 a, i32 b, i32 d, i64 rate) {
+INLINE void step(i32 *p, u64 *m, i32 a, i32 b, i32 d, i64 rate) {
     const i32 u = a >> 16, v = b >> 16, w = ((u + 1) << 16) - a, past = d * (a + b - (u << 17)) >> 17; // past: what lies to the left of the edge, counted from pixel u
     const i32 part = (i32)((i64)((u64)rate * (u64)(i64)w) >> 32) * w >> 17, here = u == v ? d - past : part;
     p += u;
@@ -1601,7 +1601,7 @@ INLINE void step(i16 *p, u64 *m, i32 a, i32 b, i32 d, i64 rate) {
     m[u >> 9] |= BIT(u >> 3 & 63); m[(v + 1) >> 9] |= BIT((v + 1) >> 3 & 63);
 }
 /** The same for any number of pixels. */
-INLINE void stride(i16 *p, u64 *m, i32 a, i32 b, i32 d, i64 rate) {
+INLINE void stride(i32 *p, u64 *m, i32 a, i32 b, i32 d, i64 rate) {
     const i32 u = a >> 16, v = b >> 16, k = u >> 3, e = (v + 1) >> 3;
     if (u == v) { step(p, m, a, b, d, 0); return; }
     i64 far = rate * (((u + 1) << 16) - a);
@@ -1623,7 +1623,7 @@ INLINE void stride(i16 *p, u64 *m, i32 a, i32 b, i32 d, i64 rate) {
  */
 static void climb(i32 x0, i32 y0, i32 x1, i32 y1, i32 way) {
     const i32 row = y0 >> 11, last = (y1 - 1) >> 11, first = MAX(row, bed.top), end = MIN(last, bed.bottom - 1), wide = bed.wide, words = bed.words, side = MAX(x0, x1) - MIN(x0, x1);
-    i16 *p = bed.pile + first * wide; u64 *m = bed.live + first * words;
+    i32 *p = bed.pile + first * wide; u64 *m = bed.live + first * words;
     const double tall = y1 - y0;
     const i64 rate = side ? (i64)(tall * way * 4294967296. / side) : 0, lean = (i64)((double)(x1 - x0) * (TALL * 65536.) / tall);
     const i32 part = TALL - (y0 & (TALL - 1)); // of the first row
@@ -1720,8 +1720,10 @@ SMALL void cap(float x, float y, float dx, float dy) {
 SMALL void bend(float x, float y, float ax, float ay, float bx, float by, float room) {
     const float dot = ax * bx + ay * by, cross = ax * by - ay * bx, k = pen.half, m = k / MAX(1e-6f, 1 + dot); // m: how far along both normals the two edges meet
     if (dot > .9998f) { ASIDE(0, x, y, ax + bx, ay + by, m); ASIDE(1, x, y, ax + bx, ay + by, -m); return; }
-    const i32 in = cross < 0; const float o = in ? -k : k, n = in ? -m : m;
-    if (m * __builtin_fabsf(cross) <= room) ASIDE(in, x, y, ax + bx, ay + by, n);
+    const i32 in = cross < 0; const float o = in ? -k : k, n = in ? -m : m, size = __builtin_fabsf(cross);
+    if (dot > -.999999f && m * size <= room) ASIDE(in, x, y, ax + bx, ay + by, n);
+    // The line turns almost right back and its inner edges meet too far away, or never. So far as both ways lie on each other, one outline is enough.
+    else if (dot < 0 && k * size <= room) { ASIDE(in, x - room * ax, y - room * ay, ax, ay, o); ASIDE(in, x + room * bx, y + room * by, bx, by, o); }
     else { ASIDE(in, x, y, ax, ay, o); put(in, x, y); ASIDE(in, x, y, bx, by, o); }
     ASIDE(!in, x, y, ax, ay, -o); // also under a mitre: the curves do not have to begin or end along its edges
     if (pen.join == MITER && (1 + dot) * pen.miter * pen.miter >= 2) ASIDE(!in, x, y, ax + bx, ay + by, -n);
@@ -1740,16 +1742,14 @@ SMALL void ribbon(const Leg *leg) {
             nx = ((cx * t + 3 * ax) * t + 3 * (p[2] - p[0])) * t + p[0]; ny = ((cy * t + 3 * ay) * t + 3 * (p[3] - p[1])) * t + p[1];
             ex = (cx * t + 2 * ax) * t + p[2] - p[0]; ey = (cy * t + 2 * ay) * t + p[3] - p[1];
             const float size = ex * ex + ey * ey;
-            if (size > 1e-10f) { const float s = 1 / __builtin_sqrtf(size); ex *= s; ey *= s; } else { ex = dx; ey = dy; } // a cusp
+            if (size > 1e-10f) { const float s = 1 / __builtin_sqrtf(size); ex *= s; ey *= s; } else { ex = -dx; ey = -dy; } // a cusp: here the line turns back
         }
         const float u = nx - x, v = ny - y, size = u * u + v * v, cross = dx * ey - dy * ex;
-        if (size > 1e-12f) {
-            const float far = __builtin_sqrtf(size); const i32 in = cross < 0; const float o = in ? -k : k;
-            // On the inside of a bend tighter than half the width the edge would go backwards: this piece gets a whole rectangle of its own.
-            if (size + o * ((ex - dx) * v - (ey - dy) * u) <= 0) { put(in, x, y); ASIDE(in, x, y, u, v, o / far); ASIDE(in, nx, ny, u, v, o / far); put(in, nx, ny); }
-            if (dx * ex + dy * ey < pen.cos) arc(!in, nx, ny, dx, dy, ex, ey, in ? -1 : 1);
-            if (i < leg->n) { const float more = k + k * cross * cross / 12, less = far * cross / 12; ASIDE(0, nx, ny, ex, ey, more - less); ASIDE(1, nx, ny, ex, ey, -more - less); } // corners a little outside, as in outline
-        }
+        const float far = __builtin_sqrtf(size); const i32 in = cross < 0; const float o = in ? -k : k;
+        // On the inside of a bend tighter than half the width the edge would go backwards: this piece gets a whole rectangle of its own.
+        if (size > 1e-12f && size + o * ((ex - dx) * v - (ey - dy) * u) <= 0) { put(in, x, y); ASIDE(in, x, y, u, v, o / far); ASIDE(in, nx, ny, u, v, o / far); put(in, nx, ny); }
+        if (dx * ex + dy * ey < pen.cos) arc(!in, nx, ny, dx, dy, ex, ey, in ? -1 : 1); // also at the tip of a curve that comes back the same way
+        if (i < leg->n) { const float more = k + k * cross * cross / 12, less = far * cross / 12; ASIDE(0, nx, ny, ex, ey, more - less); ASIDE(1, nx, ny, ex, ey, -more - less); } // corners a little outside, as in outline
         x = nx; y = ny; dx = ex; dy = ey;
     }
 }
@@ -1767,7 +1767,7 @@ SMALL void trace(const float *p, i32 n, i32 closed, Leg *legs) {
     for (; n--; p += 8) {
         Leg *l = legs + count;
         if (!aim(p, 2, &l->ax, &l->ay)) continue;
-        aim(p + 6, -2, &l->bx, &l->by); l->bx = -l->bx; l->by = -l->by; l->p = p;
+        l->bx = -l->ax; l->by = -l->ay; aim(p + 6, -2, &l->bx, &l->by); l->bx = -l->bx; l->by = -l->by; l->p = p; // all points may lie too close to the end
         #define SQUARED(a, b) ({ const float a_ = a, b_ = b; a_ * a_ + b_ * b_; })
         const float a = SQUARED(p[0] - 2 * p[2] + p[4], p[1] - 2 * p[3] + p[5]), b = SQUARED(p[2] - 2 * p[4] + p[6], p[3] - 2 * p[5] + p[7]);
         // The outer edge of a bend is longer than its middle: the more it turns on the way, the more pieces.
@@ -1822,19 +1822,19 @@ INLINE void dye(u32 *out, const u32 *ink, v128_t cover, v128_t rb, v128_t ga, i3
 /** Rows from..to-1: turns the pile into coverage and brings the bitmap to it. limit: how many levels of 255 a pixel may differ by. */
 static void sweep_(const Shape *s, i32 from, i32 to, i32 limit, const Grid *g) {
     HELD
-    const i32 w = s->w, wide = s->wide, words = s->words, plain = !s->ink, folds = s->folds;
+    const i32 inner = s->w - 1, wide = s->wide, words = s->words, plain = !s->ink, folds = s->folds; // the last pixel is the margin: rounding may leave a unit there
     static u64 hit[32], above[32];
-    const v128_t none = hold(wasm_i32x4_splat(0)), top = hold(wasm_i16x8_splat(TALL)), four = hold(wasm_i16x8_splat(4)), most = hold(wasm_i16x8_splat(limit)), all = hold(wasm_i16x8_splat(2 * TALL - 1));
+    const v128_t none = hold(wasm_i32x4_splat(0)), top = hold(wasm_i16x8_splat(TALL)), four = hold(wasm_i16x8_splat(4)), most = hold(wasm_i16x8_splat(limit)), twice = hold(wasm_i32x4_splat(2 * TALL - 1));
     const v128_t rb = RB(wasm_i32x4_splat(s->colour)), ga = GA(wasm_i32x4_splat(s->colour));
     #define LEVEL(v_) ({ v128_t v__ = v_; \
-        if (folds) { v__ = wasm_v128_and(v__, all); v__ = wasm_i16x8_min(v__, wasm_i16x8_sub(wasm_i16x8_add(all, wasm_i16x8_splat(1)), v__)); } else v__ = wasm_u16x8_min(wasm_i16x8_abs(v__), top); \
+        v__ = folds ? wasm_i16x8_min(v__, wasm_i16x8_sub(wasm_i16x8_splat(2 * TALL), v__)) : wasm_u16x8_min(wasm_i16x8_abs(v__), top); \
         wasm_u16x8_shr(wasm_i16x8_add(wasm_i16x8_sub(v__, wasm_u16x8_shr(v__, 8)), four), 3); }) // 2048 -> 255
     i32 row = (from + g->y) >> 4;
     for (i32 y = from; y < to + g->high; y++) {
         if ((y + g->y) >> 4 != row) { mark(g, hit, words, row); row = (y + g->y) >> 4; }
         if (g->high) for (i32 k = 0; k < words; k++) { hit[k] |= above[k]; above[k] = 0; } // between pixels a row also shows in the one below
         if (y == to) break;
-        i16 *pile = s->pile + y * wide; u64 *live = s->live + y * words, *map = s->map + y * words * 2; u8 *cover = s->cover + y * wide; u32 *px = s->px + y * w; const u32 *ink = s->ink + y * w;
+        i32 *pile = s->pile + y * wide; u64 *live = s->live + y * words, *map = s->map + y * words * 2; u8 *cover = s->cover + y * wide; u32 *px = s->px + y * s->w; const u32 *ink = s->ink + y * s->w;
         v128_t sum = none;
         i32 level = 0; // of 255, after the last crossing
         for (i32 k = 0; k < words; k++, pile += 512, cover += 512, px += 512, ink += 512) {
@@ -1853,23 +1853,23 @@ static void sweep_(const Shape *s, i32 from, i32 to, i32 limit, const Grid *g) {
                     while (bad) {
                         const i32 b = ZEROS(bad), x = b * 8; bad ^= BIT(b);
                         wasm_v128_store64_lane(cover + x, wasm_u8x16_narrow_i16x8(same, same), 0);
-                        dye(px + x, ink + x, same, rb, ga, w - k * 512 - x, plain, PASS);
+                        dye(px + x, ink + x, same, rb, ga, MAX(0, inner - k * 512 - x), plain, PASS);
                     }
                 }
                 if (next == 64) break;
                 const i32 x = next * 8; const u64 bit = BIT(next);
-                v128_t v = wasm_v128_load(pile + x);
-                wasm_v128_store(pile + x, none);
-                v = wasm_i16x8_add(v, wasm_i16x8_shuffle(none, v, 7, 8, 9, 10, 11, 12, 13, 14));
-                v = wasm_i16x8_add(v, wasm_i16x8_shuffle(none, v, 6, 7, 8, 9, 10, 11, 12, 13));
-                v = wasm_i16x8_add(v, wasm_i16x8_shuffle(none, v, 4, 5, 6, 7, 8, 9, 10, 11));
-                v = wasm_i16x8_add(v, sum);
-                sum = wasm_i16x8_shuffle(v, v, 7, 7, 7, 7, 7, 7, 7, 7);
-                const v128_t now = LEVEL(v), was = wasm_u16x8_load8x8(cover + x);
+                v128_t e = wasm_v128_load(pile + x), f = wasm_v128_load(pile + x + 4);
+                wasm_v128_store(pile + x, none); wasm_v128_store(pile + x + 4, none);
+                e = wasm_i32x4_add(e, wasm_i32x4_shuffle(none, e, 3, 4, 5, 6)); f = wasm_i32x4_add(f, wasm_i32x4_shuffle(none, f, 3, 4, 5, 6));
+                e = wasm_i32x4_add(e, wasm_i32x4_shuffle(none, e, 2, 3, 4, 5)); f = wasm_i32x4_add(f, wasm_i32x4_shuffle(none, f, 2, 3, 4, 5));
+                e = wasm_i32x4_add(e, sum); f = wasm_i32x4_add(f, wasm_i32x4_shuffle(e, e, 3, 3, 3, 3));
+                sum = wasm_i32x4_shuffle(f, f, 3, 3, 3, 3);
+                if (folds) { e = wasm_v128_and(e, twice); f = wasm_v128_and(f, twice); }
+                const v128_t now = LEVEL(wasm_i16x8_narrow_i32x4(e, f)), was = wasm_u16x8_load8x8(cover + x);
                 level = wasm_u16x8_extract_lane(now, 7);
                 if (wasm_v128_any_true(wasm_i16x8_gt(wasm_i16x8_abs(wasm_i16x8_sub(now, was)), most))) {
                     wasm_v128_store64_lane(cover + x, wasm_u8x16_narrow_i16x8(now, now), 0);
-                    dye(px + x, ink + x, now, rb, ga, w - k * 512 - x, plain, PASS);
+                    dye(px + x, ink + x, now, rb, ga, MAX(0, inner - k * 512 - x), plain, PASS);
                     if (wasm_v128_any_true(now)) some |= bit;
                     if (wasm_i16x8_all_true(wasm_i16x8_eq(now, heldL))) whole |= bit;
                     fresh |= bit;
