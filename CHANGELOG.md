@@ -4,10 +4,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
 ### Added
 
 - `data-move="snowflake"`: a snow crystal that freezes out of vapour cell by cell, in four kinds (`data-kind`), with exact symmetry and a soft glow. It grows once, stays, and then its scene sleeps. An example: `examples/snowflake.html`.
 - `shape:#id` in `data-keys`: one shape turns into another, in a loop, on a signal, led by scrolling or during a flight. Outlines with the same commands go point by point as long as they do not collapse on the way, and the engine pairs the others by itself. Examples: `examples/shapes.html`.
+- `bench/`: Wingbeat starts in the scene `morph`, measured apart from the other scenes with 0.3.0.
 
 ### Changed
 
@@ -55,6 +58,7 @@ The first public version.
 - `play`, `pause`, `seek`, `refresh`, `scan`, `addMove`, `ground`, `poster`, `unveil`, `stats`.
 - A pixel painter in a worker with a WebAssembly SIMD kernel, with fallbacks down to the plain SVG.
 
-[Unreleased]: https://github.com/KrakowiakK/wingbeat/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/KrakowiakK/wingbeat/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/KrakowiakK/wingbeat/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/KrakowiakK/wingbeat/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/KrakowiakK/wingbeat/releases/tag/v0.1.0

@@ -1,6 +1,6 @@
 {
   "name": "wingbeat",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Smooth SVG animation without a graphics card: data attributes, a WebAssembly SIMD painter in a worker, no dependencies.",
   "keywords": ["svg", "animation", "svg-animation", "wasm", "simd", "cpu", "canvas", "web-worker", "data-attributes"],
   "license": "MIT",
