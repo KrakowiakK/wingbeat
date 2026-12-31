@@ -1,10 +1,50 @@
+/* The picture, and over it our own layer, which holds the glass of a photo and what the pointer can take hold of. A caption goes under them. */
 :where([data-ui="lens"]) {
-    display: block;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     margin: 0;
+    overflow-wrap: anywhere;
 }
 
 :where([data-ui="lens"]) > :is(img, svg) {
+    grid-area: 1 / 1 / 2 / 2;
     display: block;
     inline-size: 100%;
     block-size: auto;
+}
+
+[data-ui="lens"] > .wing-own {
+    grid-area: 1 / 1 / 2 / 2;
+    position: absolute;
+    inset: 0;
+}
+
+[data-ui="lens"] > .wing-own > svg {
+    inline-size: 100%;
+    block-size: 100%;
+}
+
+[data-ui="lens"] > .wing-own > i {
+    position: absolute;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    translate: -50% -50%;
+    cursor: grab;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+[data-ui="lens"] > .wing-own > i:active {
+    cursor: grabbing;
+}
+
+/* Two ranges, across and down, for the keys and for screen readers: the glass shows their focus. */
+[data-ui="lens"] > input[type="range"] {
+    position: absolute;
+    clip-path: inset(50%);
+}
+
+[data-ui="lens"]:has(> input:focus-visible) > .wing-own > i {
+    outline: 3px solid #fff;
+    box-shadow: 0 0 0 6px #000;
 }
