@@ -34,9 +34,10 @@ tests({
         if (lines.length !== 1 || !/unknown data-ui="dail" \(known: copy, dial/.test(lines[0])) t.fail(`the console: ${lines}`);
     },
     async 'without the file of the engine the native control works on'(t) {
-        await t.open(DIAL, { engine: false }); await t.sleep(500);
-        const lines = t.logs().filter(line => line.startsWith('wingbeat ui:')); // the browser says something of its own too
-        if (lines.length !== 1) t.fail(`the console: ${lines}`);
+        await t.open(DIAL, { engine: false }); await t.sleep(700);
+        // The browser itself says that the file is missing; an element may add one line or be silent.
+        const lines = t.logs().filter(line => line.startsWith('wingbeat ui:'));
+        if (lines.length > 1) t.fail(`the console: ${lines}`);
         await t.click(t.at('input', .8));
         if (await t.run("document.querySelector('input').value") < 60) t.fail('the slider does not move');
         t.b.logs.length = 0;
@@ -59,8 +60,42 @@ tests({
         for (let i = 0; i < 4; i += 1) { await t.click('[data-ui]'); await t.sleep(40); }
         await t.sleep(500);
         await t.run("(document.querySelector('dialog').showModal(),1)");
-        await t.click('dialog [data-ui]'); await t.sleep(500);
+        await t.click('dialog [data-ui]'); await t.sleep(1200);
         if (`${await t.run('said')}` !== 'Copied,Copied in the dialog') t.fail(`said: ${await t.run('said')}`);
         if (await t.run("[...document.querySelectorAll('[role=status]')].map(e=>e.parentNode.localName).join()") !== 'dialog') t.fail('the region is not in the dialog');
+    },
+    async 'outcomes of different buttons are said one after another; a button that left says nothing'(t) {
+        const clip = "<script>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}})</script>";
+        await t.open(['one', 'two', 'three'].map(name => COPY.replace('Copied', `Copied ${name}`).replace('data-ui', `id="${name}" data-ui`)).join(' '), { head: clip });
+        await t.run("(document.querySelectorAll('button').forEach(b=>b.click()),1)");
+        await t.until('the outcomes', "[...document.querySelectorAll('button')].every(b=>b.dataset.state==='done')");
+        await t.run("(document.querySelector('#two').remove(),1)");
+        await t.sleep(2200);
+        if (`${await t.run('said')}` !== 'Copied one,Copied three') t.fail(`said: ${await t.run('said')}`);
+        await t.sleep(3500);
+        if (await t.run("document.querySelector('[role=status]').textContent")) t.fail('the words stay in the region, so the same ones could not be said again');
+    },
+    async 'a patch from a server that throws our nodes out, and a new <body>'(t) {
+        await t.open(`<main>${COPY}</main>`);
+        await t.run("(document.querySelector('.wing-own').remove(),1)");
+        await t.until('the icon again', "document.querySelectorAll('.wing-icon').length===1");
+        await t.run("(document.querySelector('button').innerHTML='<span>Copy it</span>',1)");
+        await t.until('the icon after new content', "document.querySelectorAll('.wing-icon').length===1&&document.querySelectorAll('.wing-word').length===1");
+        await t.run(`(()=>{const body=document.createElement('body');body.innerHTML=${JSON.stringify(COPY)};document.body.replaceWith(body)})()`);
+        await t.until('a box in the new body', "document.querySelector('[data-ui]').classList.contains('is-ui')");
+        await t.run("(document.body.style.setProperty('--ui-accent','#00f'),1)"); await t.sleep(200); // the new body is watched for colours; nothing may be thrown
+    },
+    async 'without the stylesheet: one line that says so'(t) {
+        await t.open(DIAL, { head: "<script>document.querySelector('link').remove()</script>" }); await t.sleep(3300);
+        const lines = t.logs();
+        if (lines.length !== 1 || !/ui\.css is missing/.test(lines[0])) t.fail(`the console: ${lines}`);
+    },
+    async 'the stop button of the page reaches the elements'(t) {
+        await t.open(COPY);
+        await t.move([1, 1]); await t.move(t.at('[data-ui]')); await t.until('a scene', "document.querySelector('.is-scene')");
+        await t.run("(document.documentElement.classList.add('motion-paused'),1)");
+        await t.until('no scene', "!document.querySelector('.is-scene')&&!document.querySelector('canvas')");
+        await t.run("(document.documentElement.classList.remove('motion-paused'),1)"); await t.sleep(60);
+        await t.move([1, 1]); await t.move(t.at('[data-ui]')); await t.until('a scene again', "document.querySelector('.is-scene')");
     },
 });

@@ -1,12 +1,190 @@
-:where([data-ui="copy"]) {
-    display: inline-flex;
+/*
+ * One grid: slack, the icon with a gap, the text, slack. The largest text decides about the size from the start, in any language and without a script:
+ * the texts that do not show lie across all the columns of the same row, so whatever they need beyond the shorter one is slack, and nothing moves
+ * around the button when they change. The outcomes are there from the beginning as ::before and ::after.
+ * The rules have the weight of one attribute: they win over "button { … }" of the page and lose to a class.
+ */
+[data-ui="copy"] {
+    --wing-done: "Copied";
+    --wing-fail: "Not copied";
+    display: inline-grid;
+    grid-template-columns: 1fr 1.75em auto 1fr;
     align-items: center;
-    gap: .5em;
+    box-sizing: border-box;
+    max-inline-size: 100%;
     min-block-size: var(--ui-size);
+    padding: .5em 1.1em;
+    border: 0;
+    border-radius: var(--ui-round);
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: start;
+    color: var(--wing-on-cap);
+    background: none;
+    isolation: isolate;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
 }
 
-[data-ui="copy"] > .wing-own {
-    order: -1;
-    flex: none;
+[data-ui="copy"][data-done] {
+    --wing-done: attr(data-done);
+}
+
+[data-ui="copy"][data-fail] {
+    --wing-fail: attr(data-fail);
+}
+
+/* The body: one lamp in the upper left, a lit edge and a soft shadow. With data-shrink it is a node of its own, because it draws in and the box stays. */
+[data-ui="copy"]:not(.is-ui[data-shrink]),
+.wing-body {
+    --wing-light: rgb(255 255 255 / calc(.12 * var(--ui-lift)));
+    --wing-shade: rgb(0 0 0 / calc(.3 * var(--ui-lift)));
+    border-radius: var(--ui-round);
+    background: linear-gradient(165deg, var(--wing-light), transparent 60%) color-mix(in oklab, var(--wing-on-cap) var(--wing-near, 0%), var(--wing-cap));
+    box-shadow: inset 0 1px var(--wing-light), 0 1px 2px var(--wing-shade), 0 6px 14px var(--wing-deep, -6px) var(--wing-shade);
+    transition: background-color .15s, box-shadow .15s, inset var(--wing-open), border-radius var(--wing-open);
+}
+
+/* Under the pointer the body comes a little closer to the light, and pressed it goes down: the shadow under it shrinks. */
+@media (hover: hover) {
+    [data-ui="copy"]:hover {
+        --wing-near: 6%;
+    }
+}
+
+[data-ui="copy"]:active {
+    --wing-deep: -12px;
+    translate: 0 1px;
+}
+
+[data-ui="copy"] > .wing-body {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+}
+
+/* Beside a label that is a bare text: it goes to the first free cell, so the place of the icon must not be free. It also has a line of its own. */
+[data-ui="copy"]::before {
+    content: "\200b";
+    grid-area: 1 / 1 / 2 / 3;
+    visibility: hidden;
+}
+
+[data-ui="copy"] > .wing-icon {
+    --wing-mark: color-mix(in oklab, var(--ui-accent) 66%, var(--wing-on-cap));
+    grid-area: 1 / 2;
+    position: relative;
     inline-size: 1.25em;
+    block-size: 1.25em;
+}
+
+[data-ui="copy"] > :not(.wing-icon, .wing-body) {
+    grid-area: 1 / 3;
+    transition: opacity var(--wing-in, .15s);
+}
+
+/* An icon of the author is the idle state of ours. */
+[data-ui="copy"] > svg {
+    display: none;
+}
+
+[data-ui="copy"]:has(> :not(.wing-own, svg))::before,
+[data-ui="copy"]:has(> :not(.wing-own, svg))::after,
+[data-ui="copy"]:not(.is-said) > .wing-word,
+[data-ui="copy"]:is(.is-said, .is-small) > :not(.wing-own) {
+    content: var(--wing-done);
+    grid-area: 1 / 1 / 2 / 5;
+    padding-inline-end: 1.75em;
+    opacity: 0;
+    transition: opacity var(--wing-out, 0s);
+}
+
+[data-ui="copy"]:has(> :not(.wing-own, svg))::after {
+    content: var(--wing-fail);
+    visibility: hidden;
+}
+
+/* No letter and no line leaves the body: it opens quickly, and they come when it is open. At rest it is open already. */
+[data-shrink]:not([data-state="idle"]) {
+    --wing-open: .12s;
+    --wing-in: .15s .1s;
+    --wing-wait: .1s;
+}
+
+[data-ui="copy"][data-state="busy"]:not(.is-small) > :not(.wing-own) {
+    opacity: .55;
+}
+
+[data-ui="copy"].is-small {
+    --wing-open: .25s;
+    grid-template-columns: 1fr 1.25em auto 1fr;
+}
+
+[data-ui="copy"].is-small > .wing-body {
+    inset: calc(50% - var(--ui-size) / 2);
+    border-radius: calc(var(--ui-size) / 2);
+}
+
+/* With a scene copy-scene.js carries the body and the texts to their new places, so the old text can go out on the way. Without it, it goes at once. */
+[data-ui="copy"]:has(> .is-scene) {
+    --wing-in: .18s .07s;
+    --wing-out: .09s;
+    --wing-open: 0s;
+}
+
+/* Only an icon: a square, and its name is in aria-label. */
+[data-ui="copy"][aria-label]:not(:has(> :not(.wing-own, svg))) {
+    grid-template-columns: 1fr 1.25em 0 1fr;
+    inline-size: var(--ui-size);
+    padding: 0;
+}
+
+[data-ui="copy"][data-state="busy"] svg:not([data-motion]) > circle + path {
+    transform-origin: 50% 50%;
+    animation: wing-turn .9s linear infinite;
+}
+
+@keyframes wing-turn {
+    to {
+        rotate: 1turn;
+    }
+}
+
+/* A mark that appears without a scene is drawn with one stroke. */
+[data-ui="copy"] [pathLength] {
+    stroke-dasharray: 1 2;
+    animation: wing-draw .3s ease-out var(--wing-wait, 0s) backwards;
+}
+
+@keyframes wing-draw {
+    from {
+        stroke-dashoffset: 1;
+    }
+}
+
+/* The accent keeps its strength at the lightness that suits the body. */
+@supports (color: oklch(from red l c h)) {
+    [data-ui="copy"] > .wing-icon {
+        --wing-mark: oklch(from color-mix(in oklab, var(--ui-accent) 66%, var(--wing-on-cap)) l calc(c * 1.5) h);
+    }
+}
+
+@media (forced-colors: active) {
+    [data-ui="copy"]:not(.is-ui[data-shrink]),
+    .wing-body {
+        border: 1px solid;
+    }
+
+    [data-ui="copy"] > .wing-icon {
+        --wing-mark: var(--ui-accent);
+    }
+}
+
+/* A button that can do nothing. */
+@media (scripting: none) {
+    [data-ui="copy"] {
+        visibility: hidden;
+    }
 }

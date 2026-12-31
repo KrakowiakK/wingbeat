@@ -1,22 +1,150 @@
 /*
- * Copy: a button that copies a text and shows how it went: idle, busy, done or fail. Only the icon is a picture, the label is HTML.
+ * Copy: a button that copies a text, or does another job, and shows how it goes: idle, busy, done or fail, and idle again.
  *
- *   <button type="button" data-ui="copy" data-text="npm run build" data-done="Copied" data-fail="Not copied"><span>Copy code</span></button>
+ *   <pre><code>npm run build</code></pre>
+ *   <button type="button" data-ui="copy" data-done="Copied" data-fail="Not copied"><span>Copy code</span></button>
  *
- * Not finished: it copies data-text and announces the outcome, the icon wakes and falls asleep, but it shows no state yet.
+ * The text: data-text, or else what data-copy="#id" points to, or else the <pre> or <code> in the same parent. ui:run comes before the job:
+ * preventDefault() stops it, detail.text may be replaced, also by a promise, detail.wait(promise) waits for that instead of copying. Then ui:done or
+ * ui:fail. The label is HTML and stays the name of the button; only the icon is a picture. An <svg> of the author in the button is the idle icon.
  */
 import { icon } from './icon.js';
 
-const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 5.5V4.5h11.5V16h-1"/><rect data-move="cue" data-cue="done" data-keys="0; 40 y:-2; 100" data-every=".3" x="4.5" y="8" width="11.5" height="11.5" rx="2"/></svg>';
+const [SOON, LEAST] = [150, 500]; // ms: a shorter job shows no spinner, and a spinner that has come stays this long
+const SHOWN = { done: 1600, fail: 2400 };
+const WORDS = { done: 'Copied', fail: 'Not copied', busy: 'Working' };
+
+// ---------- the plain icon, in a frame of 20 by 20; what moves is in copy-scene.js ----------
+const FRAME = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">';
+const SHEETS = '<path d="M4.2 13.17A2 2 0 0 1 2.75 11.25v-6.5a2 2 0 0 1 2-2h6.5a2 2 0 0 1 1.92 1.45M6.75 8.75a2 2 0 0 1 2-2h6.5a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2h-6.5a2 2 0 0 1-2-2"/>';
+const mark = (d, more = '') => `<path d="${d}" stroke="var(--wing-mark)" stroke-width="2" ${more}/>`;
+/** still: nothing may move; drawn: a tick or a cross appears with one stroke, because no scene shows how it comes. */
+const plain = (state, still, drawn) => ({
+    // A spinner that may not turn would look broken, so three dots stand for it.
+    busy: still ? mark('M4.5 10h0M10 10h0M15.5 10h0') : `<circle cx="10" cy="10" r="7" stroke-width="2" stroke-opacity=".25"/>${mark('M5.985 15.734A7 7 0 0 1 5.985 4.266')}`,
+    done: mark('M4.11 10.71L8 14.6L15.96 5.76', drawn),
+    fail: mark('M5.62 5.62L14.38 14.38M5.62 14.38L14.38 5.62', drawn),
+})[state];
+
+// ---------- the job ----------
+/** The text of another place: the value of a field, otherwise what a reader sees there. */
+function source({ dataset: { text, copy }, parentNode }) {
+    const from = copy ? document.querySelector(copy) : parentNode.querySelector(':scope > pre, :scope > code');
+    return text ?? from?.value ?? from?.innerText.replace(/\n$/, '');
+}
+/** Has to begin in the click itself: Safari allows nothing later, so a text that is yet to come goes in as a promise. */
+function write(text) {
+    const { clipboard } = navigator;
+    if (typeof text !== 'string' && clipboard?.write) return clipboard.write([new ClipboardItem({ 'text/plain': Promise.resolve(text).then(t => new Blob([t], { type: 'text/plain' })) })]);
+    if (clipboard) return clipboard.writeText(text);
+    // A page without https has only this.
+    document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', text); e.preventDefault(); }, { once: true });
+    return document.execCommand('copy') ? Promise.resolve() : Promise.reject(new Error('copying is not allowed here'));
+}
+const sleep = ms => new Promise((go) => { setTimeout(go, ms); });
 
 /** The interface of an element is described at the top of ui.js. */
 export default (box, options, page) => {
-    const it = icon(box, ICON, page);
-    box.addEventListener('click', async () => {
-        const { text = '', done = 'Copied', fail = 'Not copied' } = box.dataset;
-        try { await navigator.clipboard.writeText(text); } catch { page.say(fail); return; }
-        page.say(done);
-        if (it.ready) (await page.engine()).play(it.svg, 'done');
-    }, { signal: page.signal });
-    return { update() {}, release: it.release, near: it.near, colours: it.colours };
+    const { signal, calm, say } = page;
+    let state = 'idle';
+    let locked = false; // from the accepted click until its outcome is visible
+    let timers = [];
+    let film; // what moves, once it has been loaded
+    const later = (work, ms) => { timers.push(setTimeout(work, ms)); };
+    const stop = () => { timers.splice(0).forEach(clearTimeout); };
+    const own = (name) => {
+        box.insertAdjacentHTML('beforeend', `<span class="wing-own ${name}" aria-hidden="true"></span>`);
+        return box.lastElementChild;
+    };
+
+    const label = [...box.children].find(node => !node.matches('.wing-own, svg'));
+    const given = box.querySelector(':scope > svg')?.cloneNode(true);
+    for (const side of ['width', 'height']) given?.setAttribute(side, 20);
+    const sheets = given?.outerHTML ?? SHEETS;
+    const paint = drawn => (state === 'idle' ? sheets + (given ? '' : mark('M6.75 8.75v6.5')) : plain(state, calm(), drawn));
+    const it = icon(box, `${FRAME}${paint()}</svg>`, page, {
+        async scene() {
+            const { motion } = await import('./copy-scene.js');
+            film ??= motion(box, it, body, label ? [[label, () => !box.matches('.is-said, .is-small')], [word, () => box.matches('.is-said')]] : [], signal);
+            return film.scene(FRAME, sheets, given);
+        },
+        show() { film.stand(state); },
+        ready() { film.begin(); },
+    });
+    const word = label && own('wing-word');
+    const body = 'shrink' in box.dataset && own('wing-body');
+
+    const text = to => box.dataset[to] ?? WORDS[to];
+    const show = (to) => {
+        const change = () => {
+            state = box.dataset.state = to;
+            const said = !!(word && SHOWN[to] && text(to)); // data-done="" keeps the label
+            if (said) word.textContent = text(to);
+            box.classList.toggle('is-said', said);
+            box.classList.toggle('is-small', !!body && to === 'busy' && !calm());
+            it.plain.innerHTML = paint(it.ready || calm() ? '' : 'pathLength="1"');
+        };
+        if (it.ready) film.go(to, change); else { change(); it.sync(); }
+        it.busy = to !== 'idle';
+    };
+    signal.addEventListener('abort', stop);
+    box.dataset.state = state;
+
+    /** An outcome that comes while nobody can see the page waits for the visitor. */
+    const seen = async () => { while (document.hidden && !signal.aborted) await new Promise((go) => { document.addEventListener('visibilitychange', go, { once: true, signal }); signal.addEventListener('abort', go); }); };
+    const tell = (name, detail) => box.dispatchEvent(new CustomEvent(`ui:${name}`, { bubbles: true, cancelable: name === 'run', detail }));
+
+    box.addEventListener('click', async (e) => {
+        if (e.defaultPrevented || locked) return;
+        stop();
+        const jobs = [];
+        const detail = { text: source(box), wait: (job) => { jobs.push(job); } };
+        if (!tell('run', detail)) {
+            if (state !== 'idle') show('idle');
+            return;
+        }
+        locked = true;
+        let began;
+        later(() => { began = performance.now(); show('busy'); }, SOON);
+        later(() => { say(text('busy')); }, 1000);
+        let [end, result] = ['done'];
+        try {
+            if (!jobs.length && detail.text == null) {
+                console.warn('wingbeat ui: nothing to copy, give data-text, data-copy="#id" or a <pre> beside the button', box);
+                throw new Error('nothing to copy');
+            }
+            result = await (jobs.length ? Promise.all(jobs) : write(detail.text));
+        } catch (error) {
+            [end, result] = ['fail', error];
+        }
+        if (signal.aborted) return; // the button has left the page
+        tell(end, result);
+        if (began) await sleep(began + LEAST - performance.now());
+        else {
+            stop();
+            await it.wait(100); // a first tap wakes the scene, and the tick is worth this moment
+        }
+        await seen();
+        if (signal.aborted) return;
+        stop();
+        show(end);
+        say(text(end));
+        locked = false;
+        later(() => { show('idle'); }, SHOWN[end]);
+    }, { signal });
+
+    return {
+        update() {},
+        release() {
+            it.release();
+            box.classList.remove('is-said', 'is-small');
+            delete box.dataset.state;
+        },
+        near: it.near,
+        colours: it.colours,
+        calm(on) {
+            it.calm(on);
+            it.plain.innerHTML = paint();
+        },
+    };
 };

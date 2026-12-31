@@ -15,6 +15,23 @@
     --ui-lift: 1;
 }
 
+@supports not (color: light-dark(red, red)) {
+    :where(:root) {
+        --ui-ink: #14191b;
+        --ui-dim: #4f5a5c;
+        --ui-line: #7c8886;
+        --ui-body: #f8faf9;
+        --ui-accent: #b32b15;
+    }
+}
+
+@media (prefers-contrast: more) {
+    :where(:root) {
+        --ui-dim: light-dark(#14191b, #e8ece9);
+        --ui-line: light-dark(#4f5a5c, #9aa8ab);
+    }
+}
+
 /*
  * A filled part and what lies on it are the ink and the body, unless the page says otherwise. They are put together on the box, not on the root,
  * because there they would keep the ink of the root in a section that has its own. The elements use --wing-cap and --wing-on-cap.
@@ -25,6 +42,20 @@
     position: relative;
 }
 
+/* Forced colours belong to the visitor, so here they win over the page. */
+@media (forced-colors: active) {
+    :root,
+    [data-ui] {
+        --ui-ink: CanvasText !important;
+        --ui-dim: CanvasText !important;
+        --ui-line: CanvasText !important;
+        --ui-body: Canvas !important;
+        --ui-accent: Highlight !important;
+        --ui-cap: ButtonFace !important;
+        --ui-on-cap: ButtonText !important;
+    }
+}
+
 /* Our own nodes lie at the end of the box, and the pointer goes through them to the native control. */
 .wing-own {
     pointer-events: none;
@@ -32,6 +63,39 @@
 
 .wing-own > svg {
     display: block;
+}
+
+/*
+ * The small icons, see icon.js: the scene shows on its canvas, and until there is one the plain SVG does. They change places in one frame. An icon
+ * needs a size of its own; contain: a scene that comes or goes lays nothing out anew around it.
+ */
+.wing-icon {
+    contain: layout size;
+    position: relative;
+}
+
+.wing-scene,
+.wing-icon > svg,
+.wing-scene > svg {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+}
+
+.wing-scene > svg {
+    opacity: 0;
+}
+
+.wing-icon:not(.is-scene) canvas {
+    opacity: .01 !important;
+}
+
+@media screen {
+    .is-scene > svg {
+        opacity: 0;
+    }
 }
 
 /* The region with announcements: for screen readers only. */
