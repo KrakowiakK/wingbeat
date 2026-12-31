@@ -42,6 +42,7 @@ function write(text) {
     return document.execCommand('copy') ? Promise.resolve() : Promise.reject(new Error('copying is not allowed here'));
 }
 const sleep = ms => new Promise((go) => { setTimeout(go, ms); });
+let scenes; // the promise of the file with the scene, one for all the buttons, see mount() in ui.js
 
 /** The interface of an element is described at the top of ui.js. */
 export default (box, options, page) => {
@@ -64,7 +65,7 @@ export default (box, options, page) => {
     const paint = drawn => (state === 'idle' ? sheets + (given ? '' : mark('M6.75 8.75v6.5')) : plain(state, calm(), drawn));
     const it = icon(box, `${FRAME}${paint()}</svg>`, page, {
         async scene() {
-            const { motion } = await import('./copy-scene.js');
+            const { motion } = await (scenes ??= import('./copy-scene.js'));
             film ??= motion(box, it, body, label ? [[label, () => !box.matches('.is-said, .is-small')], [word, () => box.matches('.is-said')]] : [], signal);
             return film.scene(FRAME, sheets, given);
         },

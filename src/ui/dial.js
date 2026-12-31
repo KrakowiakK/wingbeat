@@ -13,6 +13,7 @@
  */
 const BASE = 139.5; // the line the digits stand on
 let count = 0;
+let moves; // the promise of the file for the finger and the digits; one for all the dials, see mount() in ui.js
 
 /** The interface of an element is described at the top of ui.js. */
 export default (box, options, { signal, engine, calm }) => {
@@ -27,7 +28,7 @@ export default (box, options, { signal, engine, calm }) => {
 
     const part = () => Math.max(0, Math.min(1, (control.value - low) / (high - low) || 0));
     const shape = () => [control.min, control.max, control.step, ...['unit', 'arc', 'ticks'].map(name => box.dataset[name])].join();
-    const move = import('./dial-move.js').then(({ wheels, turning }) => {
+    const move = (moves ??= import('./dial-move.js')).then(({ wheels, turning }) => {
         if (signal.aborted) return;
         digits = wheels(Number(control.value), (numbers) => { wing?.lead(svg, numbers, { time: 0 }); });
         if (control.matches('input')) held = turning(own, control, signal, () => [from, by, low, high], show);

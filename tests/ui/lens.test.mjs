@@ -34,6 +34,21 @@ tests({
         await t.open(`<div style="width:300px">${figure().repeat(3)}</div>`); await t.ready();
         if (await t.run("document.querySelectorAll('figure>svg>.wing-own').length") !== 3) t.fail('not all of them have a glass');
     },
+    async 'the engine comes only when the box comes near the screen, and the picture is there before it'(t) {
+        const photo = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240">${PLAIN}</svg>`)}`;
+        for (const box of [figure(), figure().replace('<svg ', '<svg data-motion '), `<figure data-ui="lens"><img src="${photo}" width="400" height="240" alt="Lines"></figure>`]) {
+            await t.open(`<div style="height:2000px"></div>${box}`, { css: 'figure{width:400px}' });
+            await t.sleep(1200);
+            if (await t.loaded()) t.fail(`the engine was asked for, and the box lies ${await t.run("document.querySelector('figure').getBoundingClientRect().top-innerHeight")} px under the window`);
+            await t.run("(scrollTo(0,1e6),1)");
+            const yellow = (await t.shot('', { of: 'figure' })).count((r, g, b) => r > 200 && g > 160 && b < 90);
+            if (yellow < 1000) t.fail('the picture is missing while the engine is on its way');
+            await t.ready();
+            if (!await t.loaded()) t.fail('a scene without the engine');
+            await t.sleep(900);
+            if (await t.run("document.querySelectorAll('figure .wing-own circle, figure canvas').length") !== 2) t.fail('no glass, or more than one');
+        }
+    },
     async 'without the engine: the plain picture and one warning'(t) {
         await t.open(`<svg viewBox="0 0 400 240" style="width:400px;display:block">${PLAIN}</svg>`, { ui: false });
         const plain = await t.shot('', { of: [24, 24, 400, 240] });

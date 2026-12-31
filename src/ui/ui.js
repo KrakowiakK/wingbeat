@@ -33,7 +33,7 @@ const FILES = { // whole addresses, so that bundlers, import maps and the tests 
     copy: () => import('./copy.js'),
     dial: () => import('./dial.js'),
     heart: () => import('./heart.js'),
-    lens: () => import('./lens.js'),
+    lens: () => import('./lens-box.js'), // lens.js is the glass alone, for any picture
     pill: () => import('./pill.js'),
     play: () => import('./play.js'),
     wave: () => import('./wave.js'),
@@ -41,6 +41,7 @@ const FILES = { // whole addresses, so that bundlers, import maps and the tests 
 /** Our own nodes in a box. */
 const ours = box => box.querySelectorAll(':scope > .wing-own');
 const root = document.documentElement;
+const files = {}; // name -> the promise of its file
 const live = new Map(); // box -> { stop, options, element, near, look, count of our nodes }; without an element while its file is on the way, and after an error
 
 const told = new WeakSet();
@@ -96,7 +97,7 @@ export async function mount(box, options = {}) {
     try {
         const name = box.dataset.ui;
         if (!Object.hasOwn(FILES, name)) throw new Error(`unknown data-ui="${name}" (known: ${Object.keys(FILES).join(', ')})`);
-        const { default: make } = await FILES[name]();
+        const { default: make } = await (files[name] ??= FILES[name]()); // Safari gives the second of two import() of one file before the file has run
         if (live.get(box) !== mine) return; // it has left the page, or was made again, while the file was on the way
         mine.element = make(box, options, { signal: mine.stop.signal, say: (text) => { tell(box, text); }, engine, calm, look });
         mine.look = look(box);
