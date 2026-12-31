@@ -36,7 +36,8 @@ tests({
     },
     async 'the engine comes only when the box comes near the screen, and the picture is there before it'(t) {
         const photo = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240">${PLAIN}</svg>`)}`;
-        for (const box of [figure(), figure().replace('<svg ', '<svg data-motion '), `<figure data-ui="lens"><img src="${photo}" width="400" height="240" alt="Lines"></figure>`]) {
+        const moving = figure().replace('<svg ', '<svg data-motion ').replace('</svg>', '<circle cx="40" cy="40" r="9" fill="#f00" data-move="float"/></svg>'); // a scene of the page: the engine may build it before the glass is in it
+        for (const box of [figure(), moving, `<figure data-ui="lens"><img src="${photo}" width="400" height="240" alt="Lines"></figure>`]) {
             await t.open(`<div style="height:2000px"></div>${box}`, { css: 'figure{width:400px}' });
             await t.sleep(1200);
             if (await t.loaded()) t.fail(`the engine was asked for, and the box lies ${await t.run("document.querySelector('figure').getBoundingClientRect().top-innerHeight")} px under the window`);
