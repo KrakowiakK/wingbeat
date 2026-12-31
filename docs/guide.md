@@ -240,7 +240,7 @@ import { play, lead, pause, seek, refresh, scan, addMove, addEffect, ground, pos
 | `pause()`, `pause(true)`, `pause(false)` | toggles, stops, resumes all motion on the page. When paused, `play` gives the final pose at once, and entrances are over, also those interrupted halfway |
 | `seek(svg, 4.2)`, `seek(svg)` | stops one picture at this second of its continuous motion, or at the current moment; `cue` and `scroll` stay where they were, also when the page is paused. The picture stands there also after `refresh` and after it comes back on screen, until `seek(svg, false)` lets it go on. For a screenshot: `pause(true); seek(svg, 12)` |
 | `refresh(svg)` | call it **after every change to the picture, its colours or attributes** (a dark theme, for example), also while the engine is still building the scene, and when the picture moved only because the style of its parent changed; by itself the engine notices only `data-state`, a change of size and new siblings |
-| `scan()` | call it after adding a new SVG to the page (after a new page or frame from Turbo it runs by itself) |
+| `scan()` | call it after adding a new SVG to the page (after a new page or frame from Turbo it runs by itself). A picture taken off the page needs no call: the engine lets it go, and starts it again when the same element returns |
 | `addMove(name, …)` | a motion of your own, see below |
 | `addEffect(name, …)` | a special effect in a file of its own, see [internals.md](internals.md#an-effect-of-your-own); the glass lens comes this way |
 | `ground(svg, …)`, `poster(canvas)`, `unveil(element, …)` | for [pages without a graphics card](#pages-without-a-graphics-card) |
@@ -528,7 +528,7 @@ A mistake gives one warning, `wingbeat: …`, with a clickable element and the l
 
 A warning with `wasm-function` in Safari is not your mistake: the browser has miscompiled the painter, and the scene goes back to motion by itself. Only a second such error leaves the plain SVG in its place.
 
-`console.table(await stats(svg))` counts for one second **what costs how much in this scene**: `tiles` are the 64×16 px tiles painted per frame, `megabytes` is memory. The `whole scene` row counts every tile once, and in memory it also has the image and the background (8 bytes per pixel), so it is not the sum of the others; 0 MB means an ordinary canvas. Few tiles and a lot of memory: `data-density=".5"`. Many tiles: make the element smaller or slower. `stats()` alone gives frames, time, memory and the level.
+`console.table(await stats(svg))` counts for one second **what costs how much in this scene**: `tiles` are the 64×16 px tiles painted per frame, `megabytes` is memory. The `whole scene` row counts every tile once, and in memory it also has the image and the background (8 bytes per pixel; on an ordinary canvas the canvas itself, 4 bytes), so it is not the sum of the others. Few tiles and a lot of memory: `data-density=".5"`. Many tiles: make the element smaller or slower. `stats()` alone gives frames, time, memory and the level. This is the memory that the engine asks for. What the browser adds for every canvas and bitmap it does not say, and with many small pictures that is most of it: measure those on the process, in the task manager of the browser.
 
 ```js
 import { stats } from '/wingbeat/wingbeat.js';

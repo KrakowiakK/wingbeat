@@ -2464,6 +2464,36 @@ const TESTS = {
         await expect(b, 'after being taken out while being built', [30, 200, NIGHT], [90, 90, YELLOW]);
         quiet(b);
     },
+    async 'a picture taken off the page is let go by itself, and one that returns stands where it stood'(b) {
+        const icon = (i, x) => `<div style="position:absolute;left:${i * 100}px;top:0"><svg data-motion viewBox="0 0 90 90" style="width:90px;height:90px"><rect width="90" height="90" fill="#0a1020"/><rect y="40" width="10" height="10" fill="#fd0" ${x}/></svg></div>`;
+        const RUN = 'data-move="keys" data-every="100" data-keys="0 linear; 100 x:800"', LED = 'data-lead="at" data-move="keys" data-keys="0 linear; 100 x:80"';
+        await start(b, `<div class="box" style="height:90px">${icon(0, RUN)}${icon(1, LED)}${icon(2, RUN)}${icon(3, RUN)}${icon(4, RUN)}</div>`); await load(b); await staged(b, 5);
+        await b.run("(window.all=[...document.querySelectorAll('.box>div')],api.seek(all[0].firstChild,5),api.lead(all[1].firstChild,{at:.5},{time:0}),all[2].style.display='none',1)"); await sleep(400);
+        const left = async (count, what) => { let now; for (let i = 0; i < 60; i += 1) { now = await b.run('api.stats()'); if (now.scenes === count) return now; await sleep(50); } fail(`${what}: the engine still knows ${now.scenes} pictures, not ${count}`); };
+        // The third one is hidden, so its going away changes no size and no observer speaks up: it goes together with the others.
+        await b.run('(all.slice(0,4).forEach(e=>e.remove()),1)');
+        await left(1, 'after remove()');
+        if (await b.run("document.querySelectorAll('.is-motion').length+all[0].children.length") !== 2) fail('something of the engine stayed in the picture');
+        await b.run("(document.querySelector('.box').append(...all.slice(0,2)),1)"); await staged(b, 3); await left(3, 'after the return'); await sleep(150);
+        await expect(b, 'the held one', [45, 45, YELLOW], [15, 45, NIGHT]); await expect(b, 'the led one', [145, 45, YELLOW], [115, 45, NIGHT]);
+        if (b.kind === 'chrome') { // nothing of ours holds a picture that the page has forgotten
+            await b.run("(window.refs=all.slice(0,4).map(e=>new WeakRef(e.firstChild)),window.all=null,document.querySelector('.box').replaceChildren(),1)");
+            await left(0, 'after replaceChildren()'); await sleep(300);
+            for (let i = 0; i < 20 && await b.run('refs.filter(r=>r.deref()).length'); i += 1) { await b.send('HeapProfiler.collectGarbage'); await sleep(100); }
+            const kept = await b.run('refs.map(r=>r.deref()?1:0).join()'); if (kept !== '0,0,0,0') fail(`pictures that are gone stay in memory: ${kept}`);
+        }
+        quiet(b);
+    },
+    async 'stats() counts ordinary canvases too, also the smallest'(b) {
+        const icon = '<svg data-motion viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M4 13l5 5L20 6" fill="none" stroke="#123" stroke-width="2" data-move="float" data-by="2"/></svg>';
+        const total = async (n) => { await start(b, `<div class="box">${icon.repeat(n)}</div>`); await load(b); await staged(b, n); return (await b.run('api.stats()')).megabytes; };
+        const [one, ten] = [await total(1), await total(10)];
+        // The canvas (about 20×20) and the bitmap of the tick, 4 bytes for a pixel.
+        if (!(one > .002 && one < .02) || Math.abs(ten / one - 10) > .1) fail(`one icon ${one} MB, ten ${ten} MB`);
+        const rows = await b.run("api.stats(document.querySelector('svg')).then(list=>list.map(({el,...r})=>r))");
+        if (rows.length !== 2 || rows[0].megabytes !== one || !(rows[1].megabytes > 0 && rows[1].megabytes < one)) fail(JSON.stringify([one, rows]));
+        quiet(b);
+    },
     async 'a background colour from CSS'(b) {
         const inner = (color) => `<div class="box" style="background:#fff"><svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px;overflow:visible;background:${color}">${FLOAT}</svg></div>`;
         for (const [color, pixels] of [['#0a5', true], ['rgba(0,170,85,.5)', false]]) {
