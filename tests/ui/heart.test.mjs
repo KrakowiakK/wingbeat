@@ -98,6 +98,12 @@ tests({
         if (left.canvases) t.fail(`${left.canvases} canvases after six seconds`);
         await t.rests();
     },
+    async 'a scene at the edge of the page brings no scrollbar'(t) {
+        await t.open(`<div style="display:flex;justify-content:flex-end">${HEART}</div>`, { css: 'body{margin:0}' });
+        await awake(t);
+        const [all, seen] = await t.run('[document.documentElement.scrollWidth,innerWidth]');
+        if (all > seen) t.fail(`the page is ${all - seen} px wider than the window`);
+    },
     async 'without the engine it still works, in a form too'(t) {
         await t.open(`<form>${HEART}<button type="reset">Reset</button></form>`, { ...PLACE, engine: false });
         await t.sleep(300);

@@ -49,7 +49,9 @@
     cursor: inherit;
 }
 
+/* The marks fly beyond the button. contain: a heart at the edge of the page gives it no scrollbar for that. */
 [data-ui="heart"] > .wing-icon {
+    contain: layout;
     order: -1;
     inline-size: calc(var(--ui-size) * 6 / 11);
     aspect-ratio: 1;
