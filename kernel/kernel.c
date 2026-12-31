@@ -1572,7 +1572,7 @@ typedef int64_t i64;
 #define TALL 2048
 #define FAR 16000.f
 enum { BUTT, ROUND, SQUARE, MITER = 0, BEVEL = 2 };
-typedef struct { i32 at, count, closed, sprout; } Strand; // a subpath: its curves; sprout: it grows from a point or shrinks to one
+typedef struct { float at, count, closed, grow; } Strand; // a subpath: its curves; grow: not 0 when it grows from a point or shrinks to one, see grown() in morph.js
 /** Laid out by JS, 4 bytes each. */
 typedef struct {
     u32 *px; const u32 *ink; u8 *cover; u64 *map; i32 *first; Run *runs; u8 *fields; // ink 0: one colour; map: for every block whether it draws anything, and whether it is full
@@ -1923,7 +1923,7 @@ void morph(Shape *s, const float *from, const float *to, const Strand *parts, i3
     const v128_t k = wasm_f32x4_splat(u), l = wasm_f32x4_splat(was);
     v128_t low = wasm_f32x4_splat(1e9f), high = wasm_f32x4_neg(low), least = low, most = high; // of everything, and of the curves that moved
     const Strand *end = parts + count;
-    const i32 n = count ? end[-1].at + end[-1].count : 0;
+    const i32 n = count ? (i32)(end[-1].at + end[-1].count) : 0;
     for (i32 i = 0; i < n * 8; i += 8) {
         const v128_t a = wasm_v128_load(from + i), b = wasm_v128_load(from + i + 4), c = LESS(wasm_v128_load(to + i), a), d = LESS(wasm_v128_load(to + i + 4), b), p = PLUS(a, MUL(c, k)), q = PLUS(b, MUL(d, k));
         wasm_v128_store(s->now + i, p); wasm_v128_store(s->now + i + 4, q);
@@ -1946,16 +1946,10 @@ void morph(Shape *s, const float *from, const float *to, const Strand *parts, i3
     bed.left = 65536; bed.right = (s->w - 1) * 65536; bed.top = top; bed.bottom = bottom; // the bitmap has an empty margin of 1 px
     if (s->stroke) { pen.join = s->join; pen.cap = s->cap; pen.miter = s->miter; pen.cos = s->cos; pen.sin = s->sin; pen.grow = s->grow; }
     for (; parts < end; parts++) {
-        const float *p = s->now + parts->at * 8;
-        if (!s->stroke) { outline(p, parts->count); continue; }
-        pen.half = s->half;
-        if (parts->sprout) { // it grows out of a point: the line starts from nothing too
-            v128_t lo = wasm_v128_load(p), hi = lo;
-            for (i32 i = 4; i < parts->count * 8; i += 4) { lo = wasm_f32x4_pmin(lo, wasm_v128_load(p + i)); hi = wasm_f32x4_pmax(hi, wasm_v128_load(p + i)); }
-            #define SIDE(i) (MAX(wasm_f32x4_extract_lane(hi, i), wasm_f32x4_extract_lane(hi, i + 2)) - MIN(wasm_f32x4_extract_lane(lo, i), wasm_f32x4_extract_lane(lo, i + 2)))
-            pen.half = MIN(pen.half, MAX(SIDE(0), SIDE(1)) / 2);
-        }
-        if (pen.half > .001f) trace(p, parts->count, parts->closed, (Leg *)(s->now + n * 8));
+        const float *p = s->now + (i32)parts->at * 8, grow = parts->grow, grown = grow ? MIN(1.f, grow * (grow > 0 ? u : u - 1)) : 1; // how much of its width the stroke has
+        if (grown <= 0) continue; // it is not there yet, or no longer
+        pen.half = s->half * grown;
+        if (!s->stroke) outline(p, parts->count); else if (pen.half > .001f) trace(p, parts->count, parts->closed, (Leg *)(s->now + n * 8));
     }
     const Grid g = mask ? (Grid){ mask, cols, rows, x >> 8, y >> 8, 6, (x & 255) > 0, (y & 255) > 0 } : (Grid){ s->fields, (s->w + 15) >> 4, (s->h + 15) >> 4, 0, 0, 4, 0, 0 };
     sweep_(s, top, bottom, limit, &g);

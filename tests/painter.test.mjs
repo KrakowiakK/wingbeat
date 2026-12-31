@@ -216,12 +216,13 @@ function wild(random, { kinds, special = 1, lazy = 0, effects = true }) {
     return { w, h, nodes, pieces, panes, add, name: `(${w}×${h}; ${pieces.map(p => `${p.fx || nodes[p.node]?.kind || 'still'}${p.morph ? ' changing' : ''}${p.blend ? ` ${p.blend}` : ''}${p.pane >= 0 ? ` in window ${p.pane}` : ''}`)}; windows ${panes.map(o => o.up)})` };
 }
 /**
- * A random plan for morph.js, led by the keyframes list: a few shapes made of the same commands, which may stick out of the piece, stand still for
- * a while, cross themselves, have holes and grow out of a point.
+ * A random plan for morph.js, led by the keyframes list: a few shapes, made of the same commands or not, which may stick out of the piece, stand still
+ * for a while, cross themselves, have holes and grow out of a point.
  */
 function changing({ rnd, int, real, pick }, { x, y, w, h }, leader, list) {
     const parts = Array.from({ length: int(1, 3) }, () => ({ count: int(1, 5), closed: rnd() < .7 }));
-    const form = () => ({ kin: 'same', parts: parts.map(({ count, closed }) => {
+    const mixed = rnd() < .3; // shapes that have to be matched
+    const form = () => ({ kin: mixed ? `${rnd()}` : 'same', parts: (mixed ? parts.filter(() => rnd() < .8) : parts).map(({ count, closed }) => {
         const curves = [];
         const point = () => [x + real(-.2, 1.2) * w, y + real(-.2, 1.2) * h];
         const [start, seed] = [point(), rnd() < .1];
@@ -967,6 +968,19 @@ const TESTS = {
             u.exact(.6);
             const third = said();
             if (!/closePath; stroke 3 #000 miter butt 4; fillRect 0 0 30 30$/.test(third)) fail(`growing: ${third}`);
+            // One left over, although it is itself no larger than a dot: its line gets thicker all the way, and past the end it does not come back.
+            const dots = { kin: 'dots', parts: [{ closed: false, curves: [10, 20, 20, 20, 30, 20, 40, 20] }, { closed: false, curves: [25, 40, 25, 40, 25, 40, 25, 40] }] };
+            const q = await show(make({ half: 4, join: 'round', cap: 'round', miter: 4 }, [dots, { kin: 'line', parts: dots.parts.slice(0, 1) }]));
+            q.exact(1.5);
+            const fourth = said();
+            if (!/stroke 8 #000.*moveTo 15 20; bezierCurveTo 15 20 15 20 15 20; stroke 6 #000 round round 4; fillRect 0 0 30 30$/.test(fourth)) fail(`a dot that vanishes: ${fourth}`);
+            const past = make(null, [{ kin: 'two', parts: [...forms[0].parts, ...box(30, 40, 38, 48).parts] }, { kin: 'one', parts: forms[0].parts }]); // back overshoots, and the subpath left over would come back upside down
+            past.nodes[0].keys[0].ease = 'back';
+            const r = await show(past);
+            said();
+            r.exact(1);
+            const [early, later] = [said(), (r.exact(4), said())];
+            if (early.match(/moveTo/g).length !== 2 || later.match(/moveTo/g).length !== 1) fail(`what has vanished: ${early}; ${later}`);
             // In an invisible group nothing is drawn, and what comes back is the present shape.
             const scenery = make(null);
             const v = await show({ ...scenery, nodes: [node('when', { when: ['night'] }), { ...scenery.nodes[0], parent: 0 }], pieces: scenery.pieces.map(p => ({ ...p, node: 1, morph: { ...p.morph, node: 1 } })), state: 'day' });

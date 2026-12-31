@@ -35,7 +35,7 @@ for (const name of ['pixels', 'fields', 'effects', 'swarm', 'fluid', 'water', 'g
         K[key] = fn;
     }
 }
-const { reshape } = await import(process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/morph.js`) : '../src/morph.js');
+const { match, reshape } = await import(process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/morph.js`) : '../src/morph.js');
 const bytes = new Uint8Array(memory.buffer);
 const GUARD = 4096;
 const zones = [];
@@ -761,6 +761,18 @@ const CASES = {
     },
     // From pose to pose the kernel only corrects the bitmap and marks the tiles in which something changed. Whatever it did before, an exact pose is the
     // one that a new sprite shows, the rest is close to it, and an image repainted only in the marked tiles is the whole image.
+    // Between two shapes of different kinds: matched, with subpaths left over, and in a stroke the way the outline is wound never makes a hole.
+    'shape: on the way from the formula': () => {
+        const [w, h, rule, u] = [int(40, 140), int(40, 120), pick(['nonzero', 'evenodd']), real(.1, .9)];
+        const line = rnd() < .5 ? null : { half: pick([1, 2, 4]), join: 'round', cap: 'round', miter: 4 };
+        const n = int(1, 3);
+        const forms = [n, line ? n : int(1, 3)].map(count => Array.from({ length: count }, () => outline(w, h, int(2, 6), true, 0)));
+        const { forms: [a, b] } = plan(forms, { rule, line, k: 1 }); // the very same numbers: a tie between two ways of matching may be settled by the last digit
+        const { from, to, parts } = match(a, b, rule);
+        const now = parts.map(({ at, count, closed }) => ({ closed, curves: Array.from({ length: count * 8 }, (_, i) => from[at * 8 + i] + (to[at * 8 + i] - from[at * 8 + i]) * u - 7) }));
+        if (line && parts.some(p => p.lone)) return; // a line that grows is thinner
+        formula(shape(w, h, forms, { rule, line, k: 1 }), line ? stroked(now, w, h, line) : filled(now, w, h, rule), 'on the way', 30, 255, u);
+    },
     'shape: a change leaves nothing behind': () => {
         const kind = rnd();
         const [w, h, rule] = [kind < .05 ? int(500, 800) : int(12, 200), int(12, 150), pick(['nonzero', 'evenodd'])];
@@ -774,7 +786,9 @@ const CASES = {
             const at = 8 * int(0, curves.length / 8 - 1);
             for (let k = 2; k < 6; k += 1) curves[at + k] = real(0, k % 2 ? h : w);
         }
-        const how = { rule, line, paint: pick(PAINTS)(), k: pick([1, 2, .37]) };
+        const mixed = kind > .8;
+        if (mixed) forms.forEach((_, i) => { forms[i] = Array.from({ length: int(0, 3) }, () => outline(w, h, int(1, 5), rnd() < .8, .3, rnd() < .15)); });
+        const how = { rule, line, paint: pick(PAINTS)(), k: pick([1, 2, .37]), mixed };
         const s = shape(w, h, forms, how);
         const [x, y] = [int(-w / 2, W) * 256 + pick([0, int(0, 255)]), int(-h / 2, H) * 256 + pick([0, int(0, 255)])];
         const draw = (from = s) => { K.restore(h, from.veil.first, from.veil.runs, x, y); K.sprite(s.parts, h, from.veil.first, from.veil.runs, x, y, 256, 0); };
@@ -833,19 +847,20 @@ function comb(w, h) {
     return { closed: true, curves: dots.flatMap(([x, y], i) => { const [u, v] = dots[(i + 1) % dots.length]; return [x, y, x + (u - x) / 3, y + (v - y) / 3, x + (u - x) * 2 / 3, y + (v - y) * 2 / 3, u, v]; }) };
 }
 const PAINTS = [() => { const v = int(0, 0xffffff) | 0xff000000; return () => v; }, () => () => 0x40302010, () => (x, y) => x * 3 & 255 | (y * 5 & 255) << 8 | 0xff800000, () => (x, y) => (x + y & 8 ? 0 : 0x80402040)];
-/** A sprite with paint cut out by a shape, the way pixels.js builds it, but on a scale of its own. */
-function shape(w, h, forms, { rule = 'nonzero', line = null, paint = () => 0xffffffff, k = pick([1, 2, .37]) } = {}) { // k: the side of a pixel in the coordinates of the piece
+/** The plan of a piece, on a scale of its own. k: the side of a pixel in the coordinates of the piece; mixed: the shapes have to be matched. */
+const plan = (forms, { rule, line, k, mixed = true }) => ({ node: 0, rule, line: line && { ...line, half: line.half * k }, steps: forms.map((_, i) => i), forms: forms.map((parts, i) => ({ kin: mixed ? `${i}` : '', parts: parts.map(({ closed, curves }) => ({ closed, curves: curves.map(v => v * k + 7) })) })) });
+/** A sprite with paint cut out by a shape, the way pixels.js builds it. */
+function shape(w, h, forms, { rule = 'nonzero', line = null, paint = () => 0xffffffff, k = pick([1, 2, .37]), mixed } = {}) {
     const zeroed = (n) => { const to = alloc(n); bytes.fill(0, to, to + n); return to; }; // as in the engine
     const at = zeroed(w * h * 4);
     const px = new Uint32Array(memory.buffer, at, w * h);
     for (let i = 0; i < px.length; i += 1) if (i % w && i % w < w - 1 && i >= w && i < px.length - w) px[i] = paint(i % w, Math.floor(i / w));
     const whole = mapped([[at, w, 0, 0, w, h]], h);
-    const plan = { node: 0, rule, line: line && { ...line, half: line.half * k }, steps: forms.map((_, i) => i), forms: forms.map(parts => ({ kin: '', parts: parts.map(({ closed, curves }) => ({ closed, curves: curves.map(v => v * k + 7) })) })) };
-    return { at, px, w, ...whole, veil: reshape(px, w, h, plan, [7, 7, k, k, .1], { K, memory: { buffer: memory.buffer }, alloc: zeroed, at, runs: true }) };
+    return { at, px, w, ...whole, veil: reshape(px, w, h, plan(forms, { rule, line, k, mixed }), [7, 7, k, k, .1], { K, memory: { buffer: memory.buffer }, alloc: zeroed, at, runs: true }) };
 }
 /** Coverage against the definition: how many levels of 255 it is off at the edges, on average (mean) and in one pixel (most). */
-function formula(s, want, name, mean, most = 255) {
-    s.veil.show({ form: 0 }, true);
+function formula(s, want, name, mean, most = 255, form = 0) {
+    s.veil.show({ form }, true);
     let [sum, n] = [0, 0];
     s.px.forEach((v, i) => {
         const x = i % s.w;

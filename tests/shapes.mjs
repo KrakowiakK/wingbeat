@@ -35,6 +35,7 @@ export function stroked(parts, w, h, { half, join, cap, miter }) {
         const wedge = (p, a, b, s) => [p, aside(p, a, s), aside(p, b, s)];
         const disc = ([x, y]) => ({ x, y, r: half });
         if (!lines.length) { // a dot: the caps are all there is of it
+            if (parts[k].closed) return out; // that is a circle with r="0", and it shows nothing
             const p = all[0][0];
             if (cap === 'round') out.push(disc(p));
             if (cap === 'square') out.push([[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, y]) => [p[0] + x * half, p[1] + y * half]));
