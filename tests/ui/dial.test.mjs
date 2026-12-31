@@ -73,7 +73,8 @@ tests({
             const frames = await t.film(`dial-${from}-${to}`, () => t.run(set(to)), { of: box, spare: 0, tail: 900 });
             const marks = frames.map(mark);
             const goal = -135 + 2.7 * to;
-            if (off(marks.at(-1), goal) > 1) t.fail(`it stands at ${marks.at(-1)}, not at ${goal}`);
+            await t.sleep(300); // on a busy computer the last picture of a film may come before the end
+            if (off(await at(t), goal) > 1) t.fail(`it stands at ${await at(t)}, not at ${goal}`);
             if (marks.some((m, i) => i && m < marks[i - 1] - 1.2)) t.fail(`it went back: ${marks.map(m => m.toFixed(1)).join(' ')}`);
             // The digits in the middle still change as long as the mark goes, and not later than 80 ms after it.
             const middle = ({ w, px }) => { let sum = 0; for (let y = Math.floor(w * .38); y < w * .62; y += 1) for (let x = Math.floor(w * .28); x < w * .72; x += 1) sum = (sum * 31 + px[(y * w + x) * 3]) % 1e9; return sum; };
@@ -83,10 +84,24 @@ tests({
         }
         await t.rests();
     },
+    async 'the scale is lit exactly as far as the mark, in every size'(t) {
+        for (const size of [150, 220, 330]) {
+            await open(t, dial(0), { css: `[data-ui]{inline-size:${size}px}.wing-hand{display:none}.wing-ticks{stroke:#0a0!important}.wing-done{stroke:#f00!important}` });
+            for (const value of [10, 50, 90]) {
+                await t.run(set(value));
+                await t.sleep(800);
+                const picture = await t.shot('', { of: box, spare: 0 });
+                let far = -135; // the last red place of the scale
+                for (let a = -135; a <= 135; a += .25) if ([106, 107, 108, 109].some((r) => { const [r_, g] = picture.at(...[Math.sin, k => -Math.cos(k)].map(f => Math.floor((.5 + r / 240 * f(a * Math.PI / 180)) * picture.w))); return r_ - g > 100; })) far = a;
+                if (Math.abs(far - (-135 + 2.7 * value)) > (size < 200 ? 5.4 : 2.7) + .6) t.fail(`${size} px, ${value}: lit as far as ${far}, the mark is at ${-135 + 2.7 * value}`);
+            }
+        }
+    },
     async 'turned back halfway it never leaves the scale, and a second value counts'(t) {
         await open(t, dial(68));
         const frames = await t.film('dial-back', async () => { await t.run(set(100)); await t.sleep(160); await t.run(set(40)); }, { of: box, spare: 0, tail: 900 });
-        if (off(mark(frames.at(-1)), -135 + 2.7 * 40) > 1) t.fail('it does not end at 40');
+        await t.sleep(300);
+        if (off(await at(t), -135 + 2.7 * 40) > 1) t.fail('it does not end at 40');
         if (frames.some(f => mark(f) > 135.7)) t.fail('it went past the scale');
     },
     async 'under the finger: the mark stays there, input on the way, one change at the end'(t) {

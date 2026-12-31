@@ -65,8 +65,7 @@ export default (box, options, { signal, engine, calm }) => {
 <radialGradient id="${id}-across" cx="120" cy="120" r="88" gradientUnits="userSpaceOnUse"><stop class="wing-clear" offset=".83"/><stop class="wing-lit" offset=".93"/><stop class="wing-clear" offset="1"/></radialGradient>
 <pattern id="${id}" width="240" height="240" patternUnits="userSpaceOnUse"><path fill="url(#${id}-along)" d="M0 0H240V240H0z"/><path fill="url(#${id}-across)" d="M0 0H240V240H0z"/></pattern>
 <linearGradient id="${id}-fade" x2="0" y2="1"><stop/><stop offset=".2" stop-color="#fff"/><stop offset=".8" stop-color="#fff"/><stop offset="1"/></linearGradient>
-<mask id="${id}-soft" maskUnits="userSpaceOnUse" x="50" y="88" width="140" height="65"><path fill="url(#${id}-fade)" d="M50 88H190V153H50z"/></mask>
-<clipPath id="${id}-pane"><path d="M50 88H190V153H50z"/></clipPath><path id="${id}-brush" stroke-width="16" d="${arc(106)}"/></defs>
+<mask id="${id}-soft" maskUnits="userSpaceOnUse" x="50" y="88" width="140" height="65"><path fill="url(#${id}-fade)" d="M50 88H190V153H50z"/></mask></defs>
 <g class="wing-ticks">${scale()}</g><path class="wing-track" d="${arc(80)}"/><g class="wing-now"></g><text x="120" y="${BASE}">0</text><path class="wing-grip" d="${arc(92)}"/></svg>`;
         const [, , , now_, text_, grip] = own.firstElementChild.children;
         [now, text] = [now_, text_];
@@ -79,12 +78,13 @@ export default (box, options, { signal, engine, calm }) => {
             const led = (name, keys, inside, here) => (live ? `<g data-move="keys" data-lead="${name}" data-origin="120 120" data-keys="${keys}">${inside}</g>` : `<g transform="${here}">${inside}</g>`);
             const drawn = (brush = '') => (live ? `data-move="keys" data-lead="value" data-draw="${brush}"` : '');
             const [ones, tens] = [control.value % 10, Math.floor(control.value / 10)];
-            return `<g class="wing-ticks wing-done" ${drawn(`#${id}-brush`)}>${scale(at)}</g>`
+            return (live ? `<defs><path id="${id}-brush" stroke-width="16" d="${arc(106, 1, thin / 2)}"/></defs>` : '')
+                + `<g class="wing-ticks wing-done" ${drawn(`#${id}-brush`)}>${scale(at)}</g>`
                 // The round start of the ring is a dot of its own: data-draw would cut it out of a closed ring like stairs.
                 + led('value', '0 alpha:0; 1; 100', at === 0 ? '' : `<path class="wing-ring wing-root" stroke="url(#${id})" d="${arc(80, 1e-4)}"/>`)
                 + `<path class="wing-ring" stroke="url(#${id})" ${drawn()} d="${arc(80, at)}"/>`
                 + led('value', `0 turn:${from}; 100 turn:${from + by}`, '<path class="wing-hand" d="M119 8h2V27.2a3 3 0 0 1 2 2.8V50a3 3 0 0 1-6 0V30a3 3 0 0 1 2-2.8z"/>', `rotate(${from + by * at} 120 120)`)
-                + (rolls ? `<g clip-path="url(#${id}-pane)" mask="url(#${id}-soft)"><g transform="translate(${120 - (unit && wide / 4)} 0)">${led('tens', `0; 10 x:${wide / 2}; 90 x:${wide / 2}; 100 x:${wide}`,
+                + (rolls ? `<g mask="url(#${id}-soft)"><g transform="translate(${120 - (unit && wide / 4)} 0)">${led('tens', `0; 10 x:${wide / 2}; 90 x:${wide / 2}; 100 x:${wide}`,
                     led('ones loop', `0; 100 y:${-10 * STEP}`, strip(0, 0), `translate(0 ${-ones * STEP})`)
                     + led('tens', `0; 100 y:${-10 * STEP}`, strip(-wide, 1), `translate(0 ${-tens * STEP})`)
                     + led('tens', `0; 90; 100 y:${-STEP}`, `<text x="${-2 * wide}" y="${BASE + STEP}">${signs[1]}</text>`, `translate(0 ${tens > 9 ? -STEP : 0})`)
