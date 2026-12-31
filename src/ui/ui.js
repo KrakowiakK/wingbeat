@@ -89,23 +89,22 @@ function tell(box, text) {
 }
 
 // ---------- elements ----------
-/** Makes an element out of a box, or makes it again with other options. Gives its object, or undefined when there is none. */
-export async function mount(box, options = {}) {
+async function make(box, options = {}) {
     release(box);
     const mine = { stop: new AbortController(), options };
     live.set(box, mine); // also after a mistake, so that it is not tried again and again
     try {
         const name = box.dataset.ui;
         if (!Object.hasOwn(FILES, name)) throw new Error(`unknown data-ui="${name}" (known: ${Object.keys(FILES).join(', ')})`);
-        const { default: make } = await (files[name] ??= FILES[name]()); // Safari gives the second of two import() of one file before the file has run
+        const { default: element } = await (files[name] ??= FILES[name]()); // Safari gives the second of two import() of one file before the file has run
         if (live.get(box) !== mine) return; // it has left the page, or was made again, while the file was on the way
-        mine.element = make(box, options, { signal: mine.stop.signal, say: (text) => { tell(box, text); }, engine, calm, look });
+        mine.element = element(box, options, { signal: mine.stop.signal, say: (text) => { tell(box, text); }, engine, calm, look });
         mine.look = look(box);
         mine.count = ours(box).length;
         box.classList.add('is-ui');
         sight.observe(box);
     } catch (problem) { hint(box, problem); }
-    return mine.element;
+    return mine.element && { update() { renew(box); } }; // not the element itself: the frame may make another one at any time
 }
 
 function release(box) {
@@ -118,8 +117,14 @@ function release(box) {
     box.classList.remove('is-ui');
 }
 
+const renew = (box) => { call(box, 'update'); };
+
+/** Another copy of this script on the page would make everything twice, so the first one works for all of them. */
+const first = document[Symbol.for('wingbeat ui')] ??= { mount: make, update: renew };
+/** Makes an element out of a box, or makes it again with other options. Gives its object, or undefined when there is none. */
+export const mount = (box, options) => first.mount(box, options);
 /** After a change that the browser does not announce: input.value or input.checked set by a script, new data-* on the box. */
-export const update = (box) => { call(box, 'update'); };
+export const update = (box) => { first.update(box); };
 
 const sight = new IntersectionObserver((list) => {
     for (const { target, isIntersecting: on } of list) {
@@ -154,7 +159,7 @@ const skin = new MutationObserver(recolour);
 /** Turbo and the like bring a new <body>. Watching the same one again changes nothing. */
 const watch = () => { for (const node of [root, document.body]) skin.observe(node, { attributes: true }); };
 
-const find = (node) => { for (const box of [node, ...node.querySelectorAll('[data-ui]')]) if (box.matches?.('[data-ui]') && !live.has(box)) mount(box); };
+const find = (node) => { for (const box of [node, ...node.querySelectorAll('[data-ui]')]) if (box.matches?.('[data-ui]') && !live.has(box)) make(box); };
 function start() {
     find(document);
     watch();
@@ -164,13 +169,13 @@ function start() {
         for (const { target, addedNodes } of list) {
             for (const node of addedNodes) if (node.matches && node.isConnected) find(node);
             const it = live.get(target);
-            if (it && ours(target).length < it.count) mount(target, it.options);
+            if (it && ours(target).length < it.count) make(target, it.options);
         }
     }).observe(document, { childList: true, subtree: true });
     for (const query of [LESS, ...MEDIA]) query.addEventListener('change', recolour);
     // A form that was reset has its old values back only after the event.
-    document.addEventListener('reset', ({ target }) => { setTimeout(() => { for (const box of live.keys()) if (target.contains(box)) update(box); }); });
+    document.addEventListener('reset', ({ target }) => { setTimeout(() => { for (const box of live.keys()) if (target.contains(box)) renew(box); }); });
     // Not at once, because a bundler or a slow page may bring the styles after the script.
     setTimeout(() => { if (live.size && !getComputedStyle(root).getPropertyValue('--ui-size')) console.warn('wingbeat ui: ui.css is missing from <head>'); }, 3000);
 }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+if (first.mount === make) if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

@@ -5,6 +5,11 @@ const DIAL = '<div data-ui="dial"><input type="range" value="20" aria-label="Vol
 const COPY = '<button type="button" data-ui="copy" data-text="x" data-done="Copied"><span>Copy</span></button>';
 const UI = "import('/wingbeat/ui/ui.js')";
 const own = "document.querySelectorAll('.wing-own').length";
+const HEART = '<label data-ui="heart"><input type="checkbox" aria-label="Like"></label>';
+/** The clipboard of the computer stays as it is. */
+const CLIP = "<script>window.copied=[];Object.defineProperty(navigator,'clipboard',{value:{writeText:async(t)=>{copied.push(t)}}})</script>";
+/** Whether a heart shows that it is liked, on whatever node its picture is now. */
+const FULL = "document.querySelector('[data-ui=heart] > .wing-own > svg').matches('.is-on')";
 tests({
     async 'boxes added later, copied with innerHTML and taken away'(t) {
         await t.open(DIAL); await t.ready();
@@ -66,8 +71,7 @@ tests({
         if (await t.run('made') !== 1) t.fail(`the scene was built again ${await t.run('made')} times`);
     },
     async 'one announcement of several fast clicks, inside the open modal dialog'(t) {
-        const clip = "<script>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}})</script>";
-        await t.open(`${COPY}<dialog>${COPY.replace('Copied', 'Copied in the dialog')}</dialog>`, { head: clip });
+        await t.open(`${COPY}<dialog>${COPY.replace('Copied', 'Copied in the dialog')}</dialog>`, { head: CLIP });
         for (let i = 0; i < 4; i += 1) { await t.click('[data-ui]'); await t.sleep(40); }
         await t.sleep(500);
         await t.run("(document.querySelector('dialog').showModal(),1)");
@@ -76,8 +80,7 @@ tests({
         if (await t.run("[...document.querySelectorAll('[role=status]')].map(e=>e.parentNode.localName).join()") !== 'dialog') t.fail('the region is not in the dialog');
     },
     async 'outcomes of different buttons are said one after another; a button that left says nothing'(t) {
-        const clip = "<script>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}})</script>";
-        await t.open(['one', 'two', 'three'].map(name => COPY.replace('Copied', `Copied ${name}`).replace('data-ui', `id="${name}" data-ui`)).join(' '), { head: clip });
+        await t.open(['one', 'two', 'three'].map(name => COPY.replace('Copied', `Copied ${name}`).replace('data-ui', `id="${name}" data-ui`)).join(' '), { head: CLIP });
         await t.run("(document.querySelectorAll('button').forEach(b=>b.click()),1)");
         await t.until('the outcomes', "[...document.querySelectorAll('button')].every(b=>b.dataset.state==='done')");
         await t.run("(document.querySelector('#two').remove(),1)");
@@ -108,5 +111,23 @@ tests({
         await t.until('no scene', "!document.querySelector('.is-scene')&&!document.querySelector('canvas')");
         await t.run("(document.documentElement.classList.remove('motion-paused'),1)"); await t.sleep(60);
         await t.move([1, 1]); await t.move(t.at('[data-ui]')); await t.until('a scene again', "document.querySelector('.is-scene')");
+    },
+    async 'a second copy of the script does nothing by itself and hands on to the first one'(t) {
+        await t.open(`${COPY}${HEART}`, { head: CLIP });
+        await t.run("import('/dist/ui/ui.js').then(second=>{window.second=second})"); await t.sleep(300);
+        await t.click('button'); await t.sleep(300);
+        if (await t.run('copied.length') !== 1) t.fail(`one click copied ${await t.run('copied.length')} times`);
+        await t.run("(document.querySelector('input').checked=true,second.update(document.querySelector('label')),1)");
+        await t.until('update() of the second copy', FULL);
+        const given = await t.run("second.mount(document.querySelector('label')).then(it=>typeof it?.update)");
+        if (given !== 'function' || await t.run(own) !== 3) t.fail(`mount() of the second copy gave ${given}, and there are ${await t.run(own)} nodes instead of 3`);
+        if (await t.run("performance.getEntriesByType('resource').filter(e=>/dist.ui.(copy|heart)/.test(e.name)).length")) t.fail('the second copy has brought its own elements');
+    },
+    async 'what mount() gave still works after the element was made again'(t) {
+        await t.open(HEART);
+        await t.run(`${UI}.then(({mount})=>mount(document.querySelector('label'))).then(it=>{window.it=it})`);
+        await t.run("(document.querySelector('.wing-own').remove(),1)"); await t.until('another picture', "document.querySelector('.wing-icon')");
+        await t.run("(document.querySelector('input').checked=true,it.update(),1)"); await t.sleep(200);
+        if (!await t.run(FULL)) t.fail('it.update() speaks to the element that has gone');
     },
 });
