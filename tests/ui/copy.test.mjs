@@ -144,8 +144,8 @@ tests({
         await all('idle'); await t.sleep(400); await same('idle again');
     },
     async 'the plain icon and the scene are the same picture'(t) {
-        for (const dpr of t.b.view ? [1, 2] : [1]) {
-            if (t.b.view) await t.b.view(800, 600, dpr);
+        for (const dpr of t.b.view ? [1, 2, 3] : [1]) {
+            if (t.b.view) await t.b.view(300, 200, dpr); // small, so that a screenshot is quick
             for (const [what, bad, at] of [['idle', '', 0], ['done', '', 1320], ['fail', 'data-bad', 1300]]) {
                 await t.open(`<p>${button(`id="scene" data-job="20" ${bad}`)}</p><p>${button(`id="plain" data-plain data-job="20" ${bad}`)}</p>`, { head: HEAD, css: 'button:hover{--wing-near:0%!important}' });
                 await hover(t, '#scene'); await t.until('the scene', "document.querySelector('#scene .is-scene')"); await t.sleep(300);
@@ -253,8 +253,8 @@ tests({
         await t.until('all done', "[...document.querySelectorAll('button')].every(b=>b.dataset.state==='done')");
     },
     async 'a mouse that goes slowly through a list takes one scene along'(t) {
-        for (const dpr of t.b.view ? [1, 2] : [1]) {
-            if (t.b.view) await t.b.view(800, 600, dpr);
+        for (const dpr of t.b.view ? [1, 2, 3] : [1]) {
+            if (t.b.view) await t.b.view(500, 420, dpr);
             // Texts of different lengths, so that the icons lie differently on the pixels; the last one has colours of its own.
             await t.open(['Copy', 'Copy it', 'Copy this', 'Copy all'].map((text, i) => `<p>${button(`id="n${i}" data-text="x"`, `<span>${text}</span>`)} ${button(`id="p${i}" data-plain data-text="x"`, `<span>${text}</span>`)}</p>`).join('') + `<p style="--ui-accent:#0a0">${button('id="n4" data-text="x"')}</p>`, { head: HEAD, css: 'button:hover{--wing-near:0%!important}' });
             await t.run("(window.made=0,new MutationObserver(list=>{for(const{addedNodes}of list)for(const node of addedNodes)if(node.localName==='canvas')made+=1}).observe(document,{childList:true,subtree:true}),1)");
