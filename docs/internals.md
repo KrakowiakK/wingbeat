@@ -69,35 +69,35 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 <!-- numbers:files -->
 | File | Bytes | gzip −9 |
 |---|---:|---:|
-| `draw.js` | 5,679 | 2,614 |
+| `draw.js` | 5,708 | 2,634 |
 | `effects.js` | 7,150 | 3,656 |
 | `fields.js` | 13,815 | 5,459 |
 | `fluid.js` | 6,775 | 2,882 |
 | `globe.js` | 5,932 | 2,859 |
 | `morph.js` | 30,018 | 13,610 |
 | `motion.css` | 974 | 416 |
-| `motion.js` | 104,775 | 38,033 |
-| `painter.js` | 31,501 | 12,637 |
+| `motion.js` | 105,085 | 38,145 |
+| `painter.js` | 31,737 | 12,734 |
 | `pixels.js` | 47,247 | 18,808 |
 | `relief.js` | 11,943 | 5,453 |
 | `shape.js` | 5,697 | 2,736 |
 | `snowflake.js` | 12,644 | 6,285 |
 | `style.js` | 1,260 | 550 |
 | `swarm.js` | 14,239 | 5,121 |
-| `ui/copy-scene.js` | 5,213 | 2,395 |
-| `ui/copy.js` | 4,730 | 2,293 |
-| `ui/dial-move.js` | 3,278 | 1,533 |
-| `ui/dial.js` | 6,810 | 3,046 |
-| `ui/heart.js` | 3,134 | 1,599 |
-| `ui/icon.js` | 4,066 | 1,780 |
-| `ui/lens-box.js` | 5,816 | 2,678 |
-| `ui/lens-paint.js` | 18,627 | 7,663 |
-| `ui/lens.js` | 657 | 432 |
-| `ui/pill.js` | 3,865 | 1,837 |
-| `ui/play.js` | 984 | 530 |
-| `ui/ui.css` | 18,691 | 4,431 |
-| `ui/ui.js` | 4,423 | 2,008 |
-| `ui/wave.js` | 3,819 | 1,766 |
+| `ui/copy-scene.js` | 5,240 | 2,409 |
+| `ui/copy.js` | 5,109 | 2,449 |
+| `ui/dial-move.js` | 3,527 | 1,618 |
+| `ui/dial.js` | 7,720 | 3,496 |
+| `ui/heart.js` | 3,301 | 1,673 |
+| `ui/icon.js` | 3,924 | 1,762 |
+| `ui/lens-box.js` | 7,993 | 3,589 |
+| `ui/lens-paint.js` | 18,694 | 7,675 |
+| `ui/lens.js` | 859 | 520 |
+| `ui/pill.js` | 4,016 | 1,913 |
+| `ui/play.js` | 1,624 | 732 |
+| `ui/ui.css` | 19,085 | 4,520 |
+| `ui/ui.js` | 6,205 | 2,661 |
+| `ui/wave.js` | 4,455 | 2,024 |
 | `water.js` | 7,967 | 3,455 |
 | `wingbeat.js` | 247 | 208 |
 
@@ -181,17 +181,18 @@ kernel/build.sh                                            # after a change in k
 
 How to use it: [ui.md](ui.md). `src/ui/ui.js` is the frame: it finds the boxes with `data-ui` and looks after them. Every element is a file of its own that knows nothing about the others. The add-on uses only the public functions of `wingbeat.js`, and the engine does not know that there is an add-on; `tests/package.test.mjs` checks both.
 
-- **Finding.** First every `[data-ui]` on the page, then a `MutationObserver` on the whole document. A box that has left the page is released, a box moved within it keeps its element, and a box whose own node of ours a patch has thrown out is made again. The attributes of the boxes are not watched: that is what `update()` and `mount()` are for.
+- **Finding.** First every `[data-ui]` on the page, then a `MutationObserver` on the whole document. A box that has left the page is released, a box moved within it keeps its element, and a box is made again when one of the nodes its element holds has gone (ours, the native control, the picture of a lens) or when a control has come into it. Of the attributes only `data-ui` and the class `is-ui` are watched; the others are what `update()` and `mount()` are for. Nothing inside `.wing-own` is taken for an element. A script that undoes this every time gets its box back.
+- **One owner.** The first copy of `ui.js` leaves its functions on the document under `Symbol.for('wingbeat ui')`; every other copy only hands on to it.
 - **One file per element,** listed in `FILES` as whole `import()` addresses, so that bundlers and import maps see them. Each is asked for once: Safari gives the second of two `import()` of one file before that file has run.
 - **Near the screen.** One `IntersectionObserver` with a margin of half a window calls `near(true)` and `near(false)`. An element that needs the engine asks for it there and not sooner.
 - **Colours.** `look(box)` is one text with everything that decides about them: the media queries, `color-scheme` and the `--ui-*` colours of the box. When an attribute of `<html>` or `<body>` or one of the media queries changes, the texts are compared before the next frame, and only the boxes that really look different get `colours()`. A scene holds bitmaps, so it has to be made again; what is drawn by CSS needs nothing.
-- **Mistakes.** An error in an element, also in a promise it gives, is one warning for its box. The box is not tried again, and the native control works on without the picture.
-- **Announcements.** `say(text)` writes into one `role="status"` for the page. The region lies in the last open modal dialog, because everything outside that is silent. It has to be empty for a quarter of a second before a text comes, or a screen reader may miss it. New words of a box replace its older ones that nobody has heard yet; words of different boxes come one after another, 0.6 s apart. After 4 s the text goes, so that the same one can be said again.
+- **Mistakes.** An error in an element, also in a promise it gives, is one warning for its box. What it has put into the box until then is taken out again, and the native control works on without the picture. A box that could not be made is tried again when something is put into it: perhaps its control comes later.
+- **Announcements.** `say(text)` writes into one `role="status"` for the page. The region lies in the modal dialog that was opened last, because everything outside that is silent. It has to be empty for a quarter of a second before a text comes, or a screen reader may miss it. New words of a box replace its older ones that nobody has heard yet; words of different boxes come one after another, 0.6 s apart. After 4 s the text goes, so that the same one can be said again.
 
 **When a scene is awake.** The dial and the lens build theirs when the box comes near the screen, and keep it. The small icons, `copy` and `heart`, share `icon.js`: at rest they are plain SVGs, because fifty of them on a page would be fifty canvases.
 
 - An icon wakes when the pointer has rested on it for 0.1 s, and at once when it is pressed or focused. The scene is built out of sight, gets the state the control has at that moment, and then the plain SVG and the scene change places in one frame. Six seconds after its last use it is taken down.
-- **At most four are awake,** those being built too. A new one takes the place of the one idle for longest. When all four are at work, it stays a plain SVG and moves with CSS.
+- **At most four are awake,** those being built too. A new one takes the place of the one idle for longest before its own work begins. Idle means: not in the middle of a state, neither the pointer nor the focus on it, not pressed in the last second and a half, and 0.6 s after the end of a state, for the way back. The heart is in the middle of a state for 0.9 s from every click and every change, so nobody takes its scene in the middle of a beat. When none is idle, the new one stays a plain SVG and moves with CSS.
 - **A scene is handed over.** One that nobody needs at the moment goes, with its canvas, to the next icon that has the same picture, the same colours and the same size. A mouse going slowly down a list builds one scene and not one for every button, and that matters: a scene that was built leaves about 2 MB behind until the browser cleans up. It is why the plain SVG has to say the whole state: two that are the same stand for scenes that show the same.
 
 ### An element of your own
@@ -243,6 +244,8 @@ export default (box, options, { signal, engine }) => {
 | `box` | the author's element; the native control is the box itself or lies in it |
 | `options` | what the page gave to `mount()`; `{}` when the box was found by itself |
 | `signal` | an `AbortSignal` for `addEventListener` and for everything that waits: it ends with the element |
+| `find(selector)` | what a selector in an attribute leads to: first where the box lies, then in the whole page; `null` when there is nothing |
+| `warn(why)` | one warning in the console for this box, however often it is called. Errors in the methods below come to it by themselves; the listeners of the element have to call it |
 | `say(text)` | one announcement for screen readers |
 | `engine()` | a promise of the engine, downloaded once for the page |
 | `calm()` | whether nothing may move now: reduced motion, the stop button of the page, a computer that cannot keep up |

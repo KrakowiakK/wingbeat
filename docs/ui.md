@@ -53,13 +53,13 @@ That is all. `ui.js` finds every `data-ui` on the page, also in what is added la
 <!-- numbers:elements -->
 | `data-ui` | With the page | Near the screen | At the first use | Together |
 |---|---:|---:|---:|---:|
-| [`copy`](#copy) | 10.5 kB | 53.8 kB | 16.3 kB | 80.7 kB |
-| [`dial`](#dial) | 11.0 kB | 54.0 kB | – | 65.1 kB |
-| [`lens`](#lens) | 9.1 kB | 78.3 kB | – | 87.4 kB |
-| [`heart`](#heart) | 9.8 kB | 51.4 kB | 2.6 kB | 63.9 kB |
-| [`pill`](#pill) | 8.3 kB | – | – | 8.3 kB |
-| [`play`](#play) | 7.0 kB | – | – | 7.0 kB |
-| [`wave`](#wave) | 8.2 kB | – | – | 8.2 kB |
+| [`copy`](#copy) | 11.4 kB | 54.0 kB | 16.3 kB | 81.8 kB |
+| [`dial`](#dial) | 12.3 kB | 54.3 kB | – | 66.6 kB |
+| [`lens`](#lens) | 10.8 kB | 78.6 kB | – | 89.4 kB |
+| [`heart`](#heart) | 10.6 kB | 51.6 kB | 2.6 kB | 64.9 kB |
+| [`pill`](#pill) | 9.1 kB | – | – | 9.1 kB |
+| [`play`](#play) | 7.9 kB | – | – | 7.9 kB |
+| [`wave`](#wave) | 9.2 kB | – | – | 9.2 kB |
 <!-- /numbers:elements -->
 
 Measured on `dist` by `npm run numbers`, each file compressed separately with gzip at level 9.
@@ -85,7 +85,7 @@ The button copies the `<pre>` or `<code>` that lies in the same parent. While it
 |---|---|
 | `data-text="…"` | copies this text |
 | `data-copy="#id"` | copies the value of this field, or the visible text of this element. `data-text` goes first |
-| `data-done="Copied"` | the text after success. An empty one keeps the label |
+| `data-done="Copied"` | the text after success. An empty one keeps the label, and a screen reader then hears nothing |
 | `data-fail="Not copied"` | the text after a failure |
 | `data-busy="Working"` | what a screen reader hears when a job takes longer than a second |
 | `data-shrink` | while busy, the body of the button draws in to a circle round the spinner. The layout does not change |
@@ -132,15 +132,16 @@ Take hold of the ring and turn it, press anywhere on the scale, or use the keys 
 | Attribute | What it does | By default |
 |---|---|---|
 | `min`, `max`, `step`, `value` | on the control, as always; the scale fits them | those of the browser |
-| `data-unit="%"` | stands beside the number, and a screen reader hears it with the value | nothing |
+| `data-unit="%"` | stands beside the number, and a screen reader hears it with the value, over a `<meter>` and a `<progress>` too. An `aria-valuetext` of your own is left alone | nothing |
 | `data-arc="0 360"` | where the scale begins and how far it goes, in degrees clockwise from the top; `0 360` is a full circle, `-90 180` the upper half | `-135 270` |
 | `data-ticks="40"` | into how many parts the marks divide the scale | what fits the step and the size |
 
 - **The caption** is any other element in the box. A `<label>`, as above, is the name of the control at the same time. With a `<small>` or without a caption give the control an `aria-label`.
-- **The number:** whole numbers from 0 to 100 roll like a counter, and on the way nobody reads a value that lies outside the old and the new one. Every other scale (halves, thousands, below zero) shows its number as a plain text. It is written in the language of the page (`lang`).
+- **The number:** whole numbers from 0 to 100 with whole steps roll like a counter, and on the way nobody reads a value that lies outside the old and the new one. Every other number (halves, thousands, below zero) is a plain text that is right at every moment. It has as many decimals as the step; with `step="any"` as many as a thousandth of the scale needs. It is written in the language of the page (`lang`).
+- **A `<meter>` or a `<progress>`** rolls as long as its values are whole, so round them: `Math.round(100 * done / all)`. After the first fraction it stays a plain text. A `<progress>` without a value shows three dots. The dial does not show `low`, `high` and `optimum` of a `<meter>`; a screen reader still has them.
 - **The size** is one rule of yours: `[data-ui="dial"] { inline-size: 11rem }`. Without it the dial is 13.75rem wide (220 px). Up to 223 px it is as sharp as the screen on phones too, larger ones are painted at density 2 at most.
 - **Events** are those of the slider: `input` while it turns, and one `change` when it is let go.
-- **`disabled`** on the control dims the dial and stops it.
+- **`disabled`** on the control, or on a `<fieldset>` around it, dims the dial and stops it, also in the middle of a turn: the value stays where it was, and `change` comes once.
 
 **Set by a script.** A browser does not announce `input.value = …`, so say it with `update()`. A `<meter>` and a `<progress>` need no call.
 
@@ -175,7 +176,7 @@ A piece of glass over a photo or over an SVG of your own; `<picture>` and `srcse
 |---|---|---|
 | `data-size=".4"` | the diameter, as a part of the shorter side of the picture | .4 |
 | `data-at=".5 .5"` | where it lies: across and down, 0 to 1 | the middle |
-| `data-follow` | it follows a mouse over the picture without pressing, and goes back when the mouse leaves | |
+| `data-follow` | it follows a mouse over the picture without pressing, and goes back when the mouse leaves. This is only a look: a drag writes the two ranges, a passing mouse does not | |
 | `data-by`, `data-zoom`, `data-rim`, `data-split`, `data-blur`, `data-shine`, `data-shadow`, `data-light`, `data-colors` | the glass itself, see [A glass lens](guide.md#a-glass-lens) in the guide | |
 
 **An SVG may move under the glass.** Anything with `data-move` works in it. Its first element has to be an opaque ground that covers the whole picture.
@@ -190,8 +191,9 @@ A piece of glass over a photo or over an SVG of your own; `<picture>` and `srcse
 </figure>
 ```
 
-- **For the keys** put two ranges into the box, the first one across, the second one down: `<input type="range" aria-label="Across"><input type="range" aria-label="Down">`. They are not seen, the glass shows their focus, and `input` and `change` come from them when somebody drags. Their values say where the glass lies, instead of `data-at`. Without them the glass is decoration, and the picture needs only its `alt` or its `aria-label`.
+- **For the keys** put two ranges into the box, the first one across, the second one down: `<input type="range" aria-label="Across"><input type="range" aria-label="Down">`. They are not seen, the glass shows their focus, and `input` and `change` come from them when somebody drags. Their values say where the glass lies, instead of `data-at`. After a drag it lies where the steps of the ranges allow it. A range that is `disabled` holds its direction; with both disabled the glass only lies there, and a finger scrolls the page. Without them the glass is decoration, and the picture needs only its `alt` or its `aria-label`.
 - **It bends what the picture holds**, not the page around it, and it enlarges the pixels that are there: small text does not become readable under it.
+- **A photo has to fill its box.** With `object-fit: contain` a band stays empty, the engine says so in the console, and the picture stays a plain one.
 - **A photo from another server** needs the header `Access-Control-Allow-Origin`, because the engine reads its pixels. Without it the plain picture stays, with one line in the console.
 - **`update(box)`** after a change of `data-size`, `data-at` or the glass. When only the drawing in your SVG has changed, `refresh(svg)` of the [engine](guide.md#javascript-api) is enough. Another file in the `<img>` is noticed by itself.
 
@@ -243,6 +245,7 @@ The marker lies on the item with `aria-current`, on the tab with `aria-selected=
 ```
 
 - **Items** are `<a>`, `<button>` and `<label>`, also in a `<ul>`. An icon alone needs a name: `<a href="/" aria-label="Home"><svg aria-hidden="true">…</svg></a>`. The `<legend>` is not seen, but read.
+- **Another element of the set** in the row, for example a play button, is no item: it looks as it does elsewhere, and the marker never stops on it. An icon that is a scene of the engine stands still under the marker.
 - **The keys** of radio buttons are the browser's. For tabs (`role="tablist"`) the arrow keys are your script, as in any other set of tabs.
 - **Too many items** for the width scroll sideways, and the chosen one comes into sight. `flex-wrap: wrap` makes them wrap, `flex-direction: column` puts them under each other.
 - **The shape:** `--ui-round: 99px` makes it round, `--ui-lift: 0` flat.
@@ -261,10 +264,10 @@ The marker lies on the item with `aria-current`, on the tab with `aria-selected=
 | `data-for="#song"` | the `<audio>` or `<video>` that it plays. The sign shows what the sound really does, also when the song ends or somebody uses the keys of a headset. Without it your page changes `aria-pressed`, and the sign follows |
 | `data-keep` | the browser's own controls stay beside the button |
 
-- **A sound that starts pauses the others** that have such a button.
+- **A sound that starts pauses the others** that have such a button. Of several started at once the last one plays on.
 - **The name stays "Play"** in both states, because `aria-pressed` says the rest. A text in the button is a name too; it is not seen.
 - **Events** are those of the sound: `play`, `pause`, `ended`.
-- The `<audio>` has to be on the page before the button is made. After a change of `data-for` call [`mount(button)`](#from-a-script).
+- The `<audio>` has to be on the page before the button is made. After a change of `data-for` or `data-keep`, or when another `<audio>` has come under the same name, call [`update(button)`](#from-a-script). The old sound plays on without the button.
 
 ## Wave
 
@@ -285,7 +288,7 @@ The marker lies on the item with `aria-current`, on the tab with `aria-selected=
 The control is the browser's own slider, lying over the picture: a finger, the keys, a form and screen readers work as always, with `input` and `change`. The painted handle stands on the browser's own.
 
 - **With a sound** the element writes the position into the slider once a second, and its `max` as soon as the length of the file is known. Until then `max` is yours: in a list of songs give it, together with `preload="none"` on the sounds, and nothing is downloaded before somebody plays one.
-- **`update(box)`** after a script has changed `input.value`, `min`, `max` or `data-peaks`. While somebody holds the handle, `update()` and the sound do not move it.
+- **`update(box)`** after a script has changed `input.value`, `min`, `max`, `data-peaks`, `data-for` or `data-format`, or when another `<audio>` has come under the same name. While somebody holds the handle, `update()` and the sound do not move it.
 - **The size:** as wide as its parent, 1.3 times `--ui-size` high. A narrower wave has fewer marks, not thinner ones.
 
 **Where the peaks come from.** Make them once and write them into the page. Open a page of your site, paste this into the console and give it the address of the file:
@@ -308,7 +311,7 @@ The HTML always shows the right state by itself. The scene of the engine only sh
 |---|---|---|---|
 | `copy` | hidden, its place stays | it copies and says so; the tick and the cross are drawn by CSS | the end at once; three still dots while it works |
 | `dial` | the slider, `<meter>` or `<progress>` of the browser in the middle of the plate, with the caption, without the number | it turns and shows the value, everything at once | the value at once |
-| `lens` | the plain picture | the plain picture, one warning | the glass lies in its place and goes at once under a pointer |
+| `lens` | the plain picture | the plain picture, one warning; nothing can be dragged, and the two ranges take no focus. The same without WebAssembly, but without our warning | the glass lies in its place and goes at once under a pointer |
 | `heart` | the checkbox of the browser in the round button; it works in a form. A heart made of a `<button>` stays empty | the pen and the beat in CSS, no marks | full or empty at once |
 | `pill` | the chosen item has the same cap | it never asks for the engine | the marker is there at once |
 | `play` | with `data-for` the browser's own player and no button | it never asks | the sign changes at once |
@@ -331,7 +334,7 @@ What you have to give:
 What the elements do:
 
 - Everything we add is hidden from screen readers. They meet the control itself, with its role, its value and its state.
-- `copy` says how it went through one `role="status"` for the whole page, a quarter of a second after the outcome. Several fast clicks on one button are one announcement, the outcomes of different buttons are said one after another. In an open modal dialog the region lies in the dialog, because everything outside it is silent.
+- `copy` says how it went through one `role="status"` for the whole page, a quarter of a second after the outcome. Several fast clicks on one button are one announcement, the outcomes of different buttons are said one after another. When modal dialogs are open, the region lies in the one opened last, because everything outside it is silent.
 - Everything that can be dragged can also be pressed or moved with the keys. For a lens this takes the two ranges.
 - Buttons are 44 px high unless you change `--ui-size`.
 
@@ -373,17 +376,17 @@ import { mount, update } from '/wingbeat/ui/ui.js';
 | Function | What it does |
 |---|---|
 | `update(box)` | after a change that the browser does not announce: `input.value` or `input.checked` set by a script, new `data-*` on the box |
-| `await mount(box, options)` | makes an element, or makes it again; gives its object with `update()`, or `undefined` when something is wrong. `options` go to the element; none of the seven has any yet |
+| `await mount(box, options)` | makes an element, or makes it again; gives an object with `update()`, which works also after the element was made again, or `undefined` when something is wrong. `options` go to the element; none of the seven has any yet |
 
-**You need not call anything** when boxes are added, moved or removed, when a form is reset, when `aria-current`, `aria-selected` or `aria-pressed` change, when `min`, `max` or `step` of a dial or the value of a `<meter>` or `<progress>` change, when an `<img>` in a lens gets another file, and when the theme changes.
+**You need not call anything** when boxes are added, moved or removed, when `data-ui` is added, changed or removed, when another control or another picture has taken the place of the old one, or comes later than its box, when a form is reset (also for a control that belongs to it through `form="id"`), when `aria-current`, `aria-selected` or `aria-pressed` change, when `min`, `max` or `step` of a dial or the value of a `<meter>` or `<progress>` change, when an `<img>` in a lens gets another file, and when the theme changes.
 
-**Call `update(box)`** after `input.value`, `input.checked` or `radio.checked`, after `data-peaks` of a wave, after `data-unit`, `data-arc` and `data-ticks` of a dial, and after `data-size`, `data-at` and the glass of a lens.
+**Call `update(box)`** after `input.value`, `input.checked` or `radio.checked`, after `data-peaks` of a wave, after `data-for`, `data-keep` and `data-format` of play and wave, after `data-unit`, `data-arc` and `data-ticks` of a dial, and after `data-size`, `data-at` and the glass of a lens.
 
-**Call `mount(box)`** after `data-ui`, `data-for`, `data-keep`, `data-format`, `data-shrink` or `data-follow` has changed, and when the control itself, or the label or the icon of a Copy button, has been replaced.
+**Call `mount(box)`** after `data-shrink` or `data-follow` has changed, and when the label or the icon of a Copy button has been replaced.
 
 - On the box there is the class `is-ui` as long as the element works. Our own nodes lie at the end of the box and have the class `wing-own`. Yours are never moved, wrapped or emptied.
-- Load `ui.js` from one address. Two copies on one page do everything twice.
-- A shadow root is not searched, neither by `ui.js` nor by the engine.
+- When a page loads `ui.js` twice, from two addresses or in two bundles, the first copy does the work. The others hand their `mount()` and `update()` on to it.
+- A shadow root is not searched, neither by `ui.js` nor by the engine. `mount()` on a box in a shadow root or in another document (an `<iframe>`) gives one warning and `undefined`, and the native control stays as it is.
 
 ## Frameworks and server patches
 
@@ -392,7 +395,7 @@ import { mount, update } from '/wingbeat/ui/ui.js';
 **Not tried** with React, Vue, Svelte, htmx or Turbo themselves. From how the add-on works, three things matter:
 
 1. **Load `ui.js` after hydration.** The elements add a node at the end of the box. When that happens before a framework has taken over the HTML from the server, it finds a node it does not know. An `import()` in an effect comes late enough.
-2. **Keep the class of the box constant.** A framework that changes `className` writes the whole attribute, and the class `is-ui` goes with it: the plain control shows again under the picture. Put a class that changes on an element around the box.
+2. **The class of the box may change.** A framework that changes `className` writes the whole attribute, and the class `is-ui` goes with it. It is put back before the next paint. A script that takes the class or our node away every time gets the box back as you wrote it, with one warning in the console.
 3. **A value set by the framework** is a value set by a script, so call `update()` after it. In the other direction there is nothing to do: the dial writes the value the way the browser does and sends `input`, so a controlled input should hear it. We checked this with an imitation of how React guards its inputs, not with React.
 
 A sketch for React, not run:
@@ -418,8 +421,6 @@ export function Dial({ label, value, onChange }) {
 
 The policy from the [guide](guide.md#content-security-policy) is enough for the whole set; for sounds add `media-src`. A page with only `pill`, `play` and `wave` needs `script-src 'self'; style-src 'self'` and nothing for WebAssembly or workers. Tried in Chrome with all seven on one page.
 
-Under a `style-src` without `'unsafe-inline'` the browser writes a line about an inline style for `heart` and `lens`. It changes nothing on the screen.
-
 ## Bundlers and copying the folder
 
 The same rule as for the engine: **do not bundle it, serve the folder.** `ui.js` finds the files of the elements next to itself and the engine one folder up (`../wingbeat.js`), so copy the whole `dist` and keep it together. Both come from one version and are not meant to be mixed.
@@ -436,7 +437,7 @@ With an import map for names with hashes, map all the files of `dist/ui` too. Mo
 
 ## Limits
 
-Measured on 2026-12-31 in Chrome without a window and without a graphics card, on an Apple M4 Max that was busy with other work. Memory is that of the whole process of the page, as the system counts it.
+Measured on 2026-12-31 and 2027-01-01 in Chrome without a window and without a graphics card, on an Apple M4 Max that was busy with other work. Memory is that of the whole process of the page, as the system counts it.
 
 **At rest nothing is painted**, however many there are. What remains is memory.
 
@@ -444,19 +445,17 @@ Measured on 2026-12-31 in Chrome without a window and without a graphics card, o
 
 | Dials on the page | 1× screen | 2× screen |
 |---|---:|---:|
-| 1 | 47 MB | 67 MB |
-| 5 | 84 MB | 167 MB |
-| 20 | 216 MB | 502 MB |
+| 1 | 45 MB | 63 MB |
+| 5 | 77 MB | 147 MB |
+| 20 | 180 MB | 432 MB |
 
-Twenty plain sliders took 24 MB on the 1× screen. With all twenty dials moving, one frame of the painter took 1.4 ms at 1× and 3.3 ms at 2×.
+Twenty plain sliders took 27 MB on the 1× screen. With all twenty dials moving, one frame of the painter took 1.4 ms at 1× and 3.3 ms at 2×.
 
 **Icons (`copy`, `heart`) are plain SVGs at rest.** A scene wakes when the pointer has rested on the button for 0.1 s, or when it is focused or pressed. **At most four are awake on a page.** A fifth takes the place of the one unused for longest; when all four are at work, it moves with CSS. A scene goes to sleep six seconds after its last use.
 
 - A mouse that crossed 50 Copy buttons quickly added 9 to 14 MB. A slow one added 16 to 26 MB, and most of it went away within seconds. In a block with CSS columns the first slow pass added 50 to 57 MB.
 - A slow mouse over 50 hearts: 28 MB before, 67 at most, 51 after they had fallen asleep.
 - Forty waves took 33 MB, forty plain sliders 27.
-
-**A lens over a photo does not belong in CSS columns** (`columns`). In Chrome the glass lands at the top of the block instead of on the photo, and in WebKit the photo itself may be cut between two columns. A grid or a flex row has no such trouble.
 
 **Not checked:** Safari itself and real phones (only Playwright's WebKit), screen readers by ear, a graphics card, a weak computer, and older browsers. The styles use `:has()`, `color-mix()`, `light-dark()` and container units; where `light-dark()` is missing, the light colours show.
 

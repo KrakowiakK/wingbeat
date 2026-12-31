@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 ### Added
 
 - Wingbeat UI, an add-on with seven controls for a page: a Copy button, a dial, a lens over a photo, a heart, a row of links, tabs or radio buttons with a marker that travels, a play button and a slider in the shape of a sound. You write an ordinary `<button>`, `<input>` or `<nav>` and add `data-ui`. The control keeps its value, name, focus, keys and events, and without JavaScript the browser's own shows (only the Copy button hides). The elements follow light and dark, take their colours from `--ui-*`, and know reduced motion, forced colours and pages from right to left. The marker, the play button and the sound slider are made with CSS alone, because that measured cheaper than the engine. A page without the add-on downloads nothing more. Everything about it: `docs/ui.md`, the live pages: `examples/ui/`.
@@ -17,7 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Small pictures (up to 50,000 page pixels, a square of 223) are as sharp as the screen up to density 3, so on a phone an icon no longer gets softer at the moment it starts to move. On weak hardware a small picture with text stays at density 2 when the others go down to 1.
 - A scene takes the place of the plain SVG about 30 ms sooner (a small icon, from `scan()`: 33 ms instead of 66), because the painter itself says when its first picture is on the screen.
 - `seek` goes straight to the painter. It no longer takes four frames of the page and a measurement of the layout with every call.
-- The engine is 1.5 kB larger to download (gzip).
+- The engine is 1.8 kB larger to download (gzip).
 
 ### Fixed
 
@@ -28,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - On a slow computer an empty place could show for a moment where a scene without a background took over from its SVG.
 - A `mask` limits the canvas as a `clip-path` does. Before that a long reel behind a small soft window took a canvas as long as the reel.
 - On a page written from right to left (`dir="rtl"`) moving text disappeared from the picture or landed in a wrong place.
+- `data-draw`: a pen wider than its guide, for example one that colours a shape in, drew too early, because the pixels past the end of the guide counted as if they were further along it. The strokes now keep the time of the pen.
+- `data-draw="#id"`, `data-along` and `data-around` with a guide that lies in another `<svg>` of the page: the size at which that one is shown no longer matters. A guide in a hidden `<svg width="0" height="0">` put everything in one point.
+- The first frame after a scene had slept could go back a little before it went on.
+- Memory: a scene without an opaque background no longer keeps a second copy of its pieces and the empty room between them (20 dials on a dense screen: 61 MB of bitmaps instead of 112), the bitmap of the moving parts is only as wide as they are, `data-draw` puts its tables away once they are used, and a worker that has had no picture for five seconds goes.
 
 ## [0.3.0] - 2026-12-31
 
@@ -83,7 +89,8 @@ The first public version.
 - `play`, `pause`, `seek`, `refresh`, `scan`, `addMove`, `ground`, `poster`, `unveil`, `stats`.
 - A pixel painter in a worker with a WebAssembly SIMD kernel, with fallbacks down to the plain SVG.
 
-[Unreleased]: https://github.com/KrakowiakK/wingbeat/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/KrakowiakK/wingbeat/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/KrakowiakK/wingbeat/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/KrakowiakK/wingbeat/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/KrakowiakK/wingbeat/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/KrakowiakK/wingbeat/releases/tag/v0.1.0
