@@ -1,35 +1,147 @@
 /*
- * Dial: a ring with ticks, a mark that reads the value, and digits that roll. The control in the box is an <input type="range">, which can be turned,
- * or a <meter> or <progress>, which only show.
+ * Dial: a scale, a ring, one mark that reads the value, and digits that roll like a counter. The control in the box is an <input type="range">, which
+ * can be turned, or a <meter> or <progress>, which only show.
  *
- *   <div data-ui="dial"><input type="range" min="0" max="100" value="68" aria-label="Volume"></div>
+ *   <div data-ui="dial" data-unit="%"><input type="range" min="0" max="100" value="68" aria-label="Humidity"><small>Humidity</small></div>
  *
- * Not finished: for now an arc led by the value, above the native control.
+ *   data-unit     stands beside the number
+ *   data-arc      where the scale begins and how far it goes, in degrees clockwise from the top: "-135 270"; "0 360" is a full circle
+ *   data-ticks    how many parts the scale has; by itself it fits the steps of the control and the size of the box
+ *
+ * What moves is drawn twice from one template: plainly, which is there at once and is right without the engine, and as a scene, which takes its place
+ * when it is ready. The ring, the scale and the mark are led by the painter, the digits by the counter in dial-move.js, where the finger is too.
  */
-const PICTURE = '<div class="wing-own" aria-hidden="true"><svg data-motion viewBox="0 0 160 160" fill="none" stroke-width="8" stroke-linecap="round"><path d="M52 127A56 56 0 1 1 108 127" stroke="var(--ui-line)"/><path data-move="keys" data-lead="value" data-draw d="M52 127A56 56 0 1 1 108 127" stroke="var(--ui-accent)"/></svg></div>';
+const BASE = 139.5; // the line the digits stand on
+let count = 0;
 
 /** The interface of an element is described at the top of ui.js. */
-export default (box, options, { signal, engine }) => {
+export default (box, options, { signal, engine, calm }) => {
     const control = box.querySelector('input, meter, progress');
-    let [asked, wing, svg] = [false]; // the engine and our picture, once they are there
-    const show = (time) => {
-        const from = control.min || 0, to = control.max || 100; // an <input> without them says '', and a <progress> has no min at all
-        wing?.lead(svg, { value: (control.value - from) / (to - from) }, { time });
-    };
-    control.addEventListener('input', () => show(0), { signal });
+    const spoken = control.matches('input:not([aria-valuetext])');
+    box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"></div>');
+    const own = box.lastElementChild;
+    const id = `wing-dial-${count += 1}`;
+    let [close, look, wing, svg] = []; // whether the box is near the screen, what the drawing was made for, the engine, our scene
+    let [low, high, from, by, rolls, write, unit, art, now, text, wide] = []; // see build
+    let [later, digits, held] = [0]; // see move
+
+    const part = () => Math.max(0, Math.min(1, (control.value - low) / (high - low) || 0));
+    const shape = () => [control.min, control.max, control.step, ...['unit', 'arc', 'ticks'].map(name => box.dataset[name])].join();
+    const move = import('./dial-move.js').then(({ wheels, turning }) => {
+        if (signal.aborted) return;
+        digits = wheels(Number(control.value), (numbers) => { wing?.lead(svg, numbers, { time: 0 }); });
+        if (control.matches('input')) held = turning(own, control, signal, () => [from, by, low, high], show);
+    });
+
+    function build() {
+        look = shape();
+        [low, high] = [Number(control.min || 0), Number(control.max || 100)]; // an <input> without them says '', and a <progress> has no min at all
+        [from, by] = (box.dataset.arc ?? '-135 270').split(' ').map(Number);
+        unit = box.dataset.unit ?? '';
+        const step = Number(control.step || 1); // NaN for any
+        const places = { minimumFractionDigits: `${step}`.split('.')[1]?.length ?? 0 };
+        write = value => Number(value).toLocaleString(box.closest('[lang]')?.lang || undefined, places);
+        rolls = [low, high, step].every(v => Number.isInteger(v) && v >= 0 && v <= 100); // the others are a text
+        const signs = Array.from({ length: 11 }, (_, i) => write(i % 10));
+
+        const point = (r, turn) => `${(120 + r * Math.sin(turn * Math.PI / 180)).toFixed(2)} ${(120 - r * Math.cos(turn * Math.PI / 180)).toFixed(2)}`;
+        /** The scale from its beginning to a part of it, as three arcs: one cannot go further than half round. spare: degrees more at both ends. */
+        const arc = (r, to = 1, spare = 0) => `M${[0, 1, 2, 3].map(k => point(r, from - spare + k / 3 * (by * to + 2 * spare))).join(`A${r} ${r} 0 0 1 `)}`;
+        // A few marks for one step, or one, or one for a few steps, so that they never crowd. The long ones stand at round steps.
+        const size = own.clientWidth / 240 || 1;
+        const steps = (high - low) / step;
+        const dense = [5, 4, 2, 1, .5, .2, .1, .05, .02, .01].find(k => Number.isInteger(steps * k) && steps * k < by * size * .42);
+        const marks = Number(box.dataset.ticks) || steps * dense || 100;
+        const thin = Math.max(1.3, 1.3 / size);
+        const scale = to => [[6, 1], [11, dense > 2 ? dense : marks % 10 ? 5 : 10]].map(([tall, every]) => {
+            const r = 111 - tall / 2;
+            return `<path stroke-width="${tall}" stroke-dasharray="${thin} ${by / marks * every * r * Math.PI / 180 - thin}" d="${arc(r, to, thin / r * 28.6)}"/>`;
+        }).join('');
+
+        svg = undefined;
+        own.innerHTML = `<svg viewBox="0 0 240 240"><defs>
+<linearGradient id="${id}-along" x1="40" x2="200" y1="150" y2="90" gradientUnits="userSpaceOnUse"><stop class="wing-from"/><stop class="wing-to" offset="1"/></linearGradient>
+<radialGradient id="${id}-across" cx="120" cy="120" r="88" gradientUnits="userSpaceOnUse"><stop class="wing-clear" offset=".83"/><stop class="wing-lit" offset=".93"/><stop class="wing-clear" offset="1"/></radialGradient>
+<pattern id="${id}" width="240" height="240" patternUnits="userSpaceOnUse"><path fill="url(#${id}-along)" d="M0 0H240V240H0z"/><path fill="url(#${id}-across)" d="M0 0H240V240H0z"/></pattern></defs>
+<g class="wing-ticks">${scale()}</g><path class="wing-track" d="${arc(80)}"/><g class="wing-now"></g><text x="120" y="${BASE}">0</text><path class="wing-grip" d="${arc(92)}"/></svg>`;
+        const [, , , now_, text_, grip] = own.firstElementChild.children;
+        [now, text] = [now_, text_];
+        wide = width();
+        // From digit to digit in whole pixels of the screen, so that they are sharp where they stop: across, half a digit, and down a wheel, where the
+        // next one is just out of sight, also in a tall typeface.
+        const [half, down] = [wide / 2, 58].map(v => Math.round(v * size * devicePixelRatio) / size / devicePixelRatio);
+
+        /** What moves, for the engine, or plainly at a part of the scale. */
+        art = (at) => {
+            const live = at === undefined;
+            const led = (name, keys, inside, here) => (live ? `<g data-move="keys" data-lead="${name}" data-origin="120 120" data-keys="${keys}">${inside}</g>` : `<g transform="${here}">${inside}</g>`);
+            const sign = (x, y, text_) => `<text x="${x}" y="${BASE + y * down}">${text_}</text>`;
+            /** A wheel with its digits under each other, plainly only the one that is seen. least: the first digit that shows. */
+            const wheel = (x, digit, least) => (live ? signs.map((text_, k) => (k < least ? '' : sign(x, k, text_))).join('') : sign(x, 0, digit < least ? '' : signs[digit]));
+            const tens = Math.floor(control.value / 10);
+            // The pen begins a little before the scale and ends a little after it, otherwise a pixel past its end would shift the moments of all others.
+            const spare = by < 360 ? thin : thin / 2; // where a circle closes, what lies before the beginning is seen at once
+            const skip = 100 * spare / (by + 2 * spare);
+            return (live ? `<defs><path id="${id}-brush" stroke-width="44" d="${arc(92, 1, spare)}"/>
+<linearGradient id="${id}-fade" x2="0" y2="1"><stop/><stop offset=".2" stop-color="#fff"/><stop offset=".84" stop-color="#fff"/><stop offset="1"/></linearGradient>
+<mask id="${id}-soft" maskUnits="userSpaceOnUse" x="50" y="88" width="140" height="62"><path fill="url(#${id}-fade)" d="M50 88H190V150H50z"/></mask></defs>` : '')
+                // The round start of the ring is a dot of its own: data-draw would cut it out of a closed ring like stairs.
+                + led('value', '0 alpha:0; 1; 100', at === 0 ? '' : `<path class="wing-ring wing-root" stroke="url(#${id})" d="${arc(80, 1e-4)}"/>`)
+                // One pen draws the ring and the scale, so they are one bitmap.
+                + `<g ${live ? `data-move="keys" data-lead="value" data-draw="#${id}-brush" data-keys="0 draw:${skip}; 100 draw:${100 - skip}"` : ''}><g class="wing-ticks wing-done">${scale(at)}</g><path class="wing-ring" stroke="url(#${id})" d="${arc(80, at)}"/></g>`
+                + led('value', `0 turn:${from}; 100 turn:${from + by}`, '<path class="wing-hand" d="M119 8h2V27.2a3 3 0 0 1 2 2.8V50a3 3 0 0 1-6 0V30a3 3 0 0 1 2-2.8z"/>', `rotate(${from + by * at} 120 120)`)
+                + (rolls ? `<g ${live ? `mask="url(#${id}-soft)"` : ''}><g transform="translate(${120 - (unit && wide / 4)} 0)">${led('tens', `0; 10 x:${half}; 90 x:${half}; 100 x:${2 * half}`,
+                    led('ones loop', `0; 100 y:${-10 * down}`, wheel(0, control.value % 10, 0), '')
+                    + led('tens', `0; 100 y:${-10 * down}`, wheel(-2 * half, tens, 1), '')
+                    + led('tens', `0; 90; 100 y:${-down}`, sign(-4 * half, +live, live || tens > 9 ? signs[1] : ''), '')
+                    + `<text class="wing-unit" x="${half + 2}" y="115.5">${new Option(unit).innerHTML}</text>`, `translate(${(control.value.toString().length - 1) * half} 0)`)}</g></g>` : '');
+        };
+        if (!control.matches('input')) grip.remove();
+        still();
+        if (close) wake();
+    }
+    /** Of one digit. */
+    function width() {
+        text.textContent = 0;
+        text.style.fontSize = '';
+        return text.getComputedTextLength() || 34;
+    }
+    function still() {
+        now.innerHTML = art(part());
+        text.textContent = rolls ? '' : write(control.value) + unit;
+        text.style.fontSize = `${Math.min(54, 200 / text.textContent.length)}px`;
+    }
+    async function wake() {
+        try { [wing] = await Promise.all([engine(), move]); } catch { return; } // the plain drawing does without it
+        if (signal.aborted || svg) return;
+        own.insertAdjacentHTML('beforeend', `<svg data-motion="canvas" viewBox="0 0 240 240">${art()}</svg>`);
+        svg = own.lastElementChild;
+        show(0); // before scan(), so the first frame already has it
+        wing.scan();
+    }
+
+    /** The ring gets there in time seconds, and the digits in a little more under a finger. */
+    function show(time, at = part()) {
+        if (spoken && unit) control.setAttribute('aria-valuetext', write(control.value) + unit);
+        const [scene, value, hold] = [svg?.matches('.is-motion'), Number(control.value), held?.()];
+        if (!scene || calm()) time = 0; else if (hold) digits.to(value, Math.max(time, .14), Math.ceil); else digits.to(value, time);
+        if (!time) digits?.to(value, 0);
+        wing?.lead(svg, { value: at }, { time });
+        clearTimeout(later);
+        if (scene) later = setTimeout(still, 1000); else still(); // under the scene it has to be right only when the scene is put away
+    }
+    function update() { if (!held?.()) if (look === shape()) show(.6); else build(); }
+
+    control.addEventListener('input', () => { if (!held?.()) show(.3); }, { signal });
+    const watch = new MutationObserver(update); // <meter> and <progress> write their value into the attribute
+    watch.observe(control, { attributes: true, attributeFilter: ['value', 'min', 'max', 'step'] });
+    build();
+    // The font of the page may come later, with digits of another width.
+    document.fonts.addEventListener('loadingdone', () => { if (width() === wide) still(); else build(); }, { signal });
     return {
-        update: () => show(),
-        release() {},
-        async near(on) {
-            if (!on || asked) return;
-            asked = true;
-            const come = await engine();
-            if (signal.aborted) return; // the box has left the page in the meantime
-            box.insertAdjacentHTML('beforeend', PICTURE);
-            [wing, svg] = [come, box.lastElementChild.firstElementChild];
-            show(0); // before scan(), so the first frame already has it
-            wing.scan();
-        },
+        update,
+        release() { watch.disconnect(); clearTimeout(later); digits?.stop(); },
+        near(on) { close = on; if (on && !svg) return wake(); },
         colours: () => wing?.refresh(svg),
     };
 };

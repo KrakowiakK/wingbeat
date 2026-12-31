@@ -1,13 +1,198 @@
+/*
+ * The dial. The plate is CSS, the picture holds the scale, the ring, the mark and the digits. Everything goes with the width of the box, so another
+ * size is one rule of the page: [data-ui="dial"] { inline-size: 11rem }. Light falls from the upper left; --ui-lift says how much of it.
+ */
 :where([data-ui="dial"]) {
     display: inline-grid;
-    justify-items: center;
-    align-content: end;
-    inline-size: 10rem;
-    block-size: 12.5rem;
+    place-items: center;
+    inline-size: 13.75rem;
+    max-inline-size: 100%;
+    aspect-ratio: 1;
+    container-type: inline-size;
+    isolation: isolate;
+}
+
+/* The border can be seen only in forced colours. */
+[data-ui="dial"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    background: var(--ui-body) border-box;
+    background-image: linear-gradient(145deg, color-mix(in oklab, var(--ui-body), light-dark(#fff, #34424a) calc(50% * var(--ui-lift))), var(--ui-body) 45%, color-mix(in oklab, var(--ui-body), #000 calc(6% * var(--ui-lift))));
+    box-shadow:
+        0 1px 2px rgb(0 0 0 / calc(.1 * var(--ui-lift))),
+        0 14px 30px -10px rgb(0 0 0 / calc(var(--ui-lift) * .25)),
+        inset 0 0 0 1px light-dark(#fff, #ffffff12),
+        inset 0 1.5px 1px light-dark(#fff, #ffffff2e);
+}
+
+/* The control before the script, and without it: the slider of the browser in the middle of the plate. */
+:where([data-ui="dial"]) > :is(input, meter, progress) {
+    position: absolute;
+    inline-size: 60%;
+    margin: 0;
+}
+
+/* Then it lies over the plate without a look of its own, so its ring of focus goes round the plate. A dial turns clockwise in every language. */
+.is-ui[data-ui="dial"] > :is(input, meter, progress) {
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    appearance: none;
+    background: none;
+    border-radius: 50%;
+    direction: ltr;
+    pointer-events: none;
+}
+
+.is-ui[data-ui="dial"] > :is(meter, progress) {
+    opacity: 0;
+}
+
+.is-ui[data-ui="dial"] > input::-webkit-slider-runnable-track {
+    opacity: 0;
+}
+
+.is-ui[data-ui="dial"] > input::-moz-range-track,
+.is-ui[data-ui="dial"] > input::-moz-range-thumb {
+    opacity: 0;
+}
+
+/* The caption: whatever else the author has put into the box. It grows with the dial, and a long one fits between the ends of the ring. */
+:where([data-ui="dial"]) > :not(input, meter, progress, .wing-own) {
+    position: absolute;
+    inset-block-start: 63%;
+    max-inline-size: 38%;
+    color: var(--ui-dim);
+    font-size: clamp(.6875rem, 5.5cqi, 1rem);
+    line-height: 1.15;
+    text-align: center;
+    text-wrap: balance;
+    hyphens: auto;
 }
 
 [data-ui="dial"] > .wing-own {
     position: absolute;
-    inset: 0 0 auto;
-    aspect-ratio: 1;
+    inset: 0;
+    direction: ltr;
+}
+
+[data-ui="dial"] > .wing-own > svg {
+    position: absolute;
+    inline-size: 100%;
+    block-size: 100%;
+    fill: none;
+    touch-action: none;
+}
+
+/* The scene shows only as the canvas of the engine; until that is there, and without the engine, the plain drawing does. */
+[data-ui="dial"] svg[data-motion] {
+    opacity: 0;
+}
+
+@media screen {
+    .wing-own:has(> .is-motion) .wing-now {
+        visibility: hidden;
+    }
+}
+
+@media print {
+    [data-ui="dial"] svg.is-motion {
+        opacity: 0;
+    }
+}
+
+/*
+ * What a finger takes hold of: the ring and the scale. Beside them it goes through to the box and scrolls the page. touch-action stands on the <svg>
+ * above, because Chrome does not hear it on a <path>.
+ */
+.wing-grip {
+    stroke: transparent;
+    stroke-width: 56;
+    pointer-events: stroke;
+    cursor: grab;
+}
+
+.wing-grip:active {
+    cursor: grabbing;
+}
+
+[data-ui="dial"]:has(> :disabled) > :not(input) {
+    opacity: .5;
+    --ui-accent: var(--ui-line);
+}
+
+[data-ui="dial"] text {
+    fill: var(--ui-ink);
+    font-size: 54px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-anchor: middle;
+}
+
+[data-ui="dial"] .wing-unit {
+    fill: var(--ui-dim);
+    font-size: 20px;
+    font-weight: 600;
+    text-anchor: start;
+}
+
+.wing-ticks {
+    stroke: var(--ui-line);
+}
+
+.wing-done {
+    stroke: var(--ui-ink);
+}
+
+/* The ring lies in a groove, whose far edge catches the light. */
+.wing-track {
+    stroke: color-mix(in oklab, var(--ui-line) 24%, var(--ui-body));
+    filter: drop-shadow(.7px 1px light-dark(#fff, #ffffff14));
+}
+
+.wing-track,
+.wing-ring {
+    stroke-width: 15;
+}
+
+.wing-track,
+.wing-root {
+    stroke-linecap: round;
+}
+
+.wing-from {
+    stop-color: color-mix(in oklab, var(--ui-ink) 45%, var(--ui-line));
+}
+
+.wing-to {
+    stop-color: var(--ui-ink);
+}
+
+.wing-lit {
+    stop-color: #fff;
+    stop-opacity: calc(.2 * var(--ui-lift));
+}
+
+.wing-clear {
+    stop-color: #fff;
+    stop-opacity: 0;
+}
+
+/* The mark, with a little of the plate around it, so that it never sticks to the ring. */
+.wing-hand {
+    fill: var(--ui-accent);
+    stroke: var(--ui-body);
+    stroke-width: 5;
+    stroke-linejoin: round;
+    paint-order: stroke;
+}
+
+@media (forced-colors: active) {
+    .wing-ticks:not(.wing-done) {
+        stroke: GrayText;
+    }
 }
