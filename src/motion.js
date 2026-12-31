@@ -2071,8 +2071,11 @@ class Scene {
         if (css.opacity !== '0' || svg.matches('.is-shown') || paused || reduced.matches || level > 4) this.enter(true);
         let sent = false;
         this.making = true;
-        let spare; // the new painter, until it takes the scene over
+        let painter;
+        // What came for a scene on its way from one painter to another goes to the new one, right after the scene. When the scene does not get there, the
+        // new one does not know it, and gives an empty answer to whoever has asked for something.
         const late = [];
+        const flush = () => { for (const message of late.splice(0)) painter(...message); };
         try {
             const full = { x: 0, y: 0, w, h };
             const { view, crop } = fit(svg, width, height, dots, full);
@@ -2093,9 +2096,8 @@ class Scene {
             // When refresh() added or removed a page's own motion, which works only in the page's thread, the scene changes its painter. The previous
             // one paints until there is something to take over.
             const main = workerBroken || nodes.some(n => custom[n.kind]);
-            const painter = this.tell && main === this.onMain ? this.tell : main ? mainPainter() : hire(seatFor(this));
+            painter = this.tell && main === this.onMain ? this.tell : main ? mainPainter() : hire(seatFor(this));
             const leaving = this.tell && this.tell !== painter;
-            if (leaving) spare = painter;
             this.tell ||= painter;
             this.onMain = this.tell === local_;
             // The SVG disappears together with its CSS background, so the background colour is the lowest piece of the picture.
@@ -2213,8 +2215,7 @@ class Scene {
             await pause();
             let past;
             if (leaving) {
-                // From now on the scene has no painter: whatever would go to it waits, and goes to the new one right after the scene, in the same
-                // order.
+                // From now on the scene has no painter: whatever would go to it waits.
                 const { tell } = this;
                 this.tell = (...message) => { late.push(message); };
                 past = await ask(tell, { do: 'drop', id: this.id });
@@ -2223,7 +2224,6 @@ class Scene {
                 alive(); // from here on the build cannot be broken off by a change: the old painter has already given the scene away
                 this.tell = painter;
                 this.onMain = painter === local_;
-                spare = null;
             }
 
             // position and margin here too: motion.css may load separately and later than the first scene, and we measure the layer right away.
@@ -2273,7 +2273,7 @@ class Scene {
             this.tell({ do: 'scene', id: this.id, canvas, data }, [canvas, sheet, ...extra].filter(Boolean));
             sent = true;
             this.spoiled = 0;
-            for (const message of late) painter(...message);
+            flush();
             if (holds.get(svg) !== undefined) this.freeze(holds.get(svg));
             if (job !== this.job) return; // the page's own motion crashed on this first frame
             (this.image || svg).after(this.canvas);
@@ -2303,7 +2303,7 @@ class Scene {
             this.fail();
         } finally {
             this.making = false;
-            if (!sent) { pen.free(); if (spare) spare({ do: 'drop', id: this.id }); else this.tell?.({ do: 'forget', id: this.id }); }
+            if (!sent) { pen.free(); painter?.({ do: 'forget', id: this.id }); flush(); }
         }
     }
 

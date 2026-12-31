@@ -2790,6 +2790,20 @@ const TESTS = {
             quiet(b);
         }
     },
+    async 'questions asked while a picture changes its painter are answered, also when the picture goes away'(b) {
+        for (const [what, ends, left] of [['removed', 'svg.remove()', 0], ['a motion of its own that fails', "api.addMove('mine',()=>{throw new Error('mine')})", 1], ['taken over', '0', 1]]) {
+            await start(b, dark(FLOAT));
+            // The moment between the painters: the old one has been asked to give the scene away and has not answered yet.
+            await b.run("(()=>{const W=Worker;window.Worker=class extends W{postMessage(m,t){super.postMessage(m,t);if(m.do==='drop'&&window.between){const f=between;window.between=null;f()}}}})()");
+            await load(b); await staged(b);
+            const got = await b.run(`(async()=>{const svg=document.querySelector('svg');api.addMove('mine',()=>t=>({x:t}));svg.querySelector('[data-move]').dataset.move='mine';
+                const asked=new Promise(done=>{window.between=()=>{done([api.stats(svg).then(rows=>Array.isArray(rows)),(api.seek(svg),api.stats().then(s=>s.scenes))]);${ends}}});
+                api.refresh(svg);return JSON.stringify(await Promise.all((await asked).map(q=>Promise.race([q,new Promise(r=>setTimeout(r,2500,'nothing'))]))))})()`);
+            if (got !== `[true,1]` && got !== `[true,0]`) fail(`${what}: ${got}`);
+            await sleep(300);
+            if (await b.run('api.stats().then(s=>s.scenes)') !== left) fail(`${what}: wrong number of scenes`);
+        }
+    },
     async 'stats() counts ordinary canvases too, also the smallest'(b) {
         const icon = '<svg data-motion viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M4 13l5 5L20 6" fill="none" stroke="#123" stroke-width="2" data-move="float" data-by="2"/></svg>';
         const total = async (n) => { await start(b, `<div class="box">${icon.repeat(n)}</div>`); await load(b); await staged(b, n); return (await b.run('api.stats()')).megabytes; };
@@ -3514,16 +3528,16 @@ const TESTS = {
         await start(b, sprites(true)); await listen("s.style.width='450px';s.style.height='338px'");
         await load(b); await staged(b); await sleep(500); await seek(b, 0);
         await near(b, plain, await b.shot(), .35, .006, 'after the change of size');
-        const left = async (when, wanted = 'back,drop') => {
+        const left = async (when, wanted = 'back,drop,forget') => {
             await sleep(600);
-            const [scenes, layers, told] = await b.run("(async()=>[(await api.stats()).scenes,document.querySelectorAll('.motion-layer').length,told.filter(t=>/^(back|scene|drop)/.test(t)).map(t=>t.slice(0,4)).join()])()");
+            const [scenes, layers, told] = await b.run("(async()=>[(await api.stats()).scenes,document.querySelectorAll('.motion-layer').length,told.filter(t=>/^(back|scene|drop|forget)/.test(t)).map(t=>t.replace(/\\d+/,'')).join()])()");
             if (scenes || layers || told !== wanted) fail(`after the removal ${when}: scenes ${scenes}, layers ${layers}, messages ${told}`);
         };
         await start(b, sprites(true)); await listen('s.remove();api.scan()');
         await load(b); await left('in the first build');
         // The new painter already got the background but did not take the scene over: it should forget it too, and only once. The same goes for the
         // old one, which has just been told to give it up.
-        for (const [from, to, when, wanted] of [['beside', 'float', 'back', 'back,drop'], ['float', 'beside', 'drop', 'drop']]) {
+        for (const [from, to, when, wanted] of [['beside', 'float', 'back', 'back,forget'], ['float', 'beside', 'drop', 'drop']]) {
             await start(b, ''); await load(b);
             await b.run(`(api.addMove('beside',()=>t=>({y:4*Math.sin(t)})),show(${JSON.stringify(dark(FLOAT.replace('data-move="float"', `data-move="${from}"`)))}),api.scan(),1)`); await staged(b); await listen('s.remove();api.scan()', when);
             await b.run(`(document.querySelector('[data-move]').dataset.move='${to}',api.refresh(document.querySelector('svg')),1)`); await left(`during the change of painter to ${to}`, wanted);
