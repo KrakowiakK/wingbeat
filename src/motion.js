@@ -286,9 +286,9 @@ const SHAPE = { fill: 'rgb(0, 0, 0)', stroke: 'none', 'fill-opacity': '1', 'fill
     'stroke-miterlimit': '4', 'stroke-dasharray': 'none', 'stroke-dashoffset': '0px', color: 'rgb(0, 0, 0)', visibility: 'visible', 'paint-order': 'normal', 'font-size': '16px' };
 const TEXT = { 'font-family': '', 'font-weight': '400', 'font-style': 'normal', 'letter-spacing': 'normal', 'text-anchor': 'start', 'dominant-baseline': 'auto',
     'word-spacing': '0px', 'font-stretch': '100%', 'text-transform': 'none', 'font-variation-settings': 'normal', 'font-feature-settings': 'normal',
-    'font-variant': 'normal', 'font-kerning': 'auto', 'white-space': 'normal', 'text-shadow': 'none' };
+    'font-variant': 'normal', 'font-kerning': 'auto', 'white-space': 'normal', 'text-shadow': 'none', direction: 'ltr', '-webkit-font-smoothing': 'auto' };
 const OWN = { opacity: '1', filter: 'none', mask: 'none', 'clip-path': 'none', 'mix-blend-mode': 'normal' };
-const LINE = { ...OWN, 'text-decoration-line': 'none' };
+const LINE = { ...OWN, 'text-decoration-line': 'none', 'unicode-bidi': 'normal' };
 const FRAME = ['clip-path', 'mask', 'opacity']; // these do not travel with the moving part, they make a window for it
 const STOP = { 'stop-color': 'rgb(0, 0, 0)', 'stop-opacity': '1' };
 const FLOOD = { 'flood-color': 'rgb(0, 0, 0)', 'flood-opacity': '1' };

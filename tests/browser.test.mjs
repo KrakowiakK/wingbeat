@@ -3552,6 +3552,28 @@ const TESTS = {
             if (most) fail(`a still text in the background differs from the page by ${most}`);
         } finally { await free.close(); }
     },
+    async 'a page with thinner letters (font-smoothing) and one written from right to left: the text is the same as in the SVG'(b) {
+        const FLOAT_0 = 'data-move="float" data-by="0"';
+        const lines = [
+            `<text x="200" y="30" ${FLOAT_0}>The quick brown fox</text>`, `<text x="200" y="60" text-anchor="end" ${FLOAT_0}>jumps, over (the</text>`, `<text x="200" y="90" text-anchor="middle" ${FLOAT_0}>lazy dog!</text>`,
+            '<text x="200" y="120">A still one, too.</text>', `<g direction="ltr" ${FLOAT_0}><text x="200" y="150">In a group</text></g>`, `<text x="200" y="180" ${FLOAT_0}>שלום, world!</text>`,
+            `<text x="200" y="210" style="direction:rtl;unicode-bidi:bidi-override" ${FLOAT_0}>Backwards</text>`, `<text x="200" y="240" ${FLOAT_0}>One <tspan style="unicode-bidi:bidi-override;direction:rtl">two</tspan> three</text>`,
+        ];
+        for (const [what, page] of [['antialiased', '-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale'], ['from right to left', 'direction:rtl']]) for (const mode of ['', 'canvas']) {
+            await start(b, `<style>.box{width:400px;${page}}svg{width:400px;height:260px;font:18px sans-serif}</style><div class="box"><svg data-motion="${mode}" viewBox="0 0 400 260"><rect width="400" height="260" fill="#fff"/>${lines.join('')}</svg></div>`);
+            const plain = await b.shot();
+            await load(b); await staged(b); await seek(b, 0);
+            const now = await b.shot();
+            const ink = shot => b.run(`(async()=>{const i=new Image();i.src='data:image/png;base64,${shot}';await i.decode();const c=document.createElement('canvas');c.width=400;c.height=260;const g=c.getContext('2d');g.drawImage(i,0,0);return ${JSON.stringify(lines)}.map((_,k)=>g.getImageData(0,k*30+10,400,30).data.reduce((n,v)=>n+255-v,0))})()`);
+            const [page_, scene] = [await ink(plain), await ink(now)];
+            const bad = scene.map((v, i) => (page_[i] > 1e4 && Math.abs(v / page_[i] - 1) < .05 ? '' : `line ${i}: ${(100 * v / page_[i]).toFixed(1)} %`)).filter(Boolean);
+            if (bad.length) fail(`${what} ${mode}: ink against the page: ${bad.join('; ')}`);
+            const rows = await b.run(`diff('${plain}','${now}',48,${JSON.stringify(lines.map((_, k) => [0, k * 30 + 10, 400, 30]))})`);
+            const off = rows.map(({ mean, far }, i) => (mean < .8 && far < .008 ? '' : `line ${i}: ${mean.toFixed(2)}, ${(100 * far).toFixed(2)} %`)).filter(Boolean);
+            if (off.length) fail(`${what} ${mode}: differs from the page: ${off.join('; ')}`);
+            quiet(b);
+        }
+    },
     async 'a typeface from another domain: with permission the same, without it a warning and a readable text'(b) {
         const page = (name, more) => `${more}<div class="box"><svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px"><rect x="-9" y="-9" width="420" height="320" fill="#fff"/><text x="20" y="100" font-family="${name}, monospace" font-weight="900" font-size="44" data-move="float" data-by="0">Żaba na wozie</text></svg></div>`;
         const extent = (shot) => b.run(`(async()=>{const i=new Image();i.src='data:image/png;base64,${shot}';await i.decode();const c=document.createElement('canvas');c.width=600;c.height=450;const g=c.getContext('2d');g.drawImage(i,0,0);const d=g.getImageData(0,0,600,450).data;let [a,z,n]=[1e9,0,0];for(let k=0;k<d.length;k+=4)if(d[k]<99){const x=k/4%600;a=Math.min(a,x);z=Math.max(z,x);n++}return [a,z,n]})()`);
