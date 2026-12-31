@@ -1501,6 +1501,20 @@ const TESTS = {
         for (const hz of [60, 240]) { clean(); const [s, now] = await make(); lead(s, 1, .3); run(hz / 10, 1000 / hz); lead(s, 0, .8); ways.push(Array.from({ length: 12 }, () => { run(hz / 20, 1000 / hz); return now(); })); }
         if (ways[0].some((x, i) => Math.abs(x - ways[1][i]) > .02)) fail(`it depends on the frame rate: ${ways.map(way => way.map(x => x.toFixed(3))).join(' and ')}`);
     },
+    async 'a number in a scene stopped by seek: at its end at once, whole also outside the visible part, and it does not go on afterwards'() {
+        for (const pixels of [undefined, null]) {
+            const s = await show(scene(60, 400, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [led('n', 'keys', { keys: keys([0], [1, { y: 300 }]) })], pixels === null ? { pixels } : {}));
+            const at = () => { if (pixels === null) return s.px[10]; const i = s.px.findIndex(v => red(v & 255, v >>> 8 & 255, v >>> 16 & 255)); return Math.floor(i / 60) - 10; };
+            run(3);
+            s.tell('lead', { to: { n: .6 }, time: .3 }); run(2); s.tell('seek', { time: 3 });
+            if (at() !== 180) fail(`stopped on its way: at ${at()} instead of 180`);
+            s.tell('seek', { time: false }); run(1);
+            if (at() !== 180) fail(`after the stop: at ${at()} instead of 180`);
+            // Only the top of the picture is on the screen, and then all of it.
+            s.tell('seek', {}); s.tell('show', { on: true, from: 0, to: .2 }); s.tell('lead', { to: { n: .8 }, time: .3 }); s.tell('show', { on: true, from: 0, to: 1 }); run(2);
+            if (at() !== 240) fail(`set while only the top was visible: at ${at()} instead of 240`);
+        }
+    },
     async 'a number that goes round has one phase for every motion: -.25 is .75, and 1 is 0'() {
         const box = [10, 10, 100, 80];
         const film = async (kind, rest, n) => {

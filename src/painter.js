@@ -986,7 +986,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             const s = scenes.get(id);
             if (!s) return;
             steer(s, to, time);
-            if (s.data && (s.frozen || stops(s))) draw(s);
+            if (s.data && (s.frozen || stops(s))) draw(s, 0, s.frozen); // a stopped scene gets no other frame, so all of it at once
         },
         /** The page has started moving or stopped, see rolling. */
         roll({ on }) { rolling = on; },
@@ -1001,6 +1001,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (!s) return null;
             s.frozen = time !== false;
             if (!s.frozen) { start(); return null; }
+            settle(s);
             s.time = time ?? s.time;
             // A scene that is still being built is stopped by its very first frame.
             if (s.data) {
