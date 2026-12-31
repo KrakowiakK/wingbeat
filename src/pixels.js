@@ -354,7 +354,7 @@ export async function createPixels(data) {
             p.broad = w > 2 * TW && h > 2 * TH && longest >= TW;
             p.flat = plain / all > .15 ? 1 : 0;
             if (p.draw || p.morph) { // drawn bit by bit or changing its shape: until all of it shows, no row segment is full and it covers nothing
-                p.broad &&= !!p.morph;
+                p.broad &&= p.morph;
                 p.whole = p.runs;
                 const own = p.morph && p.wave < 0 && p.flip < 0; // a shape gives its own row segments, exact ones
                 if (!own) {

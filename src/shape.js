@@ -4,7 +4,7 @@
  * Nothing is imported here, motion.js hands over what is needed: a page that loads it from an address of its own (motion.js?v=2) would get a second
  * engine.
  */
-export const createForge = ({ find, hint, curvesOf, join, spread, invert, bbox, attrMatrix, make }) => {
+export const createForge = ({ find, hint, curvesOf, bbox, attrMatrix, make }) => {
     const KINDS = 'path, rect, circle, ellipse, line, polyline or polygon';
     /** Numbers x, y, x, y… moved by a matrix. */
     const carry = (list, m) => list.map((v, i) => (i % 2 ? m[1] * list[i - 1] + m[3] * v + m[5] : m[0] * v + m[2] * list[i + 1] + m[4]));
@@ -40,13 +40,14 @@ export const createForge = ({ find, hint, curvesOf, join, spread, invert, bbox, 
     function read(el) {
         const [kin, parts] = [[], []];
         const curves = curvesOf({ localName: 'path', getAttribute: () => outline(el) }, kin);
-        let part;
-        if (curves) for (const word of kin) {
-            if (word === 'M') { part = null; continue; }
+        let part, done = 0;
+        if (curves) for (const [letter, ...count] of kin) {
+            if (!count[0]) { part = null; continue; }
             if (!part) parts.push(part = { kin: '', curves: [] });
-            part.kin += word.replace(/[MHV]/, 'L').replace('S', 'C').replace('T', 'Q');
-            part.curves.push(...curves.splice(0, +word.slice(1)).flat());
-            if (word[0] === 'Z') part = null;
+            const more = curves.slice(done, done = +count.join(''));
+            part.kin += ({ M: 'L', H: 'L', V: 'L', S: 'C', T: 'Q' }[letter] || letter) + more.length;
+            part.curves.push(...more.flat());
+            if (letter === 'Z') part = null;
         }
         return parts;
     }
@@ -113,15 +114,17 @@ export const createForge = ({ find, hint, curvesOf, join, spread, invert, bbox, 
                 morph: { node, line, rule: sides(css).join() === 'stroke' ? 'evenodd' : css.fillRule, forms, m, steps: keys.map(key => key.form) },
                 box: box.map((v, i) => (i < 2 ? v - reach : v + reach)),
                 /**
-                 * area: how much has to be painted; skip: what the window around the element has taken over. A stroke wider than the whole piece covers all
-                 * of it, and covers it once, which counts for a translucent paint. Gradients and patterns still go by the frame of the element's own shape.
+                 * area: how much has to be painted; skip: what the window around the element has taken over. A stroke that reaches from one corner of the
+                 * element beyond the furthest corner of the piece covers all of it, and covers it once, which counts for a translucent paint. Gradients
+                 * and patterns still go by the frame of the element's own shape.
                  */
                 draw: (_, refs, skip = [], area) => {
                     const { x, y, width, height } = bbox(el);
                     const [w, h] = [width || .01, height || .01]; // a flat line and a point have no corners, and beyond their ends there would be no paint
-                    const [x0, y0, x1, y1] = join(spread(area, invert(m)), [x, y, x + width, y + height]);
+                    const back = new DOMMatrix(m).inverse();
+                    const far = Math.max(...[0, 2].flatMap(i => [1, 3].map(j => back.transformPoint({ x: area[i], y: area[j] }))).map(p => Math.hypot(p.x - x, p.y - y)));
                     const c = make('path', { d: `M${x} ${y}h${w}v${h}h${-w}z`, transform: `matrix(${(attrMatrix(el) || [1, 0, 0, 1, 0, 0]).join(' ')})` });
-                    c.style.cssText = `fill:none;stroke:${css[side]};stroke-opacity:${css[`${side}Opacity`]};stroke-width:${3 * Math.hypot(x1 - x0, y1 - y0)}px;stroke-dasharray:none;marker:none`;
+                    c.style.cssText = `fill:none;stroke:${css[side]};stroke-opacity:${css[`${side}Opacity`]};stroke-width:${3 * far}px;stroke-dasharray:none;marker:none`;
                     pen.cite(css[side], refs);
                     pen.dress(el, c, ['opacity', 'clip-path', 'mask', 'visibility'].filter(name => !skip.includes(name)), refs);
                     return c;

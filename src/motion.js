@@ -601,10 +601,10 @@ function bow(x, y, [rx, ry, lean, large, sweep], ex, ey) {
 const NUMBER = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?';
 const ARC = new RegExp(`((?:${NUMBER}[\\s,]*){3}[01])[\\s,]*([01])[\\s,]*((?:${NUMBER}[\\s,]*){2})`, 'gi'); // arc flags may be glued together: a5 5 0 0110 10
 /**
- * The path as cubic curves: [x0, y0, x1, y1, x2, y2, x3, y3]. Invalid data and other shapes (null) are left to the browser. kin takes the commands the
- * curves come from, and how many each gave; M alone is a move.
+ * The path as cubic curves: [x0, y0, x1, y1, x2, y2, x3, y3]. Invalid data and other shapes (null) are left to the browser. kin: takes the commands,
+ * each with the number of curves so far; M alone is a move.
  */
-function curvesOf(track, kin = []) {
+function curvesOf(track, kin) {
     const d = track.getAttribute('d') || '';
     if (track.localName !== 'path' || !/^\s*m[amlhvcsqtz\d\s,.+e-]*$/i.test(d)) return null;
     const curves = [];
@@ -619,7 +619,7 @@ function curvesOf(track, kin = []) {
             const [ox, oy] = letter === kind ? [0, 0] : [x, y];
             const at = kind === 'H' ? [p[0] + ox, y] : kind === 'V' ? [x, p[0] + oy] : kind === 'A' ? [p[5] + ox, p[6] + oy] : p.map((v, k) => v + (k % 2 ? oy : ox));
             const [ex, ey] = kind === 'Z' ? [sx, sy] : at.slice(-2);
-            if (kind === 'M' && !i) { [x, y, sx, sy, last] = [ex, ey, ex, ey, 'M']; kin.push('M'); continue; }
+            if (kind === 'M' && !i) { [x, y, sx, sy, last] = [ex, ey, ex, ey, 'M']; kin?.push('M'); continue; }
             const mirror = [2 * x - cx, 2 * y - cy];
             let c = [x + (ex - x) / 3, y + (ey - y) / 3, x + (ex - x) * 2 / 3, y + (ey - y) * 2 / 3];
             if (kind === 'C') c = at.slice(0, 4);
@@ -629,9 +629,9 @@ function curvesOf(track, kin = []) {
                 [cx, cy] = kind === 'Q' ? at : /[QT]/.test(last) ? mirror : [x, y];
                 c = [x + (cx - x) * 2 / 3, y + (cy - y) * 2 / 3, ex + (cx - ex) * 2 / 3, ey + (cy - ey) * 2 / 3];
             }
-            const more = kind === 'A' ? bow(x, y, p.map((v, k) => (k < 2 ? Math.abs(v) : v)), ex, ey) : [[x, y, ...c, ex, ey]];
-            curves.push(...more);
-            kin.push(kind + more.length);
+            if (kind === 'A') curves.push(...bow(x, y, p.map((v, k) => (k < 2 ? Math.abs(v) : v)), ex, ey));
+            else if (kin || x !== ex || y !== ey || kind !== 'Z') curves.push([x, y, ...c, ex, ey]); // closing on the spot covers no distance
+            kin?.push(kind + curves.length);
             [x, y, last] = [ex, ey, kind];
         }
     }
@@ -655,7 +655,7 @@ export function route(track) {
         marks.push([total, c, 0]);
         for (let k = 1; k <= 64; k += 1) { const q = point(c, k / 64); total += Math.hypot(q.x - before.x, q.y - before.y); marks.push([total, c, k / 64]); before = q; }
     }
-    if (total < 1e-9) return along(track, 120); // not exactly zero: a curve that stands still has its rounding
+    if (!total) return along(track, 120);
     let i = 1;
     return Array.from({ length: 121 }, (_, k) => {
         const far = total * k / 120;
@@ -1847,7 +1847,7 @@ class Scene {
     late() {
         if (!this.svg.getClientRects().length) return false;
         const shapes = !forge && this.svg.querySelector(SHAPES);
-        if (shapes) import('./shape.js').then((file) => { forge = file.createForge({ find, hint, curvesOf, join, spread, invert, bbox, attrMatrix, make }); }, error => hint(this.svg, error.message)).then(() => {
+        if (shapes) import('./shape.js').then((file) => { forge = file.createForge({ find, hint, curvesOf, bbox, attrMatrix, make }); }, error => hint(this.svg, error.message)).then(() => {
             if (scenes.get(this.svg) !== this) return;
             if (forge) this.build(this.force); else if (this.svg.querySelector(SHAPES)) this.fail(); // the page may have taken the shapes back
         });
