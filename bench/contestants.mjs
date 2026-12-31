@@ -17,5 +17,5 @@ export const CONTESTANTS = {
     'pixi-split': 'PixiJS, divided the same way',
     'rive-split': 'Rive, divided the same way',
 };
-/** Wingbeat does not morph shapes, so it is missing from that scene. Dividing makes sense only where the motion takes a part of the frame. */
-export const fits = (id, scene) => !(id === 'wingbeat' && scene === 'morph') && (!id.endsWith('-split') || ['character', 'still'].includes(scene));
+/** Everybody starts in every scene. Dividing makes sense only where the motion takes a part of the frame. */
+export const fits = (id, scene) => !id.endsWith('-split') || ['character', 'still'].includes(scene);

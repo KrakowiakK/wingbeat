@@ -43,9 +43,14 @@ export const transform = (q, [ox, oy]) => {
 };
 const draws = motion => motion.keys.some(([, k]) => 'draw' in k);
 
-/** Wingbeat has the same names of values as the scenes. */
-const wingbeatMotion = (m) => {
-    const keys = m.keys.map(([p, k]) => [n(p), ...Object.entries(k).map(([name, v]) => `${name}:${n(v)}`)].join(' ')).join('; ');
+/**
+ * Wingbeat has the same names of values as the scenes. Only an outline is written apart, as a <path> that waits in <defs> (outlines: its data -> its id), and a
+ * keyframe without one has the element's own.
+ */
+const wingbeatMotion = (m, own, outlines) => {
+    const outline = (d) => { const data = pathData(d); if (data === pathData(own)) return ''; if (!outlines.has(data)) outlines.set(data, `shape${outlines.size}`); return `shape:#${outlines.get(data)}`; };
+    const value = ([name, v]) => (name === 'outline' ? outline(v) : `${name}:${n(v)}`);
+    const keys = m.keys.map(([p, k]) => [n(p), ...Object.entries(k).map(value).filter(Boolean)].join(' ')).join('; ');
     return ` data-move="keys" data-every="${n(m.every)}"${m.phase ? ` data-delay="${n(m.phase)}"` : ''} data-origin="${m.origin.map(n).join(' ')}"${draws(m) ? ' data-draw' : ''} data-keys="${keys}"`;
 };
 
@@ -69,16 +74,13 @@ export const cssKeyframes = (name, m) => {
 export const cssAnimation = (name, m) => `animation:${name} ${n(m.every)}s ${CSS_EASE} ${m.phase ? `-${n(m.phase)}s ` : ''}infinite`;
 
 export function svg(scene, { as = 'model', t = 0, prefix = 'g' } = {}) {
-    const { paint, defs } = paints(prefix);
+    const { paint, defs } = paints(prefix), outlines = new Map();
     const style = [];
     let count = 0;
     const one = (d) => {
         const m = d.motion;
         let extra = '', outline = null;
-        if (m && as === 'wingbeat') {
-            if (m.keys.some(([, k]) => k.outline)) throw new Error('Wingbeat does not morph shapes');
-            extra = wingbeatMotion(m);
-        }
+        if (m && as === 'wingbeat') extra = wingbeatMotion(m, d.path, outlines);
         if (m && as === 'css') {
             count += 1;
             style.push(cssKeyframes(`k${count}`, m), `.r${count}{${draws(m) ? 'stroke-dasharray:100 200;' : ''}transform-origin:${m.origin.map(v => `${n(v)}px`).join(' ')};${cssAnimation(`k${count}`, m)}}`);
@@ -94,5 +96,6 @@ export function svg(scene, { as = 'model', t = 0, prefix = 'g' } = {}) {
         return d.children ? `<g${extra}>${d.children.map(one).join('')}</g>` : element(d, paint, extra, outline);
     };
     const body = scene.children.map(one).join('\n');
+    for (const [data, id] of outlines) defs.push(`<path id="${id}" d="${data}"/>`);
     return `<svg xmlns="http://www.w3.org/2000/svg"${as === 'wingbeat' ? ' data-motion' : ''} viewBox="0 0 ${scene.w} ${scene.h}" width="${scene.w}" height="${scene.h}">${style.length ? `<style>${style.join('')}</style>` : ''}${defs.length ? `<defs>${defs.join('')}</defs>` : ''}\n${body}\n</svg>`;
 }
