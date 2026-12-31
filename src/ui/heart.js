@@ -22,7 +22,7 @@ const art = (of, { beat = '', ink = '', fill = `mask="url(#${of}mask)"`, more = 
 const BEAT = [[0, 1], [14, .88], [34, 1.16], [52, .98], [68, 1.06], [84, .995], [100, 1]]; // per cent of the time, size
 const MARKS = Array.from({ length: 14 }, (_, i) => `<path class="wing-spark" d="M12 -1V${i % 2 ? -9 : -14}" transform="rotate(${i * 360 / 14} 12 12.5)"/>`).join('');
 const scene = () => art('-', {
-    more: `<g style="display:none" data-move="cue" data-cue="like" data-every=".5" data-delay=".14" data-each=".002" data-draw data-keys="0 draw:0/ease-out wipe:0/ease; 70 draw:100 wipe:70/ease-out; 100 draw:100 wipe:100">${MARKS}</g>`,
+    more: `<g data-move="cue" data-cue="like" data-every=".5" data-delay=".14" data-each=".002" data-draw data-keys="0 draw:0/ease-out wipe:0/ease; 70 draw:100 wipe:70/ease-out; 100 draw:100 wipe:100">${MARKS}</g>`,
     beat: `data-move="cue" data-cue="like" data-every=".75" data-origin="12 13" data-keys="${BEAT.map(([at, s]) => `${at} s:${s}`).join('; ')}"`,
     ink: 'data-move="keys" data-lead="on" data-keys="0; 85; 100 alpha:0"',
     fill: 'data-move="keys" data-lead="on" data-draw="#-pen"',
@@ -37,9 +37,15 @@ export default (box, options, page) => {
     let [mine, since] = [-1e4, -1e4]; // when a person pressed it last, and when the marks flew
     const it = icon(box, art(`wing-heart-${count += 1}-`), page, {
         scene,
-        show(svg) { it.core.lead(svg, { on: +shown }, { time: 0 }); },
+        show(svg) {
+            svg.querySelector('[data-each]').style.display = 'none'; // the marks are there only in motion. In the text of the scene a strict page would refuse it
+            it.core.lead(svg, { on: +shown }, { time: 0 });
+        },
     });
     it.plain.classList.toggle('is-on', shown);
+    let ends; // a timer
+    /** The scene keeps its place from the click until the last mark is gone, counted anew from every change. The beat, the longest of all, takes 750 ms. */
+    const work = () => { clearTimeout(ends); it.busy = true; ends = setTimeout(() => { it.busy = false; }, 900); };
 
     async function change() {
         const now = performance.now();
@@ -49,6 +55,7 @@ export default (box, options, page) => {
         const on = liked();
         if (signal.aborted || on === shown) return;
         shown = on;
+        work();
         const pen = it.plain.querySelector('.wing-pen');
         const was = getComputedStyle(pen).strokeDashoffset;
         it.plain.classList.toggle('is-on', on);
@@ -67,9 +74,9 @@ export default (box, options, page) => {
         }
         if (on && person) since = now;
     }
-    box.addEventListener('click', () => { mine = performance.now(); }, { signal, capture: true });
+    box.addEventListener('click', () => { mine = performance.now(); work(); }, { signal, capture: true });
     control.addEventListener('change', change, { signal });
     const watch = new MutationObserver(change);
     watch.observe(control, { attributeFilter: ['aria-pressed', 'checked'] });
-    return { update: change, release() { watch.disconnect(); it.release(); }, near: it.near, colours: it.colours, calm: it.calm };
+    return { update: change, release() { watch.disconnect(); clearTimeout(ends); it.release(); }, near: it.near, colours: it.colours, calm: it.calm };
 };
