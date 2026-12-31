@@ -74,7 +74,7 @@ test('the guide describes every attribute and every function, and no others', ()
 
 test('links in the documentation and in the examples lead somewhere', () => {
     const anchors = path => [...read(path).matchAll(/^#+ (.+)$/gm)].map(([, t]) => t.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-'));
-    for (const file of [...DOCS, ...PAGES]) for (const [, a, b] of read(file).replace(/```[^]*?```|`[^`\n]*`/g, '').matchAll(/\]\(([^)\s]+)\)|(?:href|src)="([^"]+)"/g)) {
+    for (const file of [...DOCS, ...PAGES]) for (const [, a, b] of read(file).replace(/```[^]*?```|`[^`\n]*`|&lt;.*?&gt;/g, '').matchAll(/\]\(([^)\s]+)\)|(?:href|src)="([^"]+)"/g)) {
         const link = a ?? b;
         if (/^(https?:|#x)/.test(link)) continue;
         const [path, anchor] = link.split(/[?#]/);
