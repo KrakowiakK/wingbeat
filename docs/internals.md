@@ -45,7 +45,7 @@ When the hardware cannot keep up for about 1.5 s, the engine goes one level down
 | 3, 4 | 30 and 20 frames |
 | 5 | the image stands still, the class `fx-still`; `cue` motions are at their end, `scroll` is where the page is |
 
-In full quality the image has the density of the screen, but 2.5 at most: as much as a dense laptop shows with the page enlarged to 125%. On even denser screens (phones) it stays at 2, and a painter that cannot keep up at 2.5 first goes down to 2 without a change of level.
+In full quality the image has the density of the screen, but 2.5 at most: as much as a dense laptop shows with the page enlarged to 125%. On even denser screens (phones) it stays at 2. A small picture, up to 50,000 page pixels (a square of 223: an icon, a button, a dial), goes up to 3 on them too, on level 0 as well: it lies among the sharp text of the page, and at 2 an icon that wakes up would change its look. The limit is an area, because the cost is one: such a picture at 3 has fewer pixels than half the window of a phone at 2. Whenever most of the pixels are denser than 2 and the painter cannot keep up, it first goes down to 2 without a change of level. On level 1 and below a small picture with `<text>` keeps 2, because digits at 1 are soft beside those of the page.
 
 - The event `motion:slow` announces a change (`detail` = the level). To preview level 0, add `?fx=slow` to the address.
 - A page that stutters while scrolling also goes to level 0, and in Firefox with a card so does one that has fewer than 40 frames 2.5 s after it was opened: painting takes almost no CPU time there, so a busy card shows only in the frames of the page.
@@ -73,8 +73,8 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `globe.js` | 5,932 | 2,859 |
 | `morph.js` | 30,018 | 13,610 |
 | `motion.css` | 974 | 416 |
-| `motion.js` | 103,416 | 37,561 |
-| `painter.js` | 31,087 | 12,490 |
+| `motion.js` | 104,389 | 37,892 |
+| `painter.js` | 31,172 | 12,520 |
 | `pixels.js` | 47,406 | 18,859 |
 | `relief.js` | 11,943 | 5,453 |
 | `shape.js` | 5,697 | 2,736 |

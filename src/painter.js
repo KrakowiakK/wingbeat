@@ -709,8 +709,9 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         if (pace.bad >= 2) slower();
     }
     function slower() {
-        const dots = Math.max(...[...scenes.values()].map(s => s.data?.dots || 1));
-        const softer = level < 0 && fine && dots > 2;
+        const all = [...scenes.values()].flatMap(s => s.data || []);
+        const dots = Math.max(1, ...all.map(data => data.dots));
+        const softer = level < 1 && fine && all.reduce((sum, { dots, w, h }) => sum + (dots > 2 ? w * h : -w * h), 0) > 0; // half of the pixels are denser than 2
         fine &&= !softer;
         set(softer ? level : level < 1 ? (dots > 1 ? 1 : 2) : level + 1, softer);
         report(level);

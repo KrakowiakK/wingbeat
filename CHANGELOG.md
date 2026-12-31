@@ -12,7 +12,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Small pictures (up to 50,000 page pixels, a square of 223) are as sharp as the screen up to density 3, so on a phone an icon no longer gets softer at the moment it starts to move. On weak hardware a small picture with text stays at density 2 when the others go down to 1.
 - The engine is 1.0 kB larger to download (gzip).
+
+### Fixed
+
+- Text on a page that asks for thinner letters (`-webkit-font-smoothing: antialiased`) no longer becomes bolder in a scene.
+- A `mask` limits the canvas as a `clip-path` does. Before that a long reel behind a small soft window took a canvas as long as the reel.
+- On a page written from right to left (`dir="rtl"`) moving text disappeared from the picture or landed in a wrong place.
 
 ## [0.3.0] - 2026-12-31
 

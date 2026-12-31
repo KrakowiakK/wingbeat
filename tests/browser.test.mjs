@@ -2121,6 +2121,42 @@ const TESTS = {
         await near(b, plain, await b.shot(), .2, .002, 'crop');
         quiet(b);
     },
+    async 'mask: a small window in front of a long reel is a small canvas, and it cuts nothing that the browser shows'(b) {
+        const G = '<linearGradient id="fade" x2="0" y2="1"><stop stop-color="#000"/><stop offset=".3" stop-color="#fff"/><stop offset=".7" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>';
+        const reel = Array.from({ length: 12 }, (_, i) => `<circle cx="${95 + i % 3 * 5}" cy="${20 + i * 50}" r="24" fill="${i % 2 ? '#fc3' : '#4bf'}"/>`).join('');
+        const all = '<rect x="-900" y="-900" width="2400" height="2400" fill="#fff"/>', soft = '<rect x="60" y="200" width="80" height="90" fill="url(#fade)"/>';
+        // [what, the mask, how much of the 200×600 picture may be painted at most (one side of the motion: 200×600), the reel, on a group (or on the reel itself)]
+        const cases = [
+            ['its region in units of the picture', `<mask id="m" maskUnits="userSpaceOnUse" x="60" y="200" width="80" height="90">${all}</mask>`, 90 * 100],
+            ['its region in percent of the picture', `<mask id="m" maskUnits="userSpaceOnUse" x="30%" y="33.5%" width="40%" height="15%">${all}</mask>`, 90 * 100],
+            ['the default region: what the mask shows', `<mask id="m">${soft}</mask>`, 90 * 100],
+            ['a line in the mask is wider than its frame', '<mask id="m"><path d="M100 220v50" stroke="#fff" stroke-width="60"/></mask>', 190 * 180],
+            ['a blur in the mask reaches beyond its frame', '<filter id="b" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="9"/></filter><mask id="m"><circle cx="100" cy="250" r="30" fill="#fff" filter="url(#b)"/></mask>', 150 * 150],
+            ['the default region does not cut what comes from afar', `<mask id="m">${all}</mask>`, 200 * 600],
+            ['a region in parts of the group', `<mask id="m" x="0" y=".3" width="1" height=".2" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="#fff"/></mask>`, 160 * 200, 'mask="url(#m)"', x => x.replace('><g', '><path d="M0-60H200V660H0" fill="none"/><g')],
+            ['two masks', `<mask id="m">${soft}</mask><mask id="n" ><rect x="60" y="400" width="80" height="90" fill="#fff"/></mask>`, 200 * 600, 'style="mask:url(#m),url(#n)"'],
+            ['together with clip-path', `<clipPath id="c"><rect x="100" y="100" width="90" height="400"/></clipPath><mask id="m">${soft}</mask>`, 50 * 100, 'clip-path="url(#c)" mask="url(#m)"'],
+            ['a mask in a picture inside the picture', `<mask id="m" maskUnits="userSpaceOnUse">${all}</mask>`, 200 * 600, 'mask="url(#m)"', x => `<svg viewBox="0 0 200 1200" width="200" height="600" preserveAspectRatio="none">${x.replaceAll('cy="', 'cy="1').replaceAll('r="24"', 'r="20"')}</svg>`],
+            ['on an element that moves', `<mask id="m" x="0" y=".3" width="1" height=".2">${all}</mask>`, 90 * 200, null],
+        ];
+        const page = moved => `<div class="box" style="display:flex;width:2200px">${cases.map(([, mask, , how = 'mask="url(#m)"', around = x => x], i) => {
+            const shift = moved ? 'data-move="keys" data-every="9" data-keys="0 y:-20; 100 y:-20"' : 'transform="translate(0 -20)"';
+            const inner = how ? `<g ${how}><g ${shift}>${reel}</g></g>` : `<g ${shift} mask="url(#m)">${reel}</g>`;
+            return `<svg ${moved ? 'data-motion' : ''} viewBox="0 0 200 600" style="width:200px;height:600px;flex:none"><rect width="200" height="600" fill="#024"/>${`<defs>${G}${mask}</defs>${around(inner)}`.replace(/(id="|#)([mncb]|fade)(?=[")])/g, `$1$2${i}`)}</svg>`;
+        }).join('')}</div>`;
+        await b.view(2200, 600, 1);
+        await start(b, page(false)); const plain = await b.shot();
+        await start(b, page(true)); await load(b); await staged(b, cases.length); for (const i of cases.keys()) await seek(b, 3, i);
+        const areas = await b.run("[...document.querySelectorAll('canvas')].map(c=>c.getBoundingClientRect()).map(r=>[r.width,r.height])");
+        if (areas.length !== cases.length) fail(`${areas.length} canvases`);
+        const now = await b.shot();
+        if (process.env.SHOTS) { writeFileSync(`${process.env.SHOTS}/mask-a.png`, Buffer.from(plain, 'base64')); writeFileSync(`${process.env.SHOTS}/mask-b.png`, Buffer.from(now, 'base64')); }
+        const same = await b.run(`diff('${plain}','${now}',24,${JSON.stringify(cases.map((_, i) => [i * 200, 0, 200, 600]))})`);
+        // Firefox alone counts the percentages of the inner picture there, and has always shown it otherwise in a scene.
+        const wrong = cases.flatMap(([what, , most], i) => [...(areas[i][0] * areas[i][1] > most ? [`${what}: the canvas has ${areas[i].join('×')}`] : []), ...((same[i].mean > .3 || same[i].far > .003) && !(b.kind === 'firefox' && /inside/.test(what)) ? [`${what}: the look is different, ${same[i].mean.toFixed(2)}, ${(100 * same[i].far).toFixed(2)} %`] : [])]);
+        if (wrong.length) fail(wrong.join(' | '));
+        quiet(b);
+    },
     async 'motion led by scrolling'(b) {
         await start(b, `<div style="height:300px"></div>${dark('<g data-move="scroll" data-keys="0 linear; 100 x:200 turn:90"><rect x="50" y="130" width="60" height="40" fill="#4bf"/></g>')}<div style="height:2000px"></div>`);
         await load(b); await staged(b); await sleep(150);
@@ -3552,6 +3588,28 @@ const TESTS = {
             if (most) fail(`a still text in the background differs from the page by ${most}`);
         } finally { await free.close(); }
     },
+    async 'a page with thinner letters (font-smoothing) and one written from right to left: the text is the same as in the SVG'(b) {
+        const FLOAT_0 = 'data-move="float" data-by="0"';
+        const lines = [
+            `<text x="200" y="30" ${FLOAT_0}>The quick brown fox</text>`, `<text x="200" y="60" text-anchor="end" ${FLOAT_0}>jumps, over (the</text>`, `<text x="200" y="90" text-anchor="middle" ${FLOAT_0}>lazy dog!</text>`,
+            '<text x="200" y="120">A still one, too.</text>', `<g direction="ltr" ${FLOAT_0}><text x="200" y="150">In a group</text></g>`, `<text x="200" y="180" ${FLOAT_0}>שלום, world!</text>`,
+            `<text x="200" y="210" style="direction:rtl;unicode-bidi:bidi-override" ${FLOAT_0}>Backwards</text>`, `<text x="200" y="240" ${FLOAT_0}>One <tspan style="unicode-bidi:bidi-override;direction:rtl">two</tspan> three</text>`,
+        ];
+        for (const [what, page] of [['antialiased', '-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale'], ['from right to left', 'direction:rtl']]) for (const mode of ['', 'canvas']) {
+            await start(b, `<style>.box{width:400px;${page}}svg{width:400px;height:260px;font:18px sans-serif}</style><div class="box"><svg data-motion="${mode}" viewBox="0 0 400 260"><rect width="400" height="260" fill="#fff"/>${lines.join('')}</svg></div>`);
+            const plain = await b.shot();
+            await load(b); await staged(b); await seek(b, 0);
+            const now = await b.shot();
+            const ink = shot => b.run(`(async()=>{const i=new Image();i.src='data:image/png;base64,${shot}';await i.decode();const c=document.createElement('canvas');c.width=400;c.height=260;const g=c.getContext('2d');g.drawImage(i,0,0);return ${JSON.stringify(lines)}.map((_,k)=>g.getImageData(0,k*30+10,400,30).data.reduce((n,v)=>n+255-v,0))})()`);
+            const [page_, scene] = [await ink(plain), await ink(now)];
+            const bad = scene.map((v, i) => (page_[i] > 1e4 && Math.abs(v / page_[i] - 1) < .05 ? '' : `line ${i}: ${(100 * v / page_[i]).toFixed(1)} %`)).filter(Boolean);
+            if (bad.length) fail(`${what} ${mode}: ink against the page: ${bad.join('; ')}`);
+            const rows = await b.run(`diff('${plain}','${now}',48,${JSON.stringify(lines.map((_, k) => [0, k * 30 + 10, 400, 30]))})`);
+            const off = rows.map(({ mean, far }, i) => (mean < .8 && far < .008 ? '' : `line ${i}: ${mean.toFixed(2)}, ${(100 * far).toFixed(2)} %`)).filter(Boolean);
+            if (off.length) fail(`${what} ${mode}: differs from the page: ${off.join('; ')}`);
+            quiet(b);
+        }
+    },
     async 'a typeface from another domain: with permission the same, without it a warning and a readable text'(b) {
         const page = (name, more) => `${more}<div class="box"><svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px"><rect x="-9" y="-9" width="420" height="320" fill="#fff"/><text x="20" y="100" font-family="${name}, monospace" font-weight="900" font-size="44" data-move="float" data-by="0">Żaba na wozie</text></svg></div>`;
         const extent = (shot) => b.run(`(async()=>{const i=new Image();i.src='data:image/png;base64,${shot}';await i.decode();const c=document.createElement('canvas');c.width=600;c.height=450;const g=c.getContext('2d');g.drawImage(i,0,0);const d=g.getImageData(0,0,600,450).data;let [a,z,n]=[1e9,0,0];for(let k=0;k<d.length;k+=4)if(d[k]<99){const x=k/4%600;a=Math.min(a,x);z=Math.max(z,x);n++}return [a,z,n]})()`);
@@ -3849,6 +3907,37 @@ const ALONE = {
         for (let i = 0; i < 40 && !await seek(b, 0); i += 1) await sleep(50);
         if (!await seek(b, 0)) fail('in light mode still without a ground');
         quiet(b);
+    },
+    async 'a small picture is as sharp as the text around it: density 3 on a phone, and with a text of its own never below 2'(b) {
+        await b.before(`${CARD}const W=window.Worker;window.Worker=class extends W{constructor(...a){super(...a);window.painter=this}}`);
+        const svg = (size, inner) => `<svg data-motion viewBox="0 0 24 24" style="position:absolute;left:${size > 99 ? 200 : size}px;top:${inner.includes('text') ? 260 : 0}px;width:${size}px;height:${size}px">${inner}</svg>`;
+        const tick = `<path d="M4 13l5 5L20 6" fill="none" stroke="#123" stroke-width="2" ${SWAY.replace('10', '0')}/>`, word = `<text x="3" y="17" font-size="14" font-family="sans-serif" ${SWAY.replace('10', '0')}>42</text>`;
+        const all = [svg(24, tick), svg(24, word), svg(220, word), svg(230, tick)]; // a square of 223 px is the largest small one
+        const page = `<div class="box" style="height:500px">${all.join('')}</div>`;
+        const dots = () => b.run("[...document.querySelectorAll('svg')].map(s=>{const c=s.nextElementSibling;return Math.floor(10*c.width/c.getBoundingClientRect().width+.1)/10}).join(' ')");
+        const check = async (what, want) => { let got; for (let i = 0; i < 40; i += 1) { got = await dots(); if (got === want) return; await sleep(50); } fail(`${what}: densities ${got} instead of ${want}`); };
+        const report = level => b.run(`(painter.onmessage({data:{level:${level}}}),1)`);
+        for (const [dpr, want, calm, low] of [[3, '3 3 3 2', '2 2 2 2', '1 2 2 1'], [2.625, '2.6 2.6 2.6 2', '2 2 2 2', '1 2 2 1'], [2, '2 2 2 2', '2 2 2 2', '1 2 2 1'], [1.5, '1.5 1.5 1.5 1.5', '1.5 1.5 1.5 1.5', '1 1.5 1.5 1']]) {
+            await b.view(700, 520, dpr);
+            await start(b, page); const plain = await b.shot();
+            await load(b); await staged(b, 4); for (const i of all.keys()) await seek(b, 0, i);
+            await check(`screen ${dpr}`, want);
+            // What stands at rest as a plain SVG and wakes up as a scene must not change its look. A browser that only imitates a fractional screen
+            // stretches the canvas by a part of a pixel; on a real one the pictures are equal there too.
+            const spots = JSON.stringify([[24, 0, 24, 24], [24, 260, 24, 24], [200, 260, 220, 220]].map(r => r.map(v => Math.ceil(v * dpr)))); // the last one is only cut a little smaller
+            const now = await b.run(`diff('${plain}','${await b.shot()}',24,${spots})`);
+            if (Number.isInteger(dpr)) now.forEach(({ mean, far }, i) => { if (mean > 1.6 || far > .025) fail(`screen ${dpr}: picture ${i} looks different after it woke up: ${mean.toFixed(2)}, ${(100 * far).toFixed(2)} %`); });
+            for (const mode of ['full', 'light']) { // both give up only the extra density first
+                await b.run(`(sessionStorage.${mode === 'full' ? "removeItem('motion-floor')" : "setItem('motion-floor','0')"},1)`);
+                await start(b, page); await load(b); await staged(b, 4);
+                if (await b.run("document.documentElement.matches('.fx-slow')") !== (mode === 'light')) fail(`not in ${mode} mode`);
+                await check(`screen ${dpr}, ${mode} mode`, want);
+                await report(mode === 'light' ? 0 : -1); await check(`screen ${dpr}, ${mode} mode, the painter cannot keep up`, calm);
+                await report(1); await check(`screen ${dpr}, level 1`, low);
+            }
+            await b.run("(sessionStorage.removeItem('motion-floor'),1)");
+            quiet(b);
+        }
     },
     async 'after being out of breath for a moment full quality returns, and after a failed attempt the next one comes twice as late'(b) {
         await b.before('const W=window.Worker;window.Worker=class extends W{constructor(...a){super(...a);window.painter=this}}');

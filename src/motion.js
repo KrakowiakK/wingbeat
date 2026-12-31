@@ -64,23 +64,24 @@ let forge; // shape.js, when a picture has them
 /** Extras, downloaded only by pages whose pictures use them. */
 const extraUrls = names => extras(names).map(name => urlOf(name.includes(':') ? name : `./${name}.js`)); // an add-on gives a whole address
 let floor = -1; // 0 once we know full mode is too much: there is no card, or an attempt to return has already failed
+/** Scenes painted at another density than the one that holds now: only these are built anew. */
+const stale = () => [...scenes.values()].filter(s => s.dots && s.dots !== density(level, s.grade));
 const change = (next) => {
-    const dots = density();
     const weak = level >= 0;
     level = next;
     if (level > 0) finest = 2;
-    const redraw = density() !== dots;
+    const redraw = stale();
     root.classList.toggle('fx-slow', level >= 0);
     root.classList.toggle('fx-still', level > 4);
-    tellAll({ do: 'slow', to: level, redraw });
+    tellAll({ do: 'slow', to: level, redraw: redraw.length > 0 });
     if (level > 4) enterAll();
-    if (redraw) refresh(); else for (const s of scenes.values()) if (weak !== level >= 0 && grounds.has(s.svg)) s.build(true);
+    for (const s of scenes.values()) if (redraw.includes(s) || weak !== level >= 0 && grounds.has(s.svg)) s.build(true);
     clearTimeout(climb);
     if (level > floor) climb = setTimeout(recover, patience);
     document.dispatchEvent(new CustomEvent('motion:slow', { detail: level }));
 };
 const onLevel = (next) => {
-    if (next < 0 && density() > 2) { finest = 2; refresh(); } // the painter gives up only the extra density and the page stays in full mode
+    if (next === level) { finest = 2; for (const s of stale()) s.build(true); } // the painter gives up only the extra density, the page keeps its mode
     if (next <= level) return;
     // A rush while scenes are being built does not mean weak hardware: nothing stops until it is over.
     if (next > 4 && (building || queue.size)) { tellAll({ do: 'slow', to: level }); return; }
@@ -286,9 +287,9 @@ const SHAPE = { fill: 'rgb(0, 0, 0)', stroke: 'none', 'fill-opacity': '1', 'fill
     'stroke-miterlimit': '4', 'stroke-dasharray': 'none', 'stroke-dashoffset': '0px', color: 'rgb(0, 0, 0)', visibility: 'visible', 'paint-order': 'normal', 'font-size': '16px' };
 const TEXT = { 'font-family': '', 'font-weight': '400', 'font-style': 'normal', 'letter-spacing': 'normal', 'text-anchor': 'start', 'dominant-baseline': 'auto',
     'word-spacing': '0px', 'font-stretch': '100%', 'text-transform': 'none', 'font-variation-settings': 'normal', 'font-feature-settings': 'normal',
-    'font-variant': 'normal', 'font-kerning': 'auto', 'white-space': 'normal', 'text-shadow': 'none' };
+    'font-variant': 'normal', 'font-kerning': 'auto', 'white-space': 'normal', 'text-shadow': 'none', direction: 'ltr', '-webkit-font-smoothing': 'auto' };
 const OWN = { opacity: '1', filter: 'none', mask: 'none', 'clip-path': 'none', 'mix-blend-mode': 'normal' };
-const LINE = { ...OWN, 'text-decoration-line': 'none' };
+const LINE = { ...OWN, 'text-decoration-line': 'none', 'unicode-bidi': 'normal' };
 const FRAME = ['clip-path', 'mask', 'opacity']; // these do not travel with the moving part, they make a window for it
 const STOP = { 'stop-color': 'rgb(0, 0, 0)', 'stop-opacity': '1' };
 const FLOOD = { 'flood-color': 'rgb(0, 0, 0)', 'flood-opacity': '1' };
@@ -492,16 +493,32 @@ const bbox = once((el) => {
 });
 const named = (svg, value) => { const id = value?.match(/url\(["']?#([^"')]+)/)?.[1]; return id && find(svg, `#${CSS.escape(id)}`); };
 const WIDE = [-Infinity, -Infinity, Infinity, Infinity];
-/** The rectangle outside which clip-path shows nothing, in the coordinates of m. */
-function hole(svg, m, css) {
-    const clip = named(svg, css.clipPath);
-    if (!clip?.children.length || clip.clipPathUnits.baseVal !== 1) return WIDE;
-    const probe = document.createElementNS(NS, 'g'); // Firefox measures only what is really in the picture
-    probe.append(...[...clip.children].map(c => c.cloneNode(true)));
-    svg.append(probe);
-    const q = probe.getBBox();
-    probe.remove();
-    return spread([q.x, q.y, q.x + q.width, q.y + q.height], mul(m, attrMatrix(clip) || IDENTITY));
+/**
+ * The rectangle outside which clip-path and mask show nothing, in the coordinates of m. A mask ends with its region and with what lies in it.
+ * b: the frame of the element. Without it (a group in which something moves) whatever is counted from the frame limits nothing.
+ */
+function hole(svg, m, css, b) {
+    let box = WIDE;
+    const mask = css.getPropertyValue('mask');
+    for (const el of [named(svg, css.clipPath), mask.includes(',') ? null : named(svg, mask)]) if (el?.children.length) { // a comma: many masks, and they add up
+        const { maskUnits } = el;
+        const parts = maskUnits ? [...el.querySelectorAll('*')].map(c => getComputedStyle(c)) : [];
+        if ((el.clipPathUnits || el.maskContentUnits).baseVal === 1 && parts.every(c => c.transform === 'none')) { // a transform may widen a line or a blur
+            const probe = document.createElementNS(NS, 'g'); // Firefox measures only what is really in the picture
+            probe.append(...[...el.children].map(c => c.cloneNode(true)));
+            svg.append(probe);
+            const q = probe.getBBox();
+            probe.remove();
+            const pad = Math.max(0, ...parts.map(c => overhang(c, svg) + 1));
+            box = overlap(box, spread([q.x - pad, q.y - pad, q.x + q.width + pad, q.y + q.height + pad], mul(m, attrMatrix(el) || IDENTITY)));
+        }
+        const user = maskUnits?.baseVal === 1;
+        if (user || maskUnits && b) {
+            const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => { const v = el[k].baseVal; return user || v.unitType !== 2 ? v.value : v.valueInSpecifiedUnits / 100; });
+            box = overlap(box, spread([x, y, x + w, y + h], user ? m : mul(m, [b.width, 0, 0, b.height, b.x, b.y])));
+        }
+    }
+    return box;
 }
 /** The element's frame in the coordinates of m. */
 const framed = (el, m = IDENTITY, b = bbox(el)) => spread([b.x, b.y, b.x + b.width, b.y + b.height], m);
@@ -936,7 +953,7 @@ async function dissect(svg, effects, pen) {
         if (!shaped && alpha === 1) return up;
         const own = inner || (cut && named(svg, css.clipPath)?.clipPathUnits.baseVal !== 1) || (soft && named(svg, mask)?.maskContentUnits.baseVal === 2);
         const white = shaped && own && framed(el);
-        const box = shaped ? overlap(hole(svg, m, css), inner ? spread(white, m) : WIDE) : WIDE;
+        const box = shaped ? overlap(hole(svg, m, css, white && bbox(el)), inner ? spread(white, m) : WIDE) : WIDE;
         const made = { el, m, up, alpha, shaped, white, box, span: EMPTY, soft: soft || !shaped || alpha < 1, skip: shaped ? FRAME : ['opacity'] };
         panes.push(made);
         return made;
@@ -957,7 +974,7 @@ async function dissect(svg, effects, pen) {
             const own = attrMatrix(el);
             const m = own ? mul(matrix, own) : matrix;
             if (side) sign = forge.dye(el, side, m, node, nodes[node], chain, pen);
-            box = join(box, overlap(side ? sign.box : sign ? spread(sign.box, m) : framed(el, m, b), hole(svg, m, pen.style(el))));
+            box = join(box, overlap(side ? sign.box : sign ? spread(sign.box, m) : framed(el, m, b), hole(svg, m, pen.style(el), b)));
             if (side) continue;
             const zoom = Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
             for (const e of [el, ...el.querySelectorAll('*')]) pad = Math.max(pad, (overhang(pen.style(e), svg) + (sign?.over || 0)) * zoom + 1);
@@ -1567,9 +1584,19 @@ function fit(svg, width, height, dots, full) {
 
 // In full mode up to 2.5, pixel for pixel: that is what a dense laptop screen has with the page zoomed to 125%, and a stretched image blurs small
 // text and thin lines there. Phones have more (2.6–3) and stay at 2: their pixels are smaller, and there would be over twice as much painting.
-let finest = 2.5; // 2, when the painter has failed to keep up at 2.5 once
-/** How many bitmap pixels per page pixel. A dense screen means four times more painting, so when the hardware cannot keep up, 2 remains, and then 1. */
-const density = (at = level) => Math.min(devicePixelRatio || 1, at > 0 ? 1 : at < 0 && devicePixelRatio <= 2.5 ? finest : 2);
+// A small picture (a control, an icon) goes up to 3 on them too: it lies among sharp text, and it often stands still as an ordinary SVG before it
+// moves, so a lower density changes its look at the moment it wakes.
+let finest = 3; // 2, when the painter has failed to keep up at more than 2 once
+/**
+ * This many page pixels (a square of 223) still make a small picture. A dial of 220 px at density 3 has fewer pixels (0.44 million) than half of the
+ * window of a phone at 2, so everything that stands in one window of controls costs at most as much as one large picture would at the same density.
+ */
+const SMALL = 5e4;
+/**
+ * How many bitmap pixels per page pixel. A dense screen means four times more painting, so when the hardware cannot keep up, 2 remains, and then 1,
+ * but a small picture with letters (small = 2) keeps 2: digits at 1 are soft beside the sharp ones of the page, and there are few pixels to win.
+ */
+const density = (at = level, small = 0) => Math.min(devicePixelRatio || 1, at > 0 ? (small > 1 ? 2 : 1) : small ? finest : at < 0 && devicePixelRatio <= 2.5 ? Math.min(finest, 2.5) : 2);
 
 // ---------- the build queue ----------
 // For a browser without a card a raw SVG is very expensive at the moment it enters the screen (up to 160 ms per frame), so nobody should see one
@@ -1892,7 +1919,7 @@ class Scene {
     apart() { const [a, b] = [this.canvas, this.svg].map(el => el.getBoundingClientRect()); return [a.left - b.left, a.top - b.top]; }
 
     /** How many bytes it will take: usually 8–14 per pixel, and one built before remembers how many it really took. */
-    guess() { const r = this.svg.getBoundingClientRect(); return r.width * r.height * density() ** 2 * this.dear; }
+    guess() { const r = this.svg.getBoundingClientRect(); return r.width * r.height * density(level, this.grade) ** 2 * this.dear; }
 
     /**
      * data-narrow: a different frame when the picture is narrower than 760 px. We write it into the viewBox of the SVG itself, so it also shows
@@ -1954,7 +1981,8 @@ class Scene {
         this.force = false;
         const [bed, bare, tied] = bedOf(svg);
         const frame = bed.getBoundingClientRect();
-        const dots = density();
+        this.grade = width * height > SMALL ? 0 : svg.querySelector('text') ? 2 : 1;
+        const dots = this.dots = density(level, this.grade);
         const zoom = rect.width / (width + ml + mr); // the scale from the ancestors' transforms
         const left = (rect.left - frame.left) / zoom - bed.clientLeft + bed.scrollLeft + ml;
         const top = (rect.top - frame.top) / zoom - bed.clientTop + bed.scrollTop + mt;
