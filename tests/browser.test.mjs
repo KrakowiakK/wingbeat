@@ -2257,27 +2257,39 @@ const TESTS = {
             ['its region in percent of the picture', `<mask id="m" maskUnits="userSpaceOnUse" x="30%" y="33.5%" width="40%" height="15%">${all}</mask>`, 90 * 100],
             ['the default region: what the mask shows', `<mask id="m">${soft}</mask>`, 90 * 100],
             ['a line in the mask is wider than its frame', '<mask id="m"><path d="M100 220v50" stroke="#fff" stroke-width="60"/></mask>', 190 * 180],
-            ['a blur in the mask reaches beyond its frame', '<filter id="b" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="9"/></filter><mask id="m"><circle cx="100" cy="250" r="30" fill="#fff" filter="url(#b)"/></mask>', 150 * 150],
+            ['a blur in the mask reaches beyond its frame', '<filter id="b" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="9"/></filter><mask id="m" maskUnits="userSpaceOnUse" x="20" y="170" width="160" height="160"><circle cx="100" cy="250" r="30" fill="#fff" filter="url(#b)"/></mask>', 165 * 165],
             ['the default region does not cut what comes from afar', `<mask id="m">${all}</mask>`, 200 * 600],
             ['a region in parts of the group', `<mask id="m" x="0" y=".3" width="1" height=".2" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="#fff"/></mask>`, 160 * 200, 'mask="url(#m)"', x => x.replace('><g', '><path d="M0-60H200V660H0" fill="none"/><g')],
             ['two masks', `<mask id="m">${soft}</mask><mask id="n" ><rect x="60" y="400" width="80" height="90" fill="#fff"/></mask>`, 200 * 600, 'style="mask:url(#m),url(#n)"'],
             ['together with clip-path', `<clipPath id="c"><rect x="100" y="100" width="90" height="400"/></clipPath><mask id="m">${soft}</mask>`, 50 * 100, 'clip-path="url(#c)" mask="url(#m)"'],
             ['a mask in a picture inside the picture', `<mask id="m" maskUnits="userSpaceOnUse">${all}</mask>`, 200 * 600, 'mask="url(#m)"', x => `<svg viewBox="0 0 200 1200" width="200" height="600" preserveAspectRatio="none">${x.replaceAll('cy="', 'cy="1').replaceAll('r="24"', 'r="20"')}</svg>`],
             ['on an element that moves', `<mask id="m" x="0" y=".3" width="1" height=".2">${all}</mask>`, 90 * 200, null],
+            // What the browser does not measure makes no window smaller: only the region of the mask does.
+            ['a filter that fills its own region', '<filter id="b" x="-4" y="-9" width="9" height="19"><feFlood flood-color="#fff"/></filter><mask id="m"><rect x="90" y="240" width="20" height="20" filter="url(#b)"/></mask>', 200 * 600],
+            ['a filter that lifts what is empty, in a region', '<filter id="b" x="-4" y="-9" width="9" height="19"><feComponentTransfer><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter><mask id="m" maskUnits="userSpaceOnUse" x="20" y="100" width="160" height="300"><rect x="90" y="240" width="20" height="20" filter="url(#b)"/></mask>', 165 * 305],
+            ['a large blur in parts of the frame', '<filter id="b" x="-4" y="-4" width="9" height="9" primitiveUnits="objectBoundingBox"><feGaussianBlur stdDeviation=".7"/></filter><mask id="m"><circle cx="100" cy="250" r="50" fill="#fff" filter="url(#b)"/></mask>', 200 * 600],
+            ['a filter that moves things away', '<filter id="b" x="-1" y="-1" width="3" height="9"><feOffset dy="200"/></filter><mask id="m"><circle cx="100" cy="150" r="50" fill="#fff" filter="url(#b)"/></mask>', 200 * 600],
+            ['a filter from a rule for what lies in a mask', '<style>mask > .soft { filter: drop-shadow(0 180px 9px #fff) }</style><mask id="m"><circle class="soft" cx="100" cy="150" r="50" fill="#fff"/></mask>', 200 * 600],
+            ['sizes from a rule for what lies in a mask', '<style>mask > .tall { y: 60px; width: 90px; height: 400px } mask .big { r: 80px }</style><mask id="m"><rect class="tall" x="60" y="240" width="20" height="20" fill="#fff"/><g><circle class="big" cx="100" cy="500" r="3" fill="#fff"/></g></mask>', 190 * 540],
+            ['sizes from a rule for what lies in a clip-path', '<style>clipPath > .slot { y: 60px; width: 90px; height: 400px }</style><clipPath id="c"><rect class="slot" x="60" y="240" width="20" height="20"/></clipPath>', 100 * 410, 'clip-path="url(#c)"'],
+            ['a line from <use>', '<path id="n" d="M100 200v90" stroke="#fff" stroke-width="150"/><mask id="m"><use href="#n"/></mask>', 200 * 600],
+            ['a text', '<mask id="m"><text x="40" y="300" font-size="130" font-style="italic" font-family="serif" fill="#fff" stroke="#fff" stroke-width="9">f</text></mask>', 200 * 600],
+            ['the sharp corner of a line', '<mask id="m"><path d="M80 500L100 200L120 500" fill="none" stroke="#fff" stroke-width="12" stroke-miterlimit="20"/></mask>', 200 * 600],
+            ['a marker with its origin far away', '<marker id="b" refX="-9" refY="9" markerWidth="9" markerHeight="9"><path d="M0 0h9v9h-9z" fill="#fff"/></marker><mask id="m"><path d="M-20 300h9" stroke="#fff" stroke-width="9" marker-start="url(#b)"/></mask>', 200 * 600],
         ];
-        const page = moved => `<div class="box" style="display:flex;width:2200px">${cases.map(([, mask, , how = 'mask="url(#m)"', around = x => x], i) => {
+        const page = moved => `<div class="box" style="display:flex;flex-wrap:wrap;width:2200px">${cases.map(([, mask, , how = 'mask="url(#m)"', around = x => x], i) => {
             const shift = moved ? 'data-move="keys" data-every="9" data-keys="0 y:-20; 100 y:-20"' : 'transform="translate(0 -20)"';
             const inner = how ? `<g ${how}><g ${shift}>${reel}</g></g>` : `<g ${shift} mask="url(#m)">${reel}</g>`;
             return `<svg ${moved ? 'data-motion' : ''} viewBox="0 0 200 600" style="width:200px;height:600px;flex:none"><rect width="200" height="600" fill="#024"/>${`<defs>${G}${mask}</defs>${around(inner)}`.replace(/(id="|#)([mncb]|fade)(?=[")])/g, `$1$2${i}`)}</svg>`;
         }).join('')}</div>`;
-        await b.view(2200, 600, 1);
+        await b.view(2200, 1200, 1);
         await start(b, page(false)); const plain = await b.shot();
         await start(b, page(true)); await load(b); await staged(b, cases.length); for (const i of cases.keys()) await seek(b, 3, i);
         const areas = await b.run("[...document.querySelectorAll('canvas')].map(c=>c.getBoundingClientRect()).map(r=>[r.width,r.height])");
         if (areas.length !== cases.length) fail(`${areas.length} canvases`);
         const now = await b.shot();
         if (process.env.SHOTS) { writeFileSync(`${process.env.SHOTS}/mask-a.png`, Buffer.from(plain, 'base64')); writeFileSync(`${process.env.SHOTS}/mask-b.png`, Buffer.from(now, 'base64')); }
-        const same = await b.run(`diff('${plain}','${now}',24,${JSON.stringify(cases.map((_, i) => [i * 200, 0, 200, 600]))})`);
+        const same = await b.run(`diff('${plain}','${now}',24,${JSON.stringify(cases.map((_, i) => [i % 11 * 200, Math.floor(i / 11) * 600, 200, 600]))})`);
         // Firefox alone counts the percentages of the inner picture there, and has always shown it otherwise in a scene.
         const wrong = cases.flatMap(([what, , most], i) => [...(areas[i][0] * areas[i][1] > most ? [`${what}: the canvas has ${areas[i].join('×')}`] : []), ...((same[i].mean > .3 || same[i].far > .003) && !(b.kind === 'firefox' && /inside/.test(what)) ? [`${what}: the look is different, ${same[i].mean.toFixed(2)}, ${(100 * same[i].far).toFixed(2)} %`] : [])]);
         if (wrong.length) fail(wrong.join(' | '));

@@ -511,22 +511,24 @@ const bbox = once((el) => {
 const named = (svg, value) => { const id = value?.match(/url\(["']?#([^"')]+)/)?.[1]; return id && find(svg, `#${CSS.escape(id)}`); };
 const WIDE = [-Infinity, -Infinity, Infinity, Infinity];
 /**
- * The rectangle outside which clip-path and mask show nothing, in the coordinates of m. A mask ends with its region and with what lies in it.
+ * The rectangle outside which clip-path and mask show nothing, in the coordinates of m. A mask ends with its region and with what lies in it, but the
+ * latter only when that is known for certain: plain shapes and their lines, without filters, markers and text.
  * b: the frame of the element. Without it (a group in which something moves) whatever is counted from the frame limits nothing.
  */
-function hole(svg, m, css, b) {
+function hole(svg, m, css, b, pen) {
     let box = WIDE;
     const mask = css.getPropertyValue('mask');
     for (const el of [named(svg, css.clipPath), mask.includes(',') ? null : named(svg, mask)]) if (el?.children.length) { // a comma: many masks, and they add up
         const { maskUnits } = el;
-        const parts = maskUnits ? [...el.querySelectorAll('*')].map(c => getComputedStyle(c)) : [];
-        if ((el.clipPathUnits || el.maskContentUnits).baseVal === 1 && parts.every(c => c.transform === 'none')) { // a transform may widen a line or a blur
-            const probe = document.createElementNS(NS, 'g'); // Firefox measures only what is really in the picture
-            probe.append(...[...el.children].map(c => c.cloneNode(true)));
+        const parts = maskUnits ? [...el.querySelectorAll('*')].map(c => [c.localName, pen.style(c)]) : [];
+        // A transform may widen a line, and a line in per cent is as wide as the frame says.
+        if ((el.clipPathUnits || el.maskContentUnits).baseVal === 1 && parts.every(([name, c]) => /^(g|rect|circle|ellipse|line|path|poly\w+|\w+Gradient|stop),(none,){5}[^%]+$/.test([name, c.transform, c.filter, c.markerStart, c.markerMid, c.markerEnd, c.strokeWidth]))) {
+            const probe = document.createElementNS(NS, 'g'); // Firefox measures only what is really in the picture, and rules like mask > rect do not reach that far
+            probe.append(...[...el.children].map(c => pen.copy(c, pen.inherited(svg), new Set())));
             svg.append(probe);
             const q = probe.getBBox();
             probe.remove();
-            const pad = Math.max(0, ...parts.map(c => overhang(c, svg) + 1));
+            const pad = Math.max(0, ...parts.map(([, c]) => (c.stroke === 'none' ? 0 : parseFloat(c.strokeWidth) * Math.max(1, c.strokeMiterlimit / 2)) + 1)); // with the sharpest corner
             box = overlap(box, spread([q.x - pad, q.y - pad, q.x + q.width + pad, q.y + q.height + pad], mul(m, attrMatrix(el) || IDENTITY)));
         }
         const user = maskUnits?.baseVal === 1;
@@ -969,7 +971,7 @@ async function dissect(svg, effects, pen) {
         if (!shaped && alpha === 1) return up;
         const own = inner || (cut && named(svg, css.clipPath)?.clipPathUnits.baseVal !== 1) || (soft && named(svg, mask)?.maskContentUnits.baseVal === 2);
         const white = shaped && own && framed(el);
-        const box = shaped ? overlap(hole(svg, m, css, white && bbox(el)), inner ? spread(white, m) : WIDE) : WIDE;
+        const box = shaped ? overlap(hole(svg, m, css, white && bbox(el), pen), inner ? spread(white, m) : WIDE) : WIDE;
         const made = { el, m, up, alpha, shaped, white, box, span: EMPTY, soft: soft || !shaped || alpha < 1, skip: shaped ? FRAME : ['opacity'] };
         panes.push(made);
         return made;
@@ -990,7 +992,7 @@ async function dissect(svg, effects, pen) {
             const own = attrMatrix(el);
             const m = own ? mul(matrix, own) : matrix;
             if (side) sign = forge.dye(el, side, m, node, nodes[node], chain, pen);
-            box = join(box, overlap(side ? sign.box : sign ? spread(sign.box, m) : framed(el, m, b), hole(svg, m, pen.style(el), b)));
+            box = join(box, overlap(side ? sign.box : sign ? spread(sign.box, m) : framed(el, m, b), hole(svg, m, pen.style(el), b, pen)));
             if (side) continue;
             const zoom = Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
             for (const e of [el, ...el.querySelectorAll('*')]) pad = Math.max(pad, (overhang(pen.style(e), svg) + (sign?.over || 0)) * zoom + 1);
