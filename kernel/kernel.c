@@ -1966,6 +1966,7 @@ typedef struct {
     float zoom, ox, oy, mx, my;    // from a pixel of the image to a pixel of src, and the last place where it may be read
     u32 lamp, tint;                // the colour of the light, and the colour the glass takes where it is dark
     i32 left, top, right, bottom;  // everything that the lens, its shadow and its light touch
+    i32 grey;                      // 1 = the colours do not part (data-split="0"), the samples only smooth the rim
 } Lens;
 /** Four samples of src at any positions: U, V in pixels. Results in rb, ga as in RB and GA. */
 #define SAMPLE(U, V, rb, ga) { \
@@ -1984,6 +1985,8 @@ typedef struct { float at; u16 rb[2], ga[2]; } Taste;
 static const Taste TASTES[] = {
     { -.6f, { 224, 32 }, { 128, 128 } }, { .6f, { 32, 224 }, { 128, 128 } }, // 2 samples, and 4
     { -1, { 136, 0 }, { 30, 64 } }, { -.34f, { 96, 24 }, { 98, 64 } }, { .34f, { 24, 96 }, { 98, 64 } }, { 1, { 0, 136 }, { 30, 64 } },
+    { -.6f, { 128, 128 }, { 128, 128 } }, { .6f, { 128, 128 }, { 128, 128 } }, // the same for a lens that does not part the colours
+    { -1, { 30, 30 }, { 30, 64 } }, { -.34f, { 98, 98 }, { 98, 64 } }, { .34f, { 98, 98 }, { 98, 64 } }, { 1, { 30, 30 }, { 30, 64 } },
 };
 /**
  * Beside the glass: its shadow, and in the shadow the light that has gone through the glass. Both are the lens itself moved away from the light and
@@ -1999,6 +2002,7 @@ static const Taste TASTES[] = {
 #undef WHOLE
 #define WHOLE(v) TWICE(wasm_i32x4_trunc_sat_f32x4(v))
 static __attribute__((noinline)) void nearby(const Lens *g, i32 y, i32 from, i32 to) {
+    from = MAX(from, 0); // a four that begins before the first column would read what lies in memory before the picture
     const i32 end = MIN(to, CR), start = from + (MAX(0, CL - from) & ~3);
     if (start >= end) return;
     HELD
@@ -2017,6 +2021,7 @@ static __attribute__((noinline)) void nearby(const Lens *g, i32 y, i32 from, i32
 }
 /** The bent rim, from outer pixels outside the outline: pixels from..to-1 of row y. The fours start at from, however the image is cut. */
 static __attribute__((noinline)) void bevel(const Lens *g, i32 y, i32 from, i32 to) {
+    from = MAX(from, 0); // as in nearby
     const i32 end = MIN(to, CR), start = from + (MAX(0, CL - from) & ~3);
     if (start >= end) return;
     HELD
@@ -2053,7 +2058,7 @@ static __attribute__((noinline)) void bevel(const Lens *g, i32 y, i32 from, i32 
             else {
                 rb = ga = EVERY(128);
                 const i32 four = wasm_v128_any_true(wasm_f32x4_gt(wide, many)) * 2;
-                for (const Taste *q = TASTES + four, *last = q + 2 + four; q < last; q++) {
+                for (const Taste *q = TASTES + g->grey * 6 + four, *last = q + 2 + four; q < last; q++) {
                     const v128_t s = PLUS(bend, MUL(spread, F(q->at))); v128_t rb_, ga_;
                     SAMPLE(PLUS(U, MUL(gx, s)), PLUS(V0, MUL(gy, s)), rb_, ga_)
                     rb = wasm_i16x8_add(rb, wasm_i16x8_mul(rb_, wasm_v128_load32_splat(q->rb))); ga = wasm_i16x8_add(ga, wasm_i16x8_mul(ga_, wasm_v128_load32_splat(q->ga)));

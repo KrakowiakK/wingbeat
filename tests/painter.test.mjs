@@ -2063,7 +2063,7 @@ const TESTS = {
             const nodes = Array.from({ length: 4 }, (_, i) => node('keys', { parent: i && pick([-1, -1, i - 1]), every: real(.4, 3), origin: [real(0, w), real(0, h)], keys: keys(...[0, .2, .4, .6, .8, 1].map(at => [at, {
                 ease: 'step', ...maybe(.7, { x: int(-w, w) / 2, y: int(-h, h) / 2 }), ...maybe(.2, { s: pick([.4, .8, 1.4]) }), ...maybe(.2, { alpha: pick([0, .5, 1]) }) }])) }));
             nodes[0].parent = -1;
-            const glass = () => { const [x, y, a, b] = [int(-30, w), int(-30, h), int(2, w), int(2, h)]; return { fx: 'lens', zone: [x, y, x + a, y + b], round: Math.min(a, b) / 2 * pick([1, 1, .4, 0]), blur: pick([0, 0, 1, 3, 7]) * dots, by: pick([1, .3, 2]), zoom: pick([1, 1.05, 2]) }; };
+            const glass = () => { const [x, y, a, b] = [int(-30, w), int(-30, h), int(2, w), int(2, h)]; return { fx: 'lens', zone: [x, y, x + a, y + b], round: Math.min(a, b) / 2 * pick([1, 1, .4, 0]), blur: pick([0, 0, 1, 3, 7]) * dots, by: pick([1, .3, 2, -1, -3, 9]), zoom: pick([1, 1.05, 2, .4, 30]), split: pick([.18, .18, 0, 2, -1, 50]), ...maybe(.3, { shine: pick([-1, 0, 5]), shadow: pick([-1, 0, 2]) }) }; };
             const art = () => ({ x: int(0, w), y: int(0, h), w: int(4, 90), h: int(4, 90), fill: pick([RED, GREEN, (x, y) => [x * 9 & 255, y * 7 & 255, 200, x + y & 8 ? 255 : 90]]) });
             const pieces = Array.from({ length: int(2, 6) }, (_, i) => ({ ...(i && int(0, 2) ? glass() : art()), node: int(-1, 3), pane: int(-1, 0) }));
             const panes = [{ ...pane(random, w, h), alpha: pick([1, .6]) }];
@@ -2089,6 +2089,34 @@ const TESTS = {
             }
             s.tell('drop');
         }
+    },
+    async 'lens: it fades to nothing and leaves nothing behind, clear and frosted'() {
+        const board = (x, y) => ((x >> 2) + (y >> 2) & 1 ? [230, 200, 90] : [40, 60, 120]);
+        for (const blur of [0, 4]) for (const keep of [0, .5]) for (const time of [.3, .4, .5, .7, 1]) {
+            const fade = () => led('m', 'keys', { keys: keys([0, { alpha: 0 }], [1, {}]) });
+            const speck = { x: 0, y: 0, w: 9, h: 9, fill: RED };
+            const s = await show(scene(300, 240, board, [{ ...speck }, { fx: 'lens', zone: [58, 28, 242, 212], round: 92, blur, node: 0 }], [fade()], { leads: { m: 1 } }));
+            run(3);
+            s.tell('lead', { to: { m: keep }, time });
+            run(400, 1000 / 144);
+            const px = s.px.slice();
+            if (!keep) same(px, (await show(scene(300, 240, board, [{ ...speck }]))).exact(), 0, 0, `blur ${blur}, gone in ${time} s`, 300);
+            same(px, s.exact(), 12, .002, `blur ${blur}, at ${keep}`, 300);
+        }
+    },
+    async 'lens: however large it is, its frost takes no more than a copy of the picture'() {
+        const bytes = async (r) => { const s = await show(scene(300, 200, hills, [{ fx: 'lens', zone: [150 - r, 100 - r, 150 + r, 100 + r], round: r, rim: 0, blur: 1 }])); run(2); return [s.paint({ do: 'count' }).bytes, s.tell('drop')][0]; };
+        const [small, large] = [await bytes(140), await bytes(3000)];
+        if (large - small > 3 * 300 * 200 * 4) fail(`${small} bytes with a lens of the size of the picture, ${large} with a huge one`);
+    },
+    async 'lens: data-split="0" keeps a grey picture grey, and a negative data-by bends the other way'() {
+        const board = (x, y) => ((x >> 2) + (y >> 2) & 1 ? [230, 230, 230] : [40, 40, 40]);
+        const shoot = async more => (await show(scene(240, 240, board, [{ fx: 'lens', zone: [40, 40, 200, 200], round: 80, shine: 0, colors: [[1, 1, 1], [1, 1, 1]], ...more }]))).exact();
+        const coloured = px => px.reduce((n, v) => n + (Math.max(v & 255, v >>> 8 & 255, v >>> 16 & 255) - Math.min(v & 255, v >>> 8 & 255, v >>> 16 & 255) > 1), 0);
+        for (const by of [1, 2, -1]) { const [none, some] = [coloured(await shoot({ by, split: 0 })), coloured(await shoot({ by }))]; if (none || some < 500) fail(`by ${by}: ${none} coloured pixels without a split, ${some} with it`); }
+        const ramp = x => [x, x, x];
+        const [plain, thick, hollow] = await Promise.all([{ by: 0 }, { by: 1 }, { by: -1 }].map(async more => (await show(scene(240, 240, ramp, [{ fx: 'lens', zone: [40, 40, 200, 200], round: 80, shine: 0, shadow: 0, zoom: 1, split: 0, ...more }]))).exact()[120 * 240 + 46] & 255));
+        if (thick < plain + 9 || hollow > plain - 3) fail(`at the left rim the picture from ${plain} shows ${thick} with thick glass and ${hollow} with hollow glass`);
     },
     async 'lens: glass that bends nothing changes nothing, also at the edge, over water and under it'() {
         const none = { by: 0, zoom: 1, split: 0, shine: 0, shadow: 0, colors: [[1, 1, 1]] };
