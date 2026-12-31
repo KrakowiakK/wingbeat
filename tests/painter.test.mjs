@@ -96,7 +96,7 @@ function stage(painter) {
     let fresh = true;
     const tell = (what, rest) => { fresh ||= what === 'drop'; return paint({ do: what, id, ...rest }); };
     /** As in motion.js: the background goes first, and the canvas only when it is new. */
-    const files = ({ pieces }) => extras(pieces.map(p => p.fx), pieces.some(p => p.draw), pieces.some(p => p.morph)).map(name => url(`${name}.js`));
+    const files = ({ pieces }) => extras(pieces.flatMap(p => [p.fx, p.draw && 'draw', p.morph && 'shape'])).map(name => url(`${name}.js`));
     const send = ({ back, ...data }) => { const mine = fresh ? canvas : undefined; fresh = false; return tell('scene', { canvas: mine, data: { x: 0, y: 0, card: false, pixels: url('pixels.js'), extras: files(data), ...data } }); };
     const build = (data) => { tell('back', { layers: [data.back] }); return send(data); };
     return { id, events, paint, canvas, tell, send, build, renew() { fresh = true; }, get px() { return canvas.px.slice(); }, get drawn() { return paint({ do: 'count' }).drawn; }, exact(time) { tell('seek', { time }); return canvas.px.slice(); } };
@@ -348,16 +348,16 @@ const chrome = () => pixelsFor('chrome', 'Chrome/143.0.0.0 Safari/537.36');
 
 const TESTS = {
     async 'extras: only the families needed, the grid once and before the fields'() {
-        for (const [kinds, draw, want, morph] of [
-            [['float', undefined], false, []],
-            [[], true, ['draw']],
-            [['globe'], true, ['globe', 'draw', 'morph'], true],
-            [['mesh', 'fog', 'aurora'], false, ['fields', 'effects']],
-            [['water', 'water', 'globe'], false, ['water', 'globe']],
-            [['swarm', 'fluid', 'relief', 'mesh', 'snowflake'], true, ['fields', 'swarm', 'fluid', 'relief', 'effects', 'snowflake', 'draw']],
+        for (const [names, want] of [
+            [['float', undefined, 'toast'], []],
+            [['draw'], ['draw']],
+            [['globe', 'draw', 'shape'], ['globe', 'draw', 'morph']],
+            [['mesh', 'fog', 'aurora'], ['fields', 'effects']],
+            [['water', 'water', 'globe'], ['water', 'globe']],
+            [['swarm', 'fluid', 'relief', 'snowflake', 'mesh', 'draw'], ['fields', 'swarm', 'fluid', 'relief', 'snowflake', 'effects', 'draw']],
         ]) {
-            const files = extras(kinds, draw, morph);
-            if (files.join() !== want.join()) fail(`${kinds}: ${files} instead of ${want}`);
+            const files = extras(names);
+            if (files.join() !== want.join()) fail(`${names}: ${files} instead of ${want}`);
         }
     },
     async 'shared memory: adding the other kernels does not change the image'() {

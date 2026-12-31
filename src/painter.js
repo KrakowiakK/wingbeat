@@ -982,13 +982,9 @@ const families = {
     snowflake: ['fields', 'snowflake'],
 };
 export const EFFECTS = Object.keys(families);
-export const extras = (kinds, draw, morph) => {
-    const files = new Set();
-    for (const kind of kinds) if (EFFECTS.includes(kind)) for (const file of families[kind]) files.add(file);
-    if (draw) files.add('draw');
-    if (morph) files.add('morph');
-    return [...files];
-};
+const files = { ...families, draw: 'draw', shape: 'morph' }; // data-draw, and shape: in data-keys
+/** The files for what a picture uses: names of effects, draw and shape. Other names are left out. */
+export const extras = names => [...new Set(names.flatMap(name => files[name] || []))];
 
 // ---------- work in a worker ----------
 if (typeof document === 'undefined') {

@@ -61,7 +61,7 @@ let pixelsUrl = !masked && 'OffscreenCanvas' in window && import.meta.resolve &&
 const SHAPES = '[data-keys*="shape:"]';
 let forge; // shape.js, when a picture has them
 /** Extras, downloaded only by pages whose pictures use them. */
-const extraUrls = (...uses) => extras(...uses).map(name => urlOf(`./${name}.js`));
+const extraUrls = names => extras(names).map(name => urlOf(`./${name}.js`));
 let floor = -1; // 0 once we know full mode is too much: there is no card, or an attempt to return has already failed
 const change = (next) => {
     const dots = density();
@@ -2192,7 +2192,7 @@ class Scene {
             this.pin = this.scrolls && pinned(svg);
             this.scrolled = this.scrolls ? this.progress() : 0;
             const grown = Math.max(...pieces.map(p => (p.fx === 'snowflake' ? 1.1 * p.every - p.delay : 0))); // what may not move from the start shows a finished crystal
-            const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.map(p => p.fx), pieces.some(p => p.draw), pieces.some(p => p.morph)), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still ?? grown), past };
+            const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.flatMap(p => [p.fx, p.draw && 'draw', p.morph && 'shape'])), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still ?? grown), past };
             // A painter in the main thread shows the first frame before tell() returns, so reveal() has to know all this already.
             this.aside = still ? still.area.w * still.area.h * 4 : 0;
             this.pixelCount = full.w * full.h;
@@ -2367,19 +2367,19 @@ export function scan() {
     for (const [svg, far, folded] of fresh) scenes.set(svg, new Scene(svg, far, folded));
     // The worker of the nearest scene also takes the extras of the neighbouring scenes. A plain canvas needs draw.js and morph.js at most.
     if (!pixelsUrl || workerBroken || !fresh.length) return;
-    const kinds = [];
+    const names = [];
     const near = innerHeight * 1.5;
     let first, limit = near;
-    let pixels = null, draw = false, morph = false;
+    let pixels = null;
     for (const [svg, far] of fresh) if (far < near) {
         if (far < limit) { first = svg; limit = far; }
-        draw ||= !!svg.querySelector('[data-draw]');
-        morph ||= !!svg.querySelector(SHAPES);
+        if (svg.querySelector('[data-draw]')) names.push('draw');
+        if (svg.querySelector(SHAPES)) names.push('shape');
         if (svg.dataset.motion === 'canvas') continue;
         pixels = pixelsUrl;
-        for (const el of svg.querySelectorAll('[data-move]')) kinds.push(el.dataset.move.trim());
+        for (const el of svg.querySelectorAll('[data-move]')) names.push(el.dataset.move.trim());
     }
-    if (first) hire(seatFor(scenes.get(first)))({ do: 'warm', pixels, extras: extraUrls(kinds, draw, morph) });
+    if (first) hire(seatFor(scenes.get(first)))({ do: 'warm', pixels, extras: extraUrls(names) });
 }
 /** After a change of the picture or its colours (e.g. switching the theme): draws the bitmaps anew. */
 export const refresh = (svg) => { for (const s of svg ? [scenes.get(svg)] : scenes.values()) if (s) { s.type = null; if (s.wait) s.wait.old = true; s.build(true); } };
