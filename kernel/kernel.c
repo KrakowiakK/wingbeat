@@ -15,6 +15,7 @@
 typedef uint32_t u32;
 typedef int32_t i32;
 typedef uint8_t u8;
+typedef uint16_t u16;
 typedef int16_t i16;
 
 // Copying one number everywhere is free. V8 breaks any other arrangement of four numbers into four dependent inserts (8 cycles), so we avoid those.
@@ -1935,4 +1936,235 @@ void morph(Shape *s, const float *from, const float *to, const Strand *parts, i3
     const Grid g = mask ? (Grid){ mask, cols, rows, x >> 8, y >> 8, 6, (x & 255) > 0, (y & 255) > 0 } : (Grid){ s->fields, (s->w + 15) >> 4, (s->h + 15) >> 4, 0, 0, 4, 0, 0 };
     sweep_(s, top, bottom, limit, &g);
     if (s->runs) retrace(s, top, MIN(s->h, bottom + 1));
+}
+
+// ---------- the lens: a piece of clear glass that lies on the picture ----------
+// The kernel of an add-on (src/ui/lens-paint.js): it gets its place in memory from JS, see addon in build.sh.
+#undef L
+#undef F
+#undef EVERY
+#define L(p) wasm_v128_load(p)
+#define F(v) wasm_f32x4_splat(v)
+#define EVERY(v) wasm_i16x8_splat((i16)(v))
+#define ENTRIES 4 // of the profile per pixel
+/**
+ * The lens is a rounded rectangle; with corners as large as half of it, a circle or a pill. Everything about a pixel follows from two numbers: how
+ * deep it lies inside the outline, and which way the nearest edge is. So there is no map of the lens: it may stand between pixels, grow and stretch
+ * for free, and it keeps the same sharpness everywhere.
+ * profile: what the glass does at a given depth, ENTRIES per pixel, starting from outer pixels outside the outline. Eight numbers: by how many 1/32
+ * of a pixel it bends towards the middle, by how many 1/64 the colours part, the darkness, the gleam on the side of the light and on the opposite
+ * one, the arc of light inside the rim (1/32768 each), and two spare ones.
+ */
+typedef struct {
+    float x, y, wide, high, round; // the middle, half of the size and the radius of the corners
+    float calm, flat;              // how deep the bent rim reaches, and by how much the middle shrinks the way to its centre (1 = flat glass)
+    float lx, ly;                  // towards the light
+    float sx, sy, soft, dark;      // the shadow: where it falls, how blurred and how dark it is
+    float gx, gy, haze, glow;      // the light that the glass gathers behind it: likewise
+    float outer; i32 count; const i16 *profile;
+    const u32 *src; i32 row;       // what is seen through the glass: the layer below, or its blurred copy (see frost)
+    float zoom, ox, oy, mx, my;    // from a pixel of the image to a pixel of src, and the last place where it may be read
+    u32 lamp, tint;                // the colour of the light, and the colour the glass takes where it is dark
+    i32 left, top, right, bottom;  // everything that the lens, its shadow and its light touch
+} Lens;
+/** Four samples of src at any positions: U, V in pixels. Results in rb, ga as in RB and GA. */
+#define SAMPLE(U, V, rb, ga) { \
+    const v128_t u_ = wasm_i32x4_trunc_sat_f32x4(MUL(wasm_f32x4_pmax(zero, wasm_f32x4_pmin(U, MX)), k256)), v_ = wasm_i32x4_trunc_sat_f32x4(MUL(wasm_f32x4_pmax(zero, wasm_f32x4_pmin(V, MY)), k256)); \
+    const v128_t at_ = wasm_i32x4_add(wasm_i32x4_mul(wasm_i32x4_shr(v_, 8), ROW), wasm_i32x4_shr(u_, 8)); \
+    const u32 *p0 = src + wasm_i32x4_extract_lane(at_, 0), *p1 = src + wasm_i32x4_extract_lane(at_, 1), *p2 = src + wasm_i32x4_extract_lane(at_, 2), *p3 = src + wasm_i32x4_extract_lane(at_, 3); \
+    v128_t p_ = TWO(p0, p1), q_ = TWO(p2, p3); const v128_t a0 = wasm_i32x4_shuffle(p_, q_, 0, 2, 4, 6), a1 = wasm_i32x4_shuffle(p_, q_, 1, 3, 5, 7); \
+    p_ = TWO(p0 + row, p1 + row); q_ = TWO(p2 + row, p3 + row); const v128_t b0 = wasm_i32x4_shuffle(p_, q_, 0, 2, 4, 6), b1 = wasm_i32x4_shuffle(p_, q_, 1, 3, 5, 7); \
+    const v128_t gu = SHARE(u_), gv = SHARE(v_); \
+    rb = HALF(RB); ga = HALF(GA); }
+#define SHARE(at) ({ const v128_t f_ = wasm_i32x4_shl(wasm_v128_and(at, i255), 7); wasm_v128_or(f_, wasm_i32x4_shl(f_, 16)); }) // the fraction of a pixel, for both halves of it
+#define TWICE(v) ({ const v128_t w_ = v; wasm_v128_or(w_, wasm_i32x4_shl(w_, 16)); }) // four numbers 0..32767, each for both halves of a pixel
+#define CLAMP(v, a, b) wasm_f32x4_pmax(a, wasm_f32x4_pmin(b, v))
+/** Samples along the bend: how far each lies, in spreads, and how much of red and blue, green and opacity it gives (256 altogether). */
+typedef struct { float at; u16 rb[2], ga[2]; } Taste;
+static const Taste TASTES[] = {
+    { -.6f, { 224, 32 }, { 128, 128 } }, { .6f, { 32, 224 }, { 128, 128 } }, // 2 samples, and 4
+    { -1, { 136, 0 }, { 30, 64 } }, { -.34f, { 96, 24 }, { 98, 64 } }, { .34f, { 24, 96 }, { 98, 64 } }, { 1, { 0, 136 }, { 30, 64 } },
+};
+/**
+ * Beside the glass: its shadow, and in the shadow the light that has gone through the glass. Both are the lens itself moved away from the light and
+ * blurred. bend_y, X and Y as in bevel. The results: dim and glow, 0..32767.
+ */
+#define BESIDE_ROW const float below_ = Y - g->sy, beyond_ = Y - g->gy, d1_ = MAX(0.f, (below_ < 0 ? -below_ : below_) - g->high + g->round), d2_ = MAX(0.f, (beyond_ < 0 ? -beyond_ : beyond_) - g->high + g->round); \
+    const v128_t QS = F(d1_ * d1_), QG = F(d2_ * d2_), SX = F(g->sx), GX = F(g->gx), SOFT = F(g->soft + g->round), HAZE = F(g->haze + g->round), PENUMBRA = F(.5f / g->soft), DIFFUSE = F(.5f / g->haze), DARK = F(g->dark * 32767), GLOW = F(g->glow * 32767), three = hold(F(3));
+#define SMOOTH(u) MUL(MUL(u, u), LESS(three, PLUS(u, u)))
+#define BESIDE(X, dim, glow) { \
+    const v128_t p_ = wasm_f32x4_pmax(zero, LESS(wasm_f32x4_abs(LESS(X, SX)), inner)), q_ = wasm_f32x4_pmax(zero, LESS(wasm_f32x4_abs(LESS(X, GX)), inner)); \
+    const v128_t u_ = CLAMP(MUL(LESS(SOFT, wasm_f32x4_sqrt(PLUS(MUL(p_, p_), QS))), PENUMBRA), zero, one), w_ = CLAMP(MUL(LESS(HAZE, wasm_f32x4_sqrt(PLUS(MUL(q_, q_), QG))), DIFFUSE), zero, one); \
+    dim = MUL(DARK, SMOOTH(u_)); const v128_t light_ = SMOOTH(w_); glow = MUL(GLOW, MUL(light_, light_)); }
+#undef WHOLE
+#define WHOLE(v) TWICE(wasm_i32x4_trunc_sat_f32x4(v))
+static __attribute__((noinline)) void nearby(const Lens *g, i32 y, i32 from, i32 to) {
+    const i32 end = MIN(to, CR), start = from + (MAX(0, CL - from) & ~3);
+    if (start >= end) return;
+    HELD
+    const v128_t zero = hold(F(0)), one = hold(F(1)), ladder = hold(wasm_i32x4_const(0, 1, 2, 3)), CX = F(.5f - g->x), inner = F(g->wide - g->round), lamp = wasm_i32x4_splat(g->lamp), lampRB = RB(lamp), lampGA = GA(lamp);
+    const float Y = y + .5f - g->y;
+    BESIDE_ROW
+    const v128_t few = hold(F(8));
+    const u32 *b = back + y * W + start; u32 *d = fb + y * W + start;
+    for (i32 x = start; x < end; x += 4, b += 4, d += 4) {
+        const v128_t X = PLUS(wasm_f32x4_convert_i32x4(wasm_i32x4_add(wasm_i32x4_splat(x), ladder)), CX);
+        v128_t dim, glow; BESIDE(X, dim, glow)
+        if (!wasm_v128_any_true(wasm_f32x4_gt(PLUS(dim, glow), few))) continue; // what has already been copied from below
+        const v128_t k = wasm_v128_xor(WHOLE(dim), held7), l = WHOLE(glow), s = L(b), rb = Q15(RB(s), k), ga = Q15(GA(s), k);
+        store_some(d, wasm_v128_or(JOIN(LERP(rb, lampRB, l), LERP(ga, lampGA, l)), wasm_i32x4_splat(0xff000000)), CL - x, end - x);
+    }
+}
+/** The bent rim, from outer pixels outside the outline: pixels from..to-1 of row y. The fours start at from, however the image is cut. */
+static __attribute__((noinline)) void bevel(const Lens *g, i32 y, i32 from, i32 to) {
+    const i32 end = MIN(to, CR), start = from + (MAX(0, CL - from) & ~3);
+    if (start >= end) return;
+    HELD
+    const u32 *src = g->src; const i32 row = g->row;
+    const v128_t zero = hold(F(0)), one = hold(F(1)), half = hold(F(.5f)), k256 = hold(F(256)), i255 = hold(wasm_i32x4_splat(255)), full = hold(F(32767)), ROW = wasm_i32x4_splat(row);
+    const float Y = y + .5f - g->y, bend_y = Y < 0 ? -1 : 1, high = MAX(0.f, Y * bend_y - g->high + g->round);
+    const v128_t inner = F(g->wide - g->round), ROUND = F(g->round), QY = F(high * bend_y), QY2 = F(high * high), CX = F(.5f - g->x);
+    const v128_t OUTER = F(g->outer), PER = hold(F(ENTRIES)), LAST = F(g->count - 1.01f), profile = wasm_i32x4_splat((i32)g->profile), bends = hold(F(1 / 32.f)), parts = hold(F(1 / 64.f));
+    const v128_t LX = F(g->lx), LY = F(g->ly), some = hold(F(.3f)), many = hold(F(1.5f)), almost = hold(F(1e-4f)), third = hold(F(.33f)), most = hold(F(.67f)), faint = hold(EVERY(63));
+    const v128_t MX = F(g->mx), MY = F(g->my), ZOOM = F(-g->zoom), FLAT = F(g->flat * g->zoom), U0 = F(g->x * g->zoom + g->ox), V0 = F((g->y + Y * g->flat) * g->zoom + g->oy);
+    const v128_t lamp = wasm_i32x4_splat(g->lamp), lampRB = RB(lamp), lampGA = GA(lamp), tint = wasm_i32x4_splat(~g->tint & 0xffffff), tintRB = wasm_i16x8_shl(RB(tint), 7), tintGA = wasm_i16x8_shl(GA(tint), 7), ladder = hold(wasm_i32x4_const(0, 1, 2, 3));
+    BESIDE_ROW
+    const u32 *b = back + y * W + start; u32 *d = fb + y * W + start;
+    for (i32 x = start; x < end; x += 4, b += 4, d += 4) {
+        const v128_t X = PLUS(wasm_f32x4_convert_i32x4(wasm_i32x4_add(wasm_i32x4_splat(x), ladder)), CX);
+        const v128_t qx = wasm_f32x4_pmax(zero, LESS(wasm_f32x4_abs(X), inner)), far = wasm_f32x4_sqrt(PLUS(MUL(qx, qx), QY2)), depth = LESS(ROUND, far);
+        const v128_t in = wasm_f32x4_gt(PLUS(depth, half), zero);
+        v128_t rb = zero, ga = zero;
+        // What the glass does here.
+        const v128_t place = CLAMP(MUL(PLUS(depth, OUTER), PER), zero, LAST), entry = wasm_i32x4_trunc_sat_f32x4(place);
+        const v128_t part = WHOLE(MUL(LESS(place, wasm_f32x4_convert_i32x4(entry)), full)), spot = wasm_i32x4_add(profile, wasm_i32x4_shl(entry, 4));
+        #define ENTRY(k) ({ const v128_t *e = (const v128_t *)wasm_i32x4_extract_lane(spot, k); LERP(L(e), L(e + 1), wasm_i16x8_shuffle(part, part, 2 * k, 2 * k, 2 * k, 2 * k, 2 * k, 2 * k, 2 * k, 2 * k)); })
+        const v128_t e0 = ENTRY(0), e1 = ENTRY(1), e2 = ENTRY(2), e3 = ENTRY(3);
+        const v128_t h0 = wasm_i16x8_shuffle(e0, e1, 0, 8, 1, 9, 2, 10, 3, 11), h1 = wasm_i16x8_shuffle(e2, e3, 0, 8, 1, 9, 2, 10, 3, 11);
+        const v128_t shape = wasm_i32x4_shuffle(h0, h1, 0, 4, 1, 5), light = wasm_i32x4_shuffle(h0, h1, 2, 6, 3, 7);
+        const v128_t bend = MUL(wasm_f32x4_convert_i32x4(wasm_i32x4_extend_low_i16x8(shape)), bends), spread = MUL(wasm_f32x4_convert_i32x4(wasm_i32x4_extend_high_i16x8(shape)), parts);
+        // The direction of the nearest edge.
+        const v128_t inv = wasm_f32x4_div(one, wasm_f32x4_pmax(far, almost)), nx = wasm_v128_or(MUL(qx, inv), wasm_v128_and(X, hold(F(-0.f)))), ny = MUL(QY, inv);
+        if (wasm_v128_any_true(in)) {
+            const v128_t U = PLUS(U0, MUL(X, FLAT)), gx = MUL(nx, ZOOM), gy = MUL(ny, ZOOM), wide = wasm_v128_and(spread, in);
+            // Where the glass bends strongly, neighbouring pixels see distant places, and the colours part. Several samples along the bend do both at
+            // once: they blur what would otherwise flicker, and each takes its own share of the colours.
+            if (!wasm_v128_any_true(wasm_f32x4_gt(wide, some))) SAMPLE(PLUS(U, MUL(gx, bend)), PLUS(V0, MUL(gy, bend)), rb, ga)
+            else {
+                rb = ga = EVERY(128);
+                const i32 four = wasm_v128_any_true(wasm_f32x4_gt(wide, many)) * 2;
+                for (const Taste *q = TASTES + four, *last = q + 2 + four; q < last; q++) {
+                    const v128_t s = PLUS(bend, MUL(spread, F(q->at))); v128_t rb_, ga_;
+                    SAMPLE(PLUS(U, MUL(gx, s)), PLUS(V0, MUL(gy, s)), rb_, ga_)
+                    rb = wasm_i16x8_add(rb, wasm_i16x8_mul(rb_, wasm_v128_load32_splat(q->rb))); ga = wasm_i16x8_add(ga, wasm_i16x8_mul(ga_, wasm_v128_load32_splat(q->ga)));
+                }
+                rb = wasm_u16x8_shr(rb, 8); ga = wasm_u16x8_shr(ga, 8);
+            }
+        }
+        if (wasm_v128_any_true(wasm_f32x4_lt(depth, half))) { // the edge: a pixel partly covered by the glass
+            v128_t dim, glow; BESIDE(X, dim, glow)
+            const v128_t s = L(b), k = wasm_v128_xor(WHOLE(dim), held7), l = WHOLE(glow), cover = WHOLE(MUL(full, CLAMP(PLUS(depth, half), zero, one)));
+            const v128_t rb0 = Q15(RB(s), k), ga0 = Q15(GA(s), k), rb1 = LERP(rb0, lampRB, l), ga1 = LERP(ga0, lampGA, l);
+            rb = LERP(rb1, rb, cover); ga = LERP(ga1, ga, cover);
+        }
+        const v128_t rest = wasm_i32x4_shuffle(wasm_i16x8_shuffle(e0, e1, 4, 12, 5, 13, 6, 14, 7, 15), wasm_i16x8_shuffle(e2, e3, 4, 12, 5, 13, 6, 14, 7, 15), 0, 4, 1, 5);
+        if (wasm_v128_any_true(wasm_i16x8_gt(wasm_v128_or(light, rest), faint))) { // deep inside there is neither light nor shadow
+            const v128_t facing = MUL(half, PLUS(MUL(nx, LX), MUL(ny, LY))), a1 = PLUS(half, facing), a2 = LESS(half, facing), s1 = MUL(a1, a1), s2 = MUL(a2, a2); // 1 towards the light, 0 away from it, and the other way round
+            // The inner shadow falls from the rim that stands between the light and the glass; a third of it goes all the way round.
+            const v128_t murk = WHOLE(MUL(wasm_f32x4_convert_i32x4(wasm_i32x4_extend_low_i16x8(light)), PLUS(third, MUL(a1, most))));
+            rb = Q15(rb, wasm_i16x8_sub(held7, Q15(murk, tintRB))); ga = Q15(ga, wasm_i16x8_sub(held7, Q15(murk, tintGA)));
+            const v128_t n1 = MUL(s1, s1), n2 = MUL(s2, s2), f1 = MUL(n1, n1), f2 = MUL(n2, n2), low = wasm_f32x4_convert_i32x4(wasm_i32x4_extend_low_i16x8(rest)), top = wasm_f32x4_convert_i32x4(wasm_i32x4_extend_high_i16x8(rest));
+            // The line of light along the rim runs far round; the arc inside it is short and thins out at both ends, more of it on the lit side.
+            const v128_t line = PLUS(MUL(wasm_f32x4_convert_i32x4(wasm_i32x4_extend_high_i16x8(light)), n1), MUL(low, n2)), arc = MUL(top, PLUS(MUL(f1, f1), MUL(half, MUL(f2, f2))));
+            const v128_t gleam = WHOLE(wasm_f32x4_pmin(full, PLUS(line, arc)));
+            rb = LERP(rb, lampRB, gleam); ga = LERP(ga, lampGA, gleam);
+        }
+        store_some(d, wasm_v128_or(JOIN(rb, ga), wasm_i32x4_splat(0xff000000)), CL - x, end - x);
+    }
+}
+/** The calm middle: the glass only enlarges a little, so all the pixels of a row lie on one row of the source. First that row, and then along it. */
+static __attribute__((noinline)) void middle(const Lens *g, i32 y, i32 from, i32 to, u32 *line) {
+    const i32 end = MIN(to, CR), start = from + (MAX(0, CL - from) & ~3);
+    if (start >= end) return;
+    HELD
+    const i16 *last = g->profile + (g->count - 1) * 8;
+    const float step = g->flat * g->zoom, u0 = (g->x + (.5f - g->x) * g->flat) * g->zoom + g->ox;
+    const i32 V = (i32)(MAX(0.f, MIN(g->my, (g->y + (y + .5f - g->y) * g->flat) * g->zoom + g->oy)) * 256);
+    #define ALONG(x) ((i32)(MAX(0.f, MIN(g->mx, u0 + (x) * step)) * 256))
+    const i32 a = ALONG(start) >> 8, n = (ALONG(end + 3) >> 8) + 2 - a;
+    const u32 *p = g->src + (V >> 8) * g->row + a;
+    if (V & 255) {
+        const v128_t gv = EVERY((V & 255) << 7);
+        for (i32 i = 0; i < n; i += 4) { const v128_t s = L(p + i), t = L(p + i + g->row); wasm_v128_store(line + i, JOIN(LERP(RB(s), RB(t), gv), LERP(GA(s), GA(t), gv))); }
+        p = line;
+    }
+    const v128_t zero = hold(F(0)), k256 = hold(F(256)), i255 = hold(wasm_i32x4_splat(255)), ladder = hold(wasm_i32x4_const(0, 1, 2, 3)), MX = F(g->mx), STEP = F(step), U0 = F(u0);
+    const v128_t tint = wasm_i32x4_splat(~g->tint & 0xffffff), murk = EVERY(last[2]), keepRB = wasm_i16x8_sub(held7, Q15(murk, wasm_i16x8_shl(RB(tint), 7))), keepGA = wasm_i16x8_sub(held7, Q15(murk, wasm_i16x8_shl(GA(tint), 7)));
+    p -= a; u32 *d = fb + y * W + start;
+    for (i32 x = start; x < end; x += 4, d += 4) {
+        const v128_t u = wasm_i32x4_trunc_sat_f32x4(MUL(CLAMP(PLUS(U0, MUL(wasm_f32x4_convert_i32x4(wasm_i32x4_add(wasm_i32x4_splat(x), ladder)), STEP)), zero, MX), k256)), at = wasm_i32x4_shr(u, 8), gu = SHARE(u);
+        const v128_t s = TWO(p + wasm_i32x4_extract_lane(at, 0), p + wasm_i32x4_extract_lane(at, 1)), t = TWO(p + wasm_i32x4_extract_lane(at, 2), p + wasm_i32x4_extract_lane(at, 3)), a0 = wasm_i32x4_shuffle(s, t, 0, 2, 4, 6), a1 = wasm_i32x4_shuffle(s, t, 1, 3, 5, 7);
+        v128_t rb = LERP(RB(a0), RB(a1), gu), ga = LERP(GA(a0), GA(a1), gu);
+        if (last[2]) { rb = Q15(rb, keepRB); ga = Q15(ga, keepGA); }
+        store_some(d, JOIN(rb, ga), CL - x, end - x);
+    }
+}
+/** Half of the width of the lens, grown by more pixels on every side, on a row that lies up from its middle; 0 = it is not there. */
+static float across(const Lens *g, float up, float more) {
+    const float over = (up < 0 ? -up : up) - g->high + g->round, reach = g->round + more;
+    return over > reach ? 0 : g->wide - g->round + (over > 0 ? __builtin_sqrtf(reach * reach - over * over) : reach);
+}
+/** line: room for a row of the source. */
+void lens(const Lens *g, u32 *line) {
+    for (i32 y = MAX(CT, g->top); y < MIN(CB, g->bottom); y++) {
+        // From the outside to the middle, where every part costs less than the rim: the shadow with the light, the rim, the calm glass.
+        const float Y = y + .5f - g->y, dim = g->dark > 0 ? across(g, Y - g->sy, g->soft) : 0, glow = g->glow > 0 ? across(g, Y - g->gy, g->haze) : 0;
+        const float rim = across(g, Y, g->outer), calm = (Y < 0 ? -Y : Y) < g->high - g->calm ? across(g, Y, -g->calm) : 0;
+        i32 left = g->right, right = g->left, a, b;
+        if (dim > 0) { left = MIN(left, (i32)(g->x + g->sx - dim)); right = MAX(right, (i32)(g->x + g->sx + dim) + 1); }
+        if (glow > 0) { left = MIN(left, (i32)(g->x + g->gx - glow)); right = MAX(right, (i32)(g->x + g->gx + glow) + 1); }
+        if (left < g->left) left = g->left;
+        if (right > g->right) right = g->right;
+        if (rim <= 0) { nearby(g, y, left, right); continue; }
+        a = (i32)(g->x - rim); b = (i32)(g->x + rim) + 1; // a corner may be cut off here only where the profile ends
+        nearby(g, y, left, a);
+        nearby(g, y, b, right);
+        const i32 c = (i32)__builtin_ceilf(g->x - calm - .5f), d = (i32)__builtin_floorf(g->x + calm - .5f) + 1;
+        if (calm <= 0 || c >= d) { bevel(g, y, a, b); continue; }
+        bevel(g, y, a, c); middle(g, y, c, d, line); bevel(g, y, d, b);
+    }
+}
+/**
+ * Frosted glass: a blurred copy of the picture under it. Every point of out is the average of a size×size square of the image (1, 2, 4 or 8), on a
+ * grid that stands still on the image, so nothing flickers while the glass travels; then so many 1-2-1 blurs along both axes. x, y: which square is
+ * the first.
+ */
+void frost(u32 *out, i32 x, i32 y, i32 cols, i32 rows, i32 size, i32 times, u32 *line) {
+    HELD
+    const i32 bits = size == 1 ? 0 : size == 2 ? 2 : size == 4 ? 4 : 6; const v128_t round = EVERY(size * size / 2), two = EVERY(2);
+    for (i32 r = 0; r < rows; r++) for (i32 c = 0; c < cols; c++) {
+        v128_t rb = EVERY(0), ga = rb;
+        for (i32 i = 0; i < size; i++) {
+            const u32 *p = back + MAX(0, MIN(H - 1, (y + r) * size + i)) * W;
+            const i32 from = (x + c) * size;
+            if (size > 2 && from >= 0 && from + size <= W) { for (i32 k = 0; k < size; k += 4) { const v128_t s = L(p + from + k); rb = wasm_i16x8_add(rb, RB(s)); ga = wasm_i16x8_add(ga, GA(s)); } continue; }
+            for (i32 k = 0; k < size; k++) { const v128_t s = wasm_v128_load32_zero(p + MAX(0, MIN(W - 1, from + k))); rb = wasm_i16x8_add(rb, RB(s)); ga = wasm_i16x8_add(ga, GA(s)); }
+        }
+        #define FOLD(v) { v = wasm_i16x8_add(v, wasm_i32x4_shuffle(v, v, 2, 3, 0, 1)); v = wasm_i16x8_add(v, wasm_i32x4_shuffle(v, v, 1, 0, 3, 2)); v = wasm_u16x8_shr(wasm_i16x8_add(v, round), bits); }
+        FOLD(rb) FOLD(ga)
+        wasm_v128_store32_lane(out + r * cols + c, JOIN(rb, ga), 0);
+    }
+    #define SOFTEN(p, q, r) JOIN(wasm_u16x8_shr(wasm_i16x8_add(wasm_i16x8_add(RB(p), RB(r)), wasm_i16x8_add(wasm_i16x8_shl(RB(q), 1), two)), 2), wasm_u16x8_shr(wasm_i16x8_add(wasm_i16x8_add(GA(p), GA(r)), wasm_i16x8_add(wasm_i16x8_shl(GA(q), 1), two)), 2))
+    for (; times > 0; times--) {
+        for (i32 r = 0; r < rows; r++) {
+            u32 *p = out + r * cols;
+            __builtin_memcpy(line + 1, p, cols * 4); line[0] = p[0]; line[cols + 1] = p[cols - 1];
+            for (i32 c = 0; c < cols; c += 4) { const v128_t s = SOFTEN(L(line + c), L(line + c + 1), L(line + c + 2)); if (cols - c >= 4) wasm_v128_store(p + c, s); else store_part(p + c, s, cols - c); }
+        }
+        __builtin_memcpy(line, out, cols * 4); // the row above, as it was
+        for (i32 r = 0; r < rows; r++) {
+            u32 *p = out + r * cols; const u32 *next = r + 1 < rows ? p + cols : p;
+            for (i32 c = 0; c < cols; c += 4) { const v128_t was = L(p + c), s = SOFTEN(L(line + c), was, L(next + c)); if (cols - c >= 4) { wasm_v128_store(p + c, s); wasm_v128_store(line + c, was); } else { store_part(p + c, s, cols - c); store_part(line + c, was, cols - c); } }
+        }
+    }
 }

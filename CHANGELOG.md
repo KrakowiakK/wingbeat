@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `data-move="lens"`: a round, pill-shaped or rounded piece of clear or frosted glass that bends the picture under it, also what moves there. A motion, the cursor or a finger leads it. It is an add-on, `ui/lens.js`; pages without it download nothing more. An example: `examples/lens.html`.
+- `addEffect()`: a special effect in a file of its own, with its own kernel, also registered after the engine has started.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

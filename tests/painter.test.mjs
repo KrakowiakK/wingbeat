@@ -29,6 +29,7 @@ Object.assign(globalThis, {
 const cutout = ({ data, width }, x, y, w, h) => { const out = new Uint32Array(w * h); const px = new Uint32Array(data.buffer); for (let r = 0; r < h; r += 1) out.set(px.subarray((y + r) * width + x, (y + r) * width + x + w), r * w); return { data: new Uint8ClampedArray(out.buffer), width: w, height: h }; };
 const url = (file) => (process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/${file}`) : new URL(`../src/${file}`, import.meta.url)).href;
 const engine = await import(url('painter.js'));
+engine.files.lens = ['ui/lens-paint']; // what addEffect does on a page
 const { EASE, MOVES, REST, createPainter, extras, invert, local } = engine;
 
 const run = (frames = 1, ms = 1000 / 60) => {
@@ -204,6 +205,11 @@ function wild(random, { kinds, special = 1, lazy = 0, effects = true }) {
         const curves = Array.from({ length: more.int(1, 5) }, () => Array.from({ length: 8 }, (_, i) => (i % 2 ? p.y + more.real(-.2, 1.2) * p.h : p.x + more.real(-.2, 1.2) * p.w)));
         p.draw = more.rnd() < .5 ? { by: more.pick(['left', 'right', 'top', 'bottom', 'center', 'noise']), box: [p.x, p.y, p.w, p.h] } : { glow: more.real(0, 9), by: more.pick(['', '#p']), lines: [{ half: more.real(0, 9), round: more.rnd() < .5, curves }] };
         p.draw.node = p.wave >= 0 && nodes[p.node].parent >= 0 ? nodes[p.node].parent : p.node; // as in data-each: the group above the wave leads the line
+    }
+    const optic = dice(w * 3001 + h);
+    for (const p of pieces) if (/^(aurora|fluid|globe)$/.test(p.fx) && optic.rnd() < .5) {
+        const [x0, y0, x1, y1] = p.zone;
+        Object.assign(p, { fx: 'lens', round: Math.min(x1 - x0, y1 - y0) / 2 * optic.pick([1, 1, .4, .1]), blur: optic.pick([0, 0, 0, 1, 3, 9]), by: optic.pick([1, 1, .4, 2]), zoom: optic.pick([1.05, 1, 2]) });
     }
     const shape = dice(w * 2011 + h);
     for (const p of pieces) if (!p.fx && !p.draw && p.node >= 0 && !/^(particles|burst)$/.test(nodes[p.node].kind)) {
@@ -1546,9 +1552,9 @@ const TESTS = {
             const { w, h, nodes, pieces, name } = wild(random, { kinds: ['float', 'sway', 'spin', 'pulse', 'orbit'] });
             const panes = [{ ...pane(random, w, h), alpha: pick([1, real(0, 1)]) }, { up: 0, alpha: pick([1, real(0, 1)]), ...(int(0, 2) && pane(random, w, h)) }];
             const [low, high] = [int(0, pieces.length), int(0, pieces.length)].sort((a, b) => a - b);
-            for (const [i, p] of pieces.entries()) { // a fluid has no image of a moment, and water also reflects the windows under it
+            for (const [i, p] of pieces.entries()) { // a fluid has no image of a moment, and water and a lens also show the windows under them
                 delete p.pane;
-                Object.assign(p, { flip: -1, anchor: -1, ...((p.fx === 'fluid' || (p.fx === 'water' && i !== low)) && { fx: 'fog' }) });
+                Object.assign(p, { flip: -1, anchor: -1, ...((p.fx === 'fluid' || (/^(water|lens)$/.test(p.fx) && i !== low)) && { fx: 'fog' }) });
             }
             const time = real(0, 20);
             const shoot = async (list, rest) => (await show(scene(w, h, hills, list.map(p => ({ ...p, ...(p.map && { map: { ...p.map, data: p.map.data.slice() } }) })), nodes.map(n => ({ ...n })), rest))).exact(time);
@@ -1821,6 +1827,124 @@ const TESTS = {
         const soft = await show(scene(120, 120, NIGHT, [{ x: 40, y: 40, w: 40, h: 40, fill: glow(RED, 40), fine: glow(GREEN, 80), node: 0 }], [node('sway', { by: 20, origin: [60, 60] })]));
         if ((soft.exact(1)[60 * 120 + 60] >>> 8 & 255) > 9) fail('a soft blob does not need a denser bitmap');
     },
+    async 'lens: whatever moves over the picture or under the glass, the lazy image = the exact image, to the last bit'() {
+        const random = dice(Number(process.argv[3] || 7));
+        const { int, real, pick, maybe } = random;
+        for (let round = 0; round < Number(process.argv[4] || 150); round += 1) {
+            const from = random.seed;
+            clean();
+            // Everything moves by jumps, so nothing may be late by a fraction of a pixel, and there is nothing to forgive.
+            const [w, h, dots] = [int(60, 420), int(60, 300), pick([1, 1, 2, 3])];
+            const nodes = Array.from({ length: 4 }, (_, i) => node('keys', { parent: i && pick([-1, -1, i - 1]), every: real(.4, 3), origin: [real(0, w), real(0, h)], keys: keys(...[0, .2, .4, .6, .8, 1].map(at => [at, {
+                ease: 'step', ...maybe(.7, { x: int(-w, w) / 2, y: int(-h, h) / 2 }), ...maybe(.2, { s: pick([.4, .8, 1.4]) }), ...maybe(.2, { alpha: pick([0, .5, 1]) }) }])) }));
+            nodes[0].parent = -1;
+            const glass = () => { const [x, y, a, b] = [int(-30, w), int(-30, h), int(2, w), int(2, h)]; return { fx: 'lens', zone: [x, y, x + a, y + b], round: Math.min(a, b) / 2 * pick([1, 1, .4, 0]), blur: pick([0, 0, 1, 3, 7]) * dots, by: pick([1, .3, 2]), zoom: pick([1, 1.05, 2]) }; };
+            const art = () => ({ x: int(0, w), y: int(0, h), w: int(4, 90), h: int(4, 90), fill: pick([RED, GREEN, (x, y) => [x * 9 & 255, y * 7 & 255, 200, x + y & 8 ? 255 : 90]]) });
+            const pieces = Array.from({ length: int(2, 6) }, (_, i) => ({ ...(i && int(0, 2) ? glass() : art()), node: int(-1, 3), pane: int(-1, 0) }));
+            const panes = [{ ...pane(random, w, h), alpha: pick([1, .6]) }];
+            group(pieces, panes);
+            const s = await show(scene(w, h, hills, pieces, nodes, { dots, panes, state: 'a' }));
+            const name = `seed ${from} (${w}×${h}, ${dots}x: ${pieces.map(p => p.fx || 'art')})`;
+            for (let k = 0; k < 8; k += 1) {
+                const [a, b] = random.rnd() < .5 ? [0, 1] : [random.rnd(), random.rnd()].sort((x, y) => x - y);
+                s.tell('show', { on: true, from: a, to: b });
+                s.tell('slow', { to: pick([-1, -1, 0, 2, 3]) });
+                run(int(1, 60), pick([8.3, 16.7, 40]));
+                s.tell('slow', { to: -1 });
+                // Also when only a band is on the screen, because then the picture beyond it is painted only where the glass needs it.
+                const [top, end] = [Math.ceil(a * h / 16) * 16 * w, Math.floor(b * h / 16) * 16 * w];
+                run(3);
+                if (top < end) same(s.px.slice(top, end), s.exact().slice(top, end), 0, 0, `${name}, band ${a}..${b}, step ${k}`, w);
+                s.tell('seek', { time: false });
+                run(1);
+                s.tell('show', { on: true, from: 0, to: 1 });
+                run(3);
+                same(s.px, s.exact(), 0, 0, `${name}, step ${k}`, w);
+                s.tell('seek', { time: false });
+            }
+            s.tell('drop');
+        }
+    },
+    async 'lens: glass that bends nothing changes nothing, also at the edge, over water and under it'() {
+        const none = { by: 0, zoom: 1, split: 0, shine: 0, shadow: 0, colors: [[1, 1, 1]] };
+        for (const dots of [1, 2, 3]) for (const others of [[], [{ fx: 'water', zone: [0, 120, 300, 200] }], [{ fx: 'water', zone: [40, 100, 260, 160] }]]) for (const above of [0, 1]) {
+            const art = [{ x: 30, y: 40, w: 90, h: 70, fill: (x, y) => [x * 9 & 255, y * 7 & 255, 200] }, { x: 150, y: 90, w: 60, h: 60, fill: RED }];
+            const glass = { fx: 'lens', zone: [50.3, 20.7, 230.1, 190.4], round: 60, ...none };
+            const shoot = async list => (await show(scene(300, 200, hills, list, [], { dots }))).exact(1);
+            const with_ = above ? [...art, ...others, glass] : [...art, glass, ...others];
+            same(await shoot(with_.map(p => ({ ...p }))), await shoot([...art, ...others].map(p => ({ ...p }))), 1, 0, `${dots}x, ${others.length ? 'water' : 'no water'}, glass ${above ? 'on top' : 'under it'}`, 300);
+        }
+    },
+    async 'lens: it shows the background also from under water that nobody sees there'() {
+        const glass = { fx: 'lens', zone: [100, 60, 240, 200], round: 70, by: 2 };
+        const [dry, wet] = await Promise.all([[], [{ fx: 'water', zone: [0, 112, 300, 200] }]].map(async more => (await show(scene(300, 200, hills, [{ ...glass }, ...more]))).exact()));
+        same(wet.slice(0, 300 * 112), dry.slice(0, 300 * 112), 0, 0, 'above the water', 300);
+    },
+    async 'lens: calm in the middle, bent and coloured at the rim, lit from its side, with a shadow and light behind it'() {
+        const stripes = x => ((x >> 4) & 1 ? [150, 150, 150] : [60, 60, 60]);
+        const shoot = async (more, back = stripes) => (await show(scene(320, 320, back, [{ fx: 'lens', zone: [80, 80, 240, 240], round: 80, ...more }]))).exact();
+        const at = (px, x, y) => px[y * 320 + x];
+        const light = v => (v & 255) + (v >>> 8 & 255) + (v >>> 16 & 255);
+        const bare = { shine: 0, shadow: 0, colors: [[1, 1, 1]] };
+        const still = await shoot({ ...bare, by: 0, zoom: 1, split: 0 });
+        const moved = (px, x0, x1) => { let n = 0; for (let x = x0; x < x1; x += 1) n += far(at(px, x, 160), at(still, x, 160)) > 40; return n; };
+        const bent = await shoot({ ...bare, zoom: 1 });
+        if (moved(bent, 130, 190) || moved(bent, 84, 104) < 6) fail(`bent: ${moved(bent, 130, 190)} pixels in the middle, ${moved(bent, 84, 104)} at the rim`);
+        const grey = v => Math.max(Math.abs((v & 255) - (v >>> 8 & 255)), Math.abs((v & 255) - (v >>> 16 & 255)));
+        const colours = (px, x0, x1) => { let most = 0; for (let x = x0; x < x1; x += 1) most = Math.max(most, grey(at(px, x, 160))); return most; };
+        if (colours(bent, 130, 190) > 1 || colours(bent, 82, 110) < 15) fail(`colours: ${colours(bent, 130, 190)} in the middle, ${colours(bent, 82, 110)} at the rim`);
+        // Lit from the top, so everything is the same on the left and on the right.
+        const plain = await shoot({ light: 0 }, [120, 120, 120]);
+        const brightest = (y0, y1) => { let most = 0; for (let y = y0; y < y1; y += 1) most = Math.max(most, light(at(plain, 160, y))); return most; };
+        if (brightest(78, 86) < 650 || brightest(234, 242) < 480 || light(at(plain, 81, 160)) > brightest(234, 242)) fail(`the rim: ${brightest(78, 86)} at the top, ${brightest(234, 242)} at the bottom`);
+        for (let x = 0; x < 160; x += 1) if (far(at(plain, x, 130), at(plain, 319 - x, 130)) > 2) fail(`not symmetrical at ${x}`);
+        const dark = await shoot({ light: 0, shine: 0 }, [120, 120, 120]);
+        if (light(at(dark, 160, 250)) > 330 || light(at(dark, 160, 60)) < 355 || light(at(plain, 160, 246)) < light(at(dark, 160, 246)) + 20) fail(`the shadow ${light(at(dark, 160, 250))}, above the glass ${light(at(dark, 160, 60))}, light in the shadow ${light(at(plain, 160, 246))}`);
+        const matt = await shoot({ ...bare, zoom: 1, blur: 8 });
+        const faded = far(at(matt, 151, 160), at(matt, 168, 160)); // stripes 90 levels apart, 32 pixels wide together, after a blur of 8: 33 are left
+        if (faded < 20 || faded > 45) fail(`data-blur="8": the stripes are ${faded} levels apart`);
+        const big = await shoot({ ...bare, by: 0, zoom: 2, split: 0 }, (x, y) => (Math.hypot(x - 160, y - 160) < 20 ? [255, 255, 255] : [0, 0, 0]));
+        const across = big.slice(160 * 320, 161 * 320).filter(v => (v & 255) > 128).length;
+        if (Math.abs(across - 80) > 2) fail(`data-zoom="2": 40 pixels became ${across}`);
+    },
+    async 'lens: the cursor holds it, and when the cursor leaves, it goes back and falls asleep'() {
+        const s = await show(scene(400, 300, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, { fx: 'lens', zone: [150, 100, 250, 200], round: 50, follows: true, by: 1 }], [], {}));
+        const middle = () => { const { x, n } = spot(s.px, 400, () => false); return [x, n]; };
+        middle();
+        run(5);
+        const calm = s.px;
+        const at = async (x, y) => (await show(scene(400, 300, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, { fx: 'lens', zone: [x - 50, y - 50, x + 50, y + 50], round: 50, by: 1 }]))).exact();
+        s.tell('look', { x: 0, y: 0, px: 120, py: 90 });
+        run(90); // the distance from before melts away
+        for (const [x, y] of [[121, 90], [160, 130], [300, 210]]) { s.tell('look', { x: 0, y: 0, px: x, py: y }); run(1); same(s.px, await at(x, y), 3, 0, `the cursor at ${x}, ${y}`, 400); }
+        const before = s.drawn;
+        run(60);
+        if (s.drawn - before > 2) fail(`the cursor stands and the lens was painted ${s.drawn - before} times`);
+        s.tell('look', { x: 0, y: 0, px: -1e5, py: -1e5 });
+        run(200);
+        same(s.px, calm, 12, .001, 'after the cursor has left', 400);
+        const rest = s.drawn;
+        run(60);
+        if (s.drawn - rest > 1) fail('it does not fall asleep');
+    },
+    async 'lens: moved very slowly it glides and does not flicker'() {
+        const board = (x, y) => ((x >> 3) + (y >> 3) & 1 ? [250, 250, 250] : [10, 10, 10]); // the hardest picture: fine and with full contrast
+        const shots = [];
+        for (let i = 0; i < 12; i += 1) { const x = 60 + i / 8; shots.push((await show(scene(320, 240, board, [{ fx: 'lens', zone: [x, 40, x + 160, 200], round: 80 }]))).exact()); }
+        // A steady movement by 1/8 of a pixel changes a pixel by a similar amount every time, and what the lens shows is always as bright; pixels
+        // picked without filtering jump by the whole contrast, there and back.
+        const greens = shots.map(px => Int16Array.from(px, v => v >>> 8 & 255));
+        let [there, jerk, worst] = [0, 0, 0];
+        for (let k = 1; k < greens.length - 1; k += 1) for (let i = 0; i < greens[0].length; i += 1) {
+            const [a, b, c] = [greens[k - 1][i], greens[k][i], greens[k + 1][i]];
+            there += Math.abs(c - b);
+            jerk += Math.abs(c - 2 * b + a);
+            worst = Math.max(worst, Math.abs(c - b));
+        }
+        const bright = greens.map(px => px.reduce((sum, v) => sum + v, 0) / px.length);
+        const drift = Math.max(...bright) - Math.min(...bright);
+        if (jerk > .8 * there || worst > 70 || drift > .15) fail(`changes of the change ${(jerk / there).toFixed(2)}, the largest step ${worst}, brightness ±${drift.toFixed(2)}`);
+    },
     async 'random scenes: a sleeping painter = a painter that does not sleep'() {
         const random = dice(Number(process.argv[3] || 7));
         const { rnd, int, real, pick } = random;
@@ -1908,7 +2032,7 @@ const TESTS = {
             const name = `seed ${from} ${what}`;
             const dots = pick([1, 1, 2]);
             const s = await show(scene(w, h, NIGHT, pieces, nodes, { state: 'a', dots, panes }));
-            const wet = pieces.filter(p => p.fx === 'water');
+            const wet = pieces.filter(p => /^(water|lens)$/.test(p.fx)); // what shows the rest of the picture
             /** An image in which only effects and what they ride on are late: ordinary elements (plain) are already where they should be. */
             const chained = new Set(pieces.filter(p => p.fx).flatMap((p) => { const list = []; for (let i = p.node; i >= 0; i = nodes[i].parent) list.push(i); return list; }));
             const ahead = (from, list, by, time) => { const plain = list.filter((_, i) => !chained.has(i)); for (const n of plain) n.delay += by; const px = from.exact(time); for (const n of plain) n.delay -= by; return px; };
@@ -1936,7 +2060,7 @@ const TESTS = {
                 if (pieces.some(p => p.fx) && diff(lazy, wanted, 48).n > late) {
                     // Effects are refreshed every few frames, so each of their pixels may come from any of the recent moments. Ordinary elements
                     // should be where they are now: otherwise a trace of something that moved, or an image glued from different frames, would pass.
-                    // Only water reflects what it last saw.
+                    // Only water and glass show what they last saw.
                     const { now } = nodes[time];
                     const backs = [1, 2, 3, 4, 6, 8, 11, 15].map(back => back / 60);
                     const pools = wet.map(({ zone: [x0, y0, x1, y1], node: n }) => spread([x0, y0, x1, y1], nodes[n]?.matrix || I));

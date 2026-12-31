@@ -25,9 +25,9 @@ test('everything package.json points to exists, and nothing has to be installed'
 });
 
 test('the engine loads only its own files, by relative addresses', () => {
-    for (const file of list('dist/', '.js')) {
+    for (const file of [...list('dist/', '.js'), ...list('dist/ui/', '.js')]) {
         const code = read(file).replace(/^export const KERNEL = .*$/m, '');
-        for (const [, name] of code.matchAll(/(?:from|import\(?|urlOf\()\s*'([^']+)'/g)) assert.ok(name.startsWith('./') && existsSync(new URL(`dist/${name.slice(2)}`, root)), `${file} loads ${name}`);
+        for (const [, name] of code.matchAll(/(?:from|import\(?|urlOf\(|new URL\()\s*'([^']+)'/g)) assert.ok(/^\.\.?\//.test(name) && existsSync(new URL(name, new URL(file, root))), `${file} loads ${name}`);
     }
 });
 
@@ -45,7 +45,7 @@ test('the guide describes every attribute and every function, and no others', ()
             if (!name.endsWith('*')) assert.ok(!row.includes(`\`data-${name}\` =`), `${kind}: data-${name} is shown without a number`);
         }
     }
-    const code = `${engine}${read('src/painter.js')}${read('src/motion.css')}`;
+    const code = `${engine}${read('src/painter.js')}${read('src/motion.css')}${list('src/ui/', '.js').map(read).join('')}`;
     for (const [, name] of guide.matchAll(/data-([a-z]+(?:-[a-z]+)*)/g)) {
         if (name === 'chart-id') continue; // an example of a name of one's own
         const inScript = name.replace(/-(\w)/g, (all, c) => c.toUpperCase());

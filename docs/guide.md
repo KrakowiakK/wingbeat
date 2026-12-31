@@ -145,6 +145,38 @@ A keyframe with `shape:#id` gives the element the outline of another one. It wor
 
 Icons that answer a click, a loop, a chart and a landscape that turns into a town: `examples/shapes.html` in the repository.
 
+### A glass lens
+
+`data-move="lens"` turns a `<circle>` or a `<rect>` with `rx` into a piece of clear glass. It bends everything that lies under it in the same picture, also what moves there, and nothing of the page behind the picture. The lens is an add-on: load `ui/lens.js`, which brings the engine along. A page without it downloads nothing more.
+
+```html
+<script type="module" src="/wingbeat/ui/lens.js"></script>
+<svg data-motion viewBox="0 0 800 300">
+    <rect width="800" height="300" fill="#14213d"/>
+    <path d="M0 220C150 120 260 260 420 180S690 90 800 170V300H0z" fill="#2a9d8f"/>
+    <text x="70" y="140" font-size="64" fill="#fff">Look closer</text>
+    <circle data-move="lens" data-lead="cursor" cx="560" cy="150" r="80" fill="#fff" fill-opacity=".15"/>
+</svg>
+```
+
+| Attribute | What it does |
+|---|---|
+| `data-by="1"` | how thick the glass is, that is how strongly the rim bends; 0 = flat glass |
+| `data-zoom="1.05"` | how much the calm middle enlarges |
+| `data-rim=".52"` | how wide the bent rim is, as a part of half of the shorter side; it never goes deeper than the rounding of the corners |
+| `data-split=".18"` | how far the colours part at the rim, 0 = not at all |
+| `data-blur="4"` | frosted glass; a number like in `blur(4px)`, in units of the picture |
+| `data-shine="1"`, `data-shadow=".3"` | how strong the light on the glass and its shadow are |
+| `data-light="-35"` | where the light comes from: degrees on a clock face, 0 = from the top |
+| `data-colors="#0d1429 #fffaf0"` | the tint of the inner shadow and the colour of the light |
+| `data-lead="cursor"` | the cursor, or a finger, holds the lens by its middle; when it leaves, the lens goes back |
+
+- **Any motion can carry it:** put the lens into a group with `path`, `float`, `keys` or `cue`. It takes the shift, the scale (up to 1.5) and the opacity of the group; it does not turn. While the opacity grows, the glass grows out of nothing: first a slight bend, then the whole lens.
+- **What is drawn after the lens lies on the glass** and stays sharp: a label, or a translucent `<rect>` that makes text on frosted glass easier to read.
+- **What it costs.** Only while something moves: a lens at rest over a still picture lets the scene sleep. Every lens in the picture takes one more copy of the image in memory.
+- **Without WebAssembly** the plain shape stays, so give it a faint fill or a stroke.
+- **A finger:** with `touch-action: pan-y` on the picture it can lead the lens sideways while the page still scrolls; `none` gives it both directions.
+
 ## Signals, entrances, states
 
 - **An entrance when the picture comes on screen:** `data-move="cue" data-cue="view"`. It starts by itself, once, when about a third of the picture is visible (or when it takes up 40% of the window).
@@ -158,7 +190,7 @@ A stop button: `<button data-motion-toggle aria-pressed="false">`. WCAG 2.2.2 re
 ### JavaScript API
 
 ```js
-import { play, pause, seek, refresh, scan, addMove, ground, poster, unveil, stats } from '/wingbeat/wingbeat.js';
+import { play, pause, seek, refresh, scan, addMove, addEffect, ground, poster, unveil, stats } from '/wingbeat/wingbeat.js';
 ```
 
 | Function | What it does |
@@ -170,6 +202,7 @@ import { play, pause, seek, refresh, scan, addMove, ground, poster, unveil, stat
 | `refresh(svg)` | call it **after every change to the picture, its colours or attributes** (a dark theme, for example), also while the engine is still building the scene, and when the picture moved only because the style of its parent changed; by itself the engine notices only `data-state`, a change of size and new siblings |
 | `scan()` | call it after adding a new SVG to the page (after a new page or frame from Turbo it runs by itself) |
 | `addMove(name, …)` | a motion of your own, see below |
+| `addEffect(name, …)` | a special effect in a file of its own, see [internals.md](internals.md#an-effect-of-your-own); the glass lens comes this way |
 | `ground(svg, …)`, `poster(canvas)`, `unveil(element, …)` | for [pages without a graphics card](#pages-without-a-graphics-card) |
 | `stats()`, `stats(svg)` | frames, time, memory, level; or the cost of every element, see [the console](#when-something-does-not-move-the-console) |
 

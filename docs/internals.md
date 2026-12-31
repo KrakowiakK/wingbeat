@@ -71,21 +71,23 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `globe.js` | 5,932 | 2,859 |
 | `morph.js` | 30,018 | 13,610 |
 | `motion.css` | 974 | 416 |
-| `motion.js` | 102,238 | 37,143 |
-| `painter.js` | 30,031 | 12,088 |
-| `pixels.js` | 47,103 | 18,716 |
+| `motion.js` | 102,600 | 37,299 |
+| `painter.js` | 30,058 | 12,098 |
+| `pixels.js` | 47,170 | 18,759 |
 | `relief.js` | 11,943 | 5,453 |
 | `shape.js` | 5,697 | 2,736 |
 | `snowflake.js` | 12,644 | 6,285 |
 | `style.js` | 1,260 | 550 |
 | `swarm.js` | 14,239 | 5,121 |
-| `water.js` | 7,745 | 3,340 |
-| `wingbeat.js` | 232 | 198 |
+| `ui/lens-paint.js` | 18,125 | 7,468 |
+| `ui/lens.js` | 1,418 | 813 |
+| `water.js` | 7,967 | 3,455 |
+| `wingbeat.js` | 242 | 205 |
 
 Measured on `dist` by `npm run numbers`, each file compressed separately. `motion.css` holds the same styles as `style.js`, for a `<link>` in the page.
 <!-- /numbers:files -->
 
-`draw.js`, `shape.js` with `morph.js`, and the effects are loaded only when a picture on the page uses them, each file once per page.
+`draw.js`, `shape.js` with `morph.js`, and the effects are loaded only when a picture on the page uses them, each file once per page. `ui/` holds add-ons: a page loads them itself.
 
 ## Measuring your own page
 
@@ -103,6 +105,29 @@ Measured on `dist` by `npm run numbers`, each file compressed separately. `motio
 `shape.js` is the only additional file for the page itself: it reads the outlines for `morph.js` and prepares the paint.
 
 Add a new file to `modules` in `motion.js` and to `families` in `painter.js` (or to `files` there, when it is not an effect), after the files it depends on. A worker has no import map, so the main thread resolves the addresses through `urlOf`, both in advance (`warm`) and when a scene is built. The files of a scene are downloaded in parallel. `wingbeat.js` names `painter.js` only so that it comes together with `motion.js`. It cannot do the same for `pixels.js`: a static import would download it also where no picture needs it, and the code of a module runs only after all its static imports have arrived. A page that wants it sooner uses [hints](guide.md#a-faster-first-frame). The painter calls `createEffects` in the order of the list and adds the blocks in the order of the picture.
+
+### An effect of your own
+
+`addEffect` registers an effect that lives in files of its own, next to the engine or anywhere else on the same server. `src/ui/lens.js` (for the page) and `src/ui/lens-paint.js` (for the painter) are the example to copy.
+
+```js
+import { addEffect } from '/wingbeat/wingbeat.js';
+
+addEffect('ripple', {
+    file: new URL('./ripple-paint.js', import.meta.url).href,
+    uses: ['fields'],
+    knows: 'by size colors* mode*',
+    read: el => ({ mode: el.dataset.mode || 'soft', spare: 10 }),
+});
+```
+
+- **`file`** is the whole address of the painter's part. It goes through the import map of the page, and the painter imports it in the worker (or on the main thread, when there is no worker) only when a picture uses the effect. It may import nothing itself, because a worker has no import map.
+- **`uses`**: our own files whose kernels the effect needs. **`knows`**: its attributes, separated by spaces; with an asterisk any text, without it a number. Numbers and `data-colors` reach the painter by themselves.
+- **`read(element, piece)`** gives whatever else should go there, as plain data. Two names mean something to the engine: `spare` says how far beyond its frame the effect paints (the canvas has to be that large), and `follows` that it watches the cursor. An error thrown here becomes a hint in the console.
+- The painter's part exports `createEffects(the)`, which returns `{ ripple(piece, node, layer) { return [block]; } }`. A block has a `box`, `mark(time, step)` that marks the tiles to repaint, and `draw()` that paints them; `refresh()` may prepare something in between. `the` holds the memory, the kernels and the helpers from `pixels.js`.
+- **To read the picture below**, set `ripple.reads = true` on the function. The effect then gets a layer of its own: `layer.under` is the finished image of everything beneath, and it never sees itself. What has changed there is in `layer.stirred`. `block.reads(from, to, step)` says which rows of the picture below it needs for rows `from` to `to`, because the rest may not be painted yet when only a part of the picture is on the screen. `fx: false` on a block means: in every frame, also on weak hardware.
+- **A kernel** goes to `KERNEL`, `LOOSE` and `ROOM`. It has no fixed place in memory: `addon` in `kernel/build.sh` compiles it as position-independent code, and `pixels.js` gives it `ROOM` bytes for its constants and its stack. An effect without a kernel exports only `createEffects`.
+- It may register when pictures are already there: those that use it are built again.
 
 `kernel/build.sh` compiles `kernel.c` once. The linker picks the functions of each kernel, and `embed.py` checks where the stack ends and writes the result into the JS files. All the kernels of a scene see the same memory. The first 72 KiB hold the shared parameters of the image, the sine table, and the separate data and stacks of the kernels. JS allocates buffers from byte 73728 on: a new kernel takes its place there and moves that limit, `top` in `pixels.js` and `FREE` in `tests/kernel.test.mjs`. Only `pixels.js` sets the image and the clip (`target`, `clip`) and exposes the shared functions, among them `merge`, `both`, `settle` and `premultiply`.
 

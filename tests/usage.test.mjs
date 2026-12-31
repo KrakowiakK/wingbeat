@@ -91,7 +91,7 @@ for (const s of snippets.filter(({ kind }) => kind === 'html')) TESTS[`snippet $
     const own = s.code.includes('<script'); // a snippet with its own way of loading the engine
     const to = page('/snippet.html', html(`<style>svg{display:block;width:min(100%,900px)}</style>${WITH(s) ? s.code : `${s.code}${PICTURE}`}`, own ? '' : HEAD));
     threaded(b, await check(b, to));
-    if (!/data-cue="view"|data-move="scroll"/.test(s.code)) await moves(b);
+    if (!/data-cue="view"|data-move="scroll"|data-lead=/.test(s.code)) await moves(b);
 };
 for (const s of snippets.filter(({ kind }) => kind === 'js')) TESTS[`snippet ${s.file}:${s.line}`] = async (b) => {
     const setup = `<div id="here" style="position:relative">${PICTURE.replace('data-move="float"', 'data-move="hop" data-every="3"')}</div><div id="card" style="width:200px;height:90px;background:#fff">a card</div><button id="stop">stop</button>
@@ -150,6 +150,54 @@ TESTS['loading: a page without a picture downloads neither the pixel painter nor
     const got = [...new Set(asked)].sort().join(' ');
     if (got !== 'motion.css motion.js painter.js style.js wingbeat.js') fail(`downloaded ${got}`);
 };
+// ---------- add-ons: an effect in files of its own (addEffect) ----------
+const GLASS = '<svg data-motion viewBox="0 0 400 300" style="width:400px;display:block"><rect width="400" height="300" fill="#246"/><path d="M0 0L400 300M0 300L400 0M200 0V300" stroke="#fc3" stroke-width="9"/><circle data-move="lens" data-lead="cursor" cx="200" cy="150" r="60" fill="none"/></svg>';
+/** Two screenshots a moment apart are the same, so nothing is moving any more. */
+const still = async (b) => { let last; await sleep(400); await until('a picture that stands still', async () => { const now = await b.shot(); const same = now === last; last = now; return same || sleep(150); }); return last; };
+TESTS['add-on: the painter of a lens is downloaded only when a picture has one, also when it registers late'] = async (b) => {
+    const at = fresh();
+    const head = HEAD.replaceAll('/wingbeat/', at);
+    await b.go(page('/late.html', html(GLASS, head))); // for now nobody knows this motion, so the picture has nothing to move
+    const plain = await still(b);
+    if (asked.some(file => file.startsWith('ui/'))) fail(`downloaded ${asked}`);
+    await b.run(`import('${at}ui/lens.js').then(()=>1)`);
+    await until('the picture taken over', () => b.run("document.querySelector('svg').classList.contains('is-motion')"));
+    await until('the painter of the lens', () => asked.includes('ui/lens-paint.js'));
+    await until('glass in the picture', async () => await b.shot() !== plain);
+    threaded(b, await b.run(`import('${at}wingbeat.js').then(m=>m.stats())`));
+    asked.length = 0;
+    await check(b, page('/none.html', html(PICTURE, `${head}<script type="module" src="${at}ui/lens.js"></script>`)), { api: `${at}wingbeat.js` });
+    if (asked.includes('ui/lens-paint.js')) fail('downloaded although no picture has a lens');
+};
+TESTS['add-on: the lens looks the same painted in a worker, on the main thread and under names from an import map'] = async (b) => {
+    const seen = [];
+    const names = { painter: 'painter.0a1b2c', 'ui/lens-paint': 'ui/lens-paint.3d4e5f' };
+    for (const [from, to] of Object.entries(names)) page(`/wingbeat/${to}.js`, read(`dist/${from}.js`), { 'content-type': 'text/javascript' });
+    const map = `<script type="importmap">${JSON.stringify({ imports: Object.fromEntries(Object.entries(names).map(([from, to]) => [`/wingbeat/${from}.js`, `/wingbeat/${to}.js`])) })}</script>`;
+    for (const [name, worker, head] of [
+        ['a worker', true, ''],
+['the main thread', false, '<script>window.Worker=class{constructor(){throw new Error()}}</script>'], // as on a page that takes the engine from another domain
+        ['an import map', true, map],
+    ]) {
+        const stats = await check(b, page('/ways.html', html(GLASS, `${head}<script type="module" src="/wingbeat/ui/lens.js"></script>`)));
+        if (stats.worker !== worker) fail(`${name}: painted ${stats.worker ? 'in' : 'without'} a worker`);
+        seen.push([name, await still(b)]);
+    }
+    for (const [name, shot] of seen) if (shot !== seen[0][1]) fail(`it looks different: ${name}`);
+};
+TESTS['add-on: a lens led by the cursor goes with a mouse and with a finger, and then back'] = async (b) => {
+    await check(b, page('/lead.html', html(GLASS, '<script type="module" src="/wingbeat/ui/lens.js"></script>')));
+    const rest = await still(b);
+    const point = (kind, type, x, y) => b.run(`(document.elementFromPoint(${x},${y}).dispatchEvent(new PointerEvent('${kind}',{pointerType:'${type}',clientX:${x},clientY:${y},bubbles:true,composed:true})),1)`);
+    await point('pointermove', 'mouse', 100, 90);
+    const mouse = await still(b);
+    if (mouse === rest) fail('a mouse does not lead it');
+    await point('pointermove', 'mouse', 300, 200); await still(b);
+    await point('pointerdown', 'touch', 150, 120); await point('pointermove', 'touch', 100, 90);
+    if (await still(b) !== mouse) fail('under a finger it is somewhere else than under the cursor');
+    await point('pointerup', 'touch', 100, 90);
+    if (await still(b) !== rest) fail('it did not go back');
+};
 TESTS['the sizes in the README: a page downloads exactly the files counted there'] = async (b) => {
     const paper = '<rect width="400" height="300" fill="#123"/>';
     const move = (kind, more = '') => `<rect data-move="${kind}" ${more} width="400" height="300"/>`;
@@ -161,12 +209,13 @@ TESTS['the sizes in the README: a page downloads exactly the files counted there
         '… and `shape:`': [paper + shape],
         '… and `water`': [paper + move('water')],
         '… and `mesh`': [move('mesh')],
+        '… and the `lens`': [paper + move('lens')],
         Everything: [`<symbol id="map" viewBox="0 0 2 1"><rect width="2" height="1"/></symbol>${paper}${line}${shape}${['aurora', 'fog', 'water', 'swarm', 'fluid', 'snowflake'].map(kind => move(kind)).join('')}${move('globe', 'data-map="#map"')}${move('relief', 'data-map="#map"')}`],
         'Motions, when every picture has `data-motion="canvas"`': [paper + move('float'), move('float')],
     };
     for (const { name, files } of JSON.parse(read('docs/sizes.json')).pages) for (const inside of PICTURES[name] ?? fail(`no picture for "${name}"`)) {
         const at = fresh();
-        const to = page('/size.html', html(`<svg data-motion${name.includes('canvas') ? '="canvas"' : ''} viewBox="0 0 400 300" style="width:400px;display:block">${inside}</svg>`, `<script type="module" src="${at}wingbeat.js"></script>`));
+        const to = page('/size.html', html(`<svg data-motion${name.includes('canvas') ? '="canvas"' : ''} viewBox="0 0 400 300" style="width:400px;display:block">${inside}</svg>`, `<script type="module" src="${at}${name.includes('lens') ? 'ui/lens' : 'wingbeat'}.js"></script>`));
         await check(b, to, { api: `${at}wingbeat.js` }); await sleep(500);
         const [got, want] = [asked, files].map(list => [...new Set(list)].sort().join(' '));
         if (got !== want) fail(`${name}: downloaded ${got} instead of ${want}`);

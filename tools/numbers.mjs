@@ -15,7 +15,7 @@ const { extras } = await import('../src/painter.js');
 const at = path => new URL(`../${path}`, import.meta.url);
 const text = path => readFileSync(at(path), 'utf8');
 const known = (() => { try { return JSON.parse(text('docs/sizes.json')).files; } catch { return {}; } })();
-const files = Object.fromEntries(readdirSync(at('dist/')).sort().map((file) => {
+const files = Object.fromEntries(readdirSync(at('dist/'), { recursive: true }).filter(f => /\.\w+$/.test(f)).sort().map((file) => {
     const code = readFileSync(at(`dist/${file}`));
     const now = { bytes: code.length, gzip: gzipSync(code, { level: 9 }).length };
     // zlib compresses a little differently in different versions of Node and on different processors: the saved size stays when it is within 5%.
@@ -35,7 +35,8 @@ const pages = [
     ['… and `shape:`', '… i `shape:`', [...START, 'pixels.js', 'shape.js', ...js(extras(['shape']))]],
     ['… and `water`', '… i `water`', [...START, 'pixels.js', ...js(extras(['water']))]],
     ['… and `mesh`', '… i `mesh`', [...START, 'pixels.js', ...js(extras(['mesh']))]],
-    ['Everything', 'Wszystko', Object.keys(files).filter(f => f.endsWith('.js'))],
+    ['… and the `lens`', '… i soczewka `lens`', [...START, 'pixels.js', 'ui/lens.js', 'ui/lens-paint.js']],
+    ['Everything', 'Wszystko', Object.keys(files).filter(f => /^[^/]+\.js$/.test(f))], // without the add-ons
     ['Motions, when every picture has `data-motion="canvas"`', 'Ruchy, gdy każdy rysunek ma `data-motion="canvas"`', START],
 ].map(([name, pl, list]) => ({ name, pl, files: list, gzip: sum(list) }));
 const kB = n => (n / 1000).toFixed(1);
