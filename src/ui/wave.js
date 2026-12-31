@@ -24,14 +24,13 @@ const spoken = (seconds, lang) => {
 export default (box, options, { signal, calm }) => {
     const input = box.querySelector('input[type="range"]');
     if (!input) throw new Error('data-ui="wave" needs an <input type="range"> inside');
-    const { peaks = '50', for: name, format } = box.dataset;
-    const heights = peaks.trim().split(/[\s,]+/).map(Number);
+    const { for: name, format } = box.dataset;
     const sound = name ? document.querySelector(name) : null;
     if (name && !sound?.play) throw new Error(`data-for="${name}" of a wave leads to no <audio> or <video>`);
     box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"><svg><path/></svg><svg><path/></svg><i></i></div>');
     const own = box.lastElementChild;
     const on = (el, types, work) => { for (const type of types.split(' ')) el.addEventListener(type, work, { signal }); };
-    let wide = 0; // of the marks, in px
+    let [wide, tall] = [0, 0]; // the room for the marks, in px
     let at = 0; // where the handle is drawn, 0..1
     let held = false; // somebody has the pointer on it
     let fresh = false; // and has not moved it yet
@@ -67,23 +66,24 @@ export default (box, options, { signal, calm }) => {
         wait = setTimeout(() => requestAnimationFrame((now) => { if (signal.aborted) return; if (!held) hear(now); follow(); }), Math.min(500, 333 / Math.abs(speed) - 8));
     };
 
-    /** How high the sound is at a place between two peaks. */
-    const high = (at) => { const i = Math.max(0, Math.min(heights.length - 1, at)), from = Math.floor(i); return heights[from] + (heights[Math.ceil(i)] - heights[from]) * (i - from); };
     /** The marks: 2 px wide, 3 px apart, on whole pixels; each one as high as the loudest moment it stands for. */
-    const size = new ResizeObserver(([{ contentRect: { width, height } }]) => {
-        const count = Math.floor((width + 3) / 5);
+    const mark = () => {
+        const count = Math.floor((wide + 3) / 5);
         if (count < 2) return;
-        wide = width;
-        const from = Math.round((width - count * 5 + 3) / 2) + 1;
-        const spread = Math.max(0, heights.length / count - 1) / 2;
+        const peaks = (box.dataset.peaks || '50').trim().split(/[\s,]+/).map(Number);
+        const last = peaks.length - 1;
+        const high = (at) => { const i = Math.max(0, Math.min(last, at)), from = Math.floor(i); return peaks[from] + (peaks[Math.ceil(i)] - peaks[from]) * (i - from); };
+        const spread = Math.max(0, peaks.length / count - 1) / 2;
+        const from = Math.round((wide - count * 5 + 3) / 2) + 1;
         const marks = Array.from({ length: count }, (_, i) => {
-            const at = i * (heights.length - 1) / (count - 1);
-            const top = Math.max(high(at - spread), high(at + spread), ...heights.slice(Math.max(0, Math.ceil(at - spread)), Math.floor(at + spread) + 1));
-            const half = Math.max(0, top / 100 * (height / 2 - 2) - 1);
-            return `M${from + i * 5} ${(height / 2 - half).toFixed(1)}v${(2 * half + .01).toFixed(2)}`;
+            const at = i * last / (count - 1);
+            const top = Math.max(high(at - spread), high(at + spread), ...peaks.slice(Math.max(0, Math.ceil(at - spread)), Math.floor(at + spread) + 1));
+            const half = Math.max(0, top / 100 * (tall / 2 - 2) - 1);
+            return `M${from + i * 5} ${(tall / 2 - half).toFixed(1)}v${(2 * half + .01).toFixed(2)}`;
         }).join('');
         for (const path of own.querySelectorAll('path')) path.setAttribute('d', marks);
-    });
+    };
+    const size = new ResizeObserver(([{ contentRect: { width, height } }]) => { [wide, tall] = [width, height]; mark(); });
     size.observe(own.firstElementChild);
 
     on(input, 'pointerdown', () => { held = fresh = true; });
@@ -104,7 +104,7 @@ export default (box, options, { signal, calm }) => {
     } else show();
     say();
     return {
-        update: show,
+        update() { mark(); show(); },
         release() { size.disconnect(); clearTimeout(wait); },
         near(close) { near = close; if (sound) { if (close && !held && sound.duration) hear(); follow(); } },
     };
