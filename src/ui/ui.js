@@ -24,9 +24,10 @@
  *
  * An element adds one node of its own, at the end of the box, with the class wing-own and aria-hidden="true", and keeps its SVG in it: the engine puts
  * its canvas right after the SVG, so the canvas lands in there too. This file takes that node away: before an element is made, because a box copied
- * with innerHTML may hold an old one, and after release(). When a patch from a server has thrown it out, the element is made again. A box whose element
- * works has the class is-ui.
- * An error in these methods, also in a promise they give, is one warning in the console, and the native control works on without the picture.
+ * with innerHTML may hold an old one, and after release(). A box whose element works has the class is-ui.
+ * The element is made again when a patch or a framework has put another node in the place of ours or of the native control, or changed data-ui.
+ * An error while an element is made is one warning in the console, and the native control works on without the picture. An error in these methods, also
+ * in a promise they give, is one warning too.
  * Icons that are a plain SVG at rest and a scene only around the moment they move (copy, heart) share icon.js.
  */
 const FILES = { // whole addresses, so that bundlers, import maps and the tests see them
@@ -42,7 +43,9 @@ const FILES = { // whole addresses, so that bundlers, import maps and the tests 
 const ours = box => box.querySelectorAll(':scope > .wing-own');
 const root = document.documentElement;
 const files = {}; // name -> the promise of its file
-const live = new Map(); // box -> { stop, options, element, near, look, count of our nodes }; without an element while its file is on the way, and after an error
+const live = new Map(); // box -> { name, stop, options, element, near, look, held }; without an element while its file is on the way
+/** What an element holds on to: our nodes, the native controls, the picture of a lens. The pill looks after its items, the radios too, itself. */
+const parts = box => [...box.querySelectorAll(':scope > .wing-own, :is(input:not([type="radio"]), meter, progress):not(.wing-own *)'), ...(box.dataset.ui === 'lens' ? [box.querySelector('img, svg')] : [])];
 
 const told = new WeakSet();
 /** Something is wrong with a box: one warning, and the page goes on. */
@@ -91,19 +94,23 @@ function tell(box, text) {
 // ---------- elements ----------
 async function make(box, options = {}) {
     release(box);
-    const mine = { stop: new AbortController(), options };
-    live.set(box, mine); // also after a mistake, so that it is not tried again and again
+    const { ui: name } = box.dataset;
+    const mine = { name, stop: new AbortController(), options };
+    live.set(box, mine);
     try {
-        const name = box.dataset.ui;
         if (!Object.hasOwn(FILES, name)) throw new Error(`unknown data-ui="${name}" (known: ${Object.keys(FILES).join(', ')})`);
         const { default: element } = await (files[name] ??= FILES[name]()); // Safari gives the second of two import() of one file before the file has run
         if (live.get(box) !== mine) return; // it has left the page, or was made again, while the file was on the way
         mine.element = element(box, options, { signal: mine.stop.signal, say: (text) => { tell(box, text); }, engine, calm, look });
         mine.look = look(box);
-        mine.count = ours(box).length;
+        mine.held = parts(box);
         box.classList.add('is-ui');
+        page.observe(box, { attributeFilter: ['class'] });
         sight.observe(box);
-    } catch (problem) { hint(box, problem); }
+    } catch (problem) {
+        hint(box, problem);
+        if (live.get(box) === mine) release(box); // whatever it has done until then
+    }
     return mine.element && { update() { renew(box); } }; // not the element itself: the frame may make another one at any time
 }
 
@@ -159,19 +166,30 @@ const skin = new MutationObserver(recolour);
 /** Turbo and the like bring a new <body>. Watching the same one again changes nothing. */
 const watch = () => { for (const node of [root, document.body]) skin.observe(node, { attributes: true }); };
 
-const find = (node) => { for (const box of [node, ...node.querySelectorAll('[data-ui]')]) if (box.matches?.('[data-ui]') && !live.has(box)) make(box); };
-function start() {
-    find(document);
+const search = (node) => { for (const box of [node, ...node.querySelectorAll('[data-ui]')]) if (box.matches?.('[data-ui]:not(.wing-own *)') && !live.has(box)) make(box); };
+const times = new WeakMap(); // box -> how often it has been put right since the browser had time for something else
+/** Puts a box right. Somebody who undoes it every time gets his box back, otherwise the two of us would go on for ever. */
+const mend = (box, work) => {
+    const count = times.get(box) ?? 0;
+    times.set(box, count + 1);
+    setTimeout(() => { times.delete(box); });
+    if (count < 9) work(); else { hint(box, 'this box stays as it is: another script keeps changing it'); release(box); }
+};
+/** What happens to the page, before it is painted. */
+const page = new MutationObserver((list) => {
     watch();
-    new MutationObserver((list) => {
-        watch();
-        for (const box of live.keys()) if (!box.isConnected) release(box);
-        for (const { target, addedNodes } of list) {
-            for (const node of addedNodes) if (node.matches && node.isConnected) find(node);
-            const it = live.get(target);
-            if (it && ours(target).length < it.count) make(target, it.options);
-        }
-    }).observe(document, { childList: true, subtree: true });
+    for (const [box, it] of live) if (!box.isConnected) release(box); else if (it.held?.some(node => !box.contains(node))) mend(box, () => { make(box, it.options); });
+    for (const { target, addedNodes, attributeName: name } of list) {
+        // A framework that writes the whole class takes ours along.
+        if (name === 'class') { if (live.get(target)?.element && !target.matches('.is-ui')) mend(target, () => { target.classList.add('is-ui'); }); }
+        else if (name && live.get(target)?.name !== target.dataset.ui) { release(target); search(target); }
+        for (const node of addedNodes) if (node.matches && node.isConnected) search(node);
+    }
+});
+function start() {
+    search(document);
+    watch();
+    page.observe(document, { childList: true, subtree: true, attributeFilter: ['data-ui'] });
     for (const query of [LESS, ...MEDIA]) query.addEventListener('change', recolour);
     // A form that was reset has its old values back only after the event.
     document.addEventListener('reset', ({ target }) => { setTimeout(() => { for (const box of live.keys()) if (target.contains(box)) renew(box); }); });

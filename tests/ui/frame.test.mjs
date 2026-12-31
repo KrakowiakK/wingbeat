@@ -49,6 +49,13 @@ tests({
         const lines = t.logs();
         if (lines.length !== 1 || !/unknown data-ui="dail" \(known: copy, dial/.test(lines[0])) t.fail(`the console: ${lines}`);
     },
+    async 'an element that breaks while it is made leaves the box as the author wrote it'(t) {
+        await t.open('<p></p>');
+        await t.run(`(()=>{const home=document.createElement('div');home.innerHTML=${JSON.stringify(HEART)};window.box=home.firstElementChild;box.addEventListener=()=>{throw new Error('wingbeat: broken')};document.body.append(home)})()`);
+        await t.sleep(300);
+        const now = await t.run("[box.children.length,box.classList.contains('is-ui')].join()");
+        if (now !== '1,false' || t.logs().length !== 1) t.fail(`nodes in the box, the class: ${now}`);
+    },
     async 'without the file of the engine the native control works on'(t) {
         await t.open(DIAL, { engine: false }); await t.sleep(700);
         // The browser itself says that the file is missing; an element may add one line or be silent.
@@ -122,6 +129,50 @@ tests({
         const given = await t.run("second.mount(document.querySelector('label')).then(it=>typeof it?.update)");
         if (given !== 'function' || await t.run(own) !== 3) t.fail(`mount() of the second copy gave ${given}, and there are ${await t.run(own)} nodes instead of 3`);
         if (await t.run("performance.getEntriesByType('resource').filter(e=>/dist.ui.(copy|heart)/.test(e.name)).length")) t.fail('the second copy has brought its own elements');
+    },
+    async 'a control, or a node of ours, whose place another one of its kind has taken'(t) {
+        const pill = '<div data-ui="pill" role="tablist"><button role="tab" aria-selected="true"><svg width="9" height="9"></svg>Day</button><button role="tab">Week</button><label><input type="radio" name="r"></label></div>';
+        await t.open(`${HEART}${DIAL}<div data-ui="wave"><input type="range" aria-label="Volume"></div><figure data-ui="lens"><img alt="" width="90" height="60" src="/examples/ui/tiles.svg"></figure>${pill}`);
+        const fresh = "(()=>{const now=[...document.querySelectorAll('.wing-own:not(.wing-own *)')],old=window.nodes??[];window.nodes=now;return now.map(n=>(old.includes(n)?'':'new ')+n.parentNode.dataset.ui).join()})()";
+        const change = async (what, code, want) => { await t.run(fresh); await t.run(`(${code},1)`); await t.sleep(60); const got = await t.run(fresh); if (got !== want) t.fail(`${what}: ${got}`); };
+        await change('another control in every one', "document.querySelectorAll('input,img').forEach(e=>e.replaceWith(e.cloneNode()))", 'new heart,new dial,new wave,new lens,pill');
+        await t.click('[data-ui=heart]'); await t.until('the heart to hear its new control', FULL);
+        await change('a node of ours that is a copy of the old one', "document.querySelectorAll('.wing-own').forEach(e=>e.replaceWith(e.cloneNode(true)))", 'new heart,new dial,new wave,new lens,new pill');
+        await t.click('[data-ui=heart]'); await t.until('the heart to show it on its new node', `!${FULL}`);
+        await change('other items of the pill, which looks after them itself', "document.querySelector('[role=tab] svg').replaceWith(document.createElementNS('http://www.w3.org/2000/svg','svg')),document.querySelector('[data-ui=pill] label').replaceWith(document.createElement('label'))", 'heart,dial,wave,lens,pill');
+    },
+    async 'data-ui that is added to a box on the page, changed, or taken away'(t) {
+        await t.open('<div id="box"><input type="range" value="20" aria-label="Volume"></div>');
+        const now = "({name:[...box.classList].join(),own:box.querySelectorAll('.wing-own').length,texts:box.querySelectorAll('.wing-own text').length>0,handle:!!box.querySelector('.wing-own > i')})";
+        const look = async (what, want) => { await t.sleep(400); const got = JSON.stringify(Object.values(await t.run(now))); if (got !== want) t.fail(`${what}: ${got}`); };
+        await t.run("(box.dataset.ui='dial',1)"); await look('added', '["is-ui",1,true,false]');
+        await t.run("(window.node=box.querySelector('.wing-own'),box.dataset.ui='dial',1)"); await t.sleep(100);
+        if (!await t.run("node===box.querySelector('.wing-own')")) t.fail('the same name written again makes it again');
+        await t.run("(box.dataset.ui='wave',1)"); await look('another one', '["is-ui",1,false,true]');
+        await t.run("(box.removeAttribute('data-ui'),1)"); await look('taken away', '["",0,false,false]');
+    },
+    async 'a framework that writes the whole class attribute, also one that insists'(t) {
+        await t.open(HEART);
+        const wrote = name => t.run(`(async()=>{const box=document.querySelector('label');box.className='${name}';await new Promise(go=>requestAnimationFrame(go));return box.className})()`);
+        for (const name of ['one', 'two']) if (await wrote(name) !== `${name} is-ui`) t.fail(`before the next paint: ${await t.run("document.querySelector('label').className")}`);
+        // Somebody who insists on his own class, or throws out every node that is not his, gets the box as he wrote it, and the page does not hang.
+        for (const [first, undo, watched] of [["box.className='mine'", "if(box.className!=='mine')box.className='mine'", 'attributes'], ["box.querySelector('.wing-own').remove()", "box.querySelector('.wing-own')?.remove()", 'childList']]) {
+            await t.open(HEART);
+            await t.run(`(window.box=document.querySelector('label'),window.times=0,window.guard=new MutationObserver(()=>{times+=1;${undo}}),guard.observe(box,{${watched}:true}),${first},1)`);
+            await t.sleep(400);
+            const now = await t.run("[times<40,box.children.length,box.classList.contains('is-ui')].join()");
+            const lines = t.logs();
+            if (now !== 'true,1,false' || lines.length !== 1 || !/another script/.test(lines[0])) t.fail(`${watched}: ${now}; the console: ${lines}`);
+            await t.run(`(guard.disconnect(),${UI}.then(({mount})=>mount(box)))`);
+            await t.until('a picture again', "box.querySelector('.wing-icon')&&box.classList.contains('is-ui')");
+        }
+    },
+    async 'nothing inside a node of ours is taken for an element'(t) {
+        await t.open(HEART);
+        await t.run(`(()=>{const own=document.createElement('div');own.className='wing-own';own.innerHTML=${JSON.stringify(HEART)};document.body.append(own);own.append(document.querySelector('label').cloneNode(true));const inner=document.createElement('b');inner.dataset.ui='dail';own.append(inner)})()`);
+        await t.sleep(300);
+        if (await t.run("document.querySelectorAll('.is-ui').length") !== 2) t.fail(`${await t.run("document.querySelectorAll('.is-ui').length")} boxes with the class`); // one of them is the clone
+        if (await t.run("document.querySelectorAll('.wing-icon').length") !== 2) t.fail('an element in a node of ours');
     },
     async 'what mount() gave still works after the element was made again'(t) {
         await t.open(HEART);
