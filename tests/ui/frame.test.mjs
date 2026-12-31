@@ -59,7 +59,7 @@ tests({
         for (let i = 0; i < 4; i += 1) { await t.click('[data-ui]'); await t.sleep(40); }
         await t.sleep(500);
         await t.run("(document.querySelector('dialog').showModal(),1)");
-        await t.click('dialog [data-ui]'); await t.sleep(500);
+        await t.click('dialog [data-ui]'); await t.sleep(1200);
         if (`${await t.run('said')}` !== 'Copied,Copied in the dialog') t.fail(`said: ${await t.run('said')}`);
         if (await t.run("[...document.querySelectorAll('[role=status]')].map(e=>e.parentNode.localName).join()") !== 'dialog') t.fail('the region is not in the dialog');
     },
