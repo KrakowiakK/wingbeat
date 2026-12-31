@@ -6,7 +6,12 @@
     overflow-wrap: anywhere;
 }
 
-:where([data-ui="lens"]) > :is(img, svg) {
+:where([data-ui="lens"] > picture) {
+    display: contents;
+}
+
+:where([data-ui="lens"]) > :is(img, svg),
+:where([data-ui="lens"] > picture) > img {
     grid-area: 1 / 1 / 2 / 2;
     display: block;
     inline-size: 100%;

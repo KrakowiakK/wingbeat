@@ -112,13 +112,15 @@ tests({
         const img = `<img src="${photo}" alt="Lines" style="width:400px;height:240px;object-fit:cover;border-radius:30px">`;
         await t.open(`<figure>${img}</figure>`, { ui: false, css: 'figure{margin:0;width:400px}' });
         const plain = await t.shot('', { of: [24, 24, 400, 240] });
-        await t.open(`<figure data-ui="lens">${img}</figure>`, { css: 'figure{width:400px}' });
-        await t.ready(); await t.sleep(1000);
-        const now = await t.shot('lens-photo', { of: [24, 24, 400, 240] });
-        let off = 0;
-        for (let y = 0; y < 240; y += 1) for (let x = 0; x < 400; x += 1) if (Math.hypot(x - 200, y - 130) > 80) off += Math.max(...now.at(x, y).map((v, i) => Math.abs(v - plain.at(x, y)[i]))) > 60;
-        if (off > 120) t.fail(`${off} pixels beside the glass differ from the <img>`);
-        if (await t.run("document.querySelector('figure').firstElementChild.localName") !== 'img') t.fail('the <img> has moved');
+        for (const inside of [img, `<picture><source media="(min-width: 9000px)" srcset="/none.png">${img}</picture><figcaption>In a &lt;picture&gt;</figcaption>`]) {
+            await t.open(`<figure data-ui="lens">${inside}</figure>`, { css: 'figure{width:400px}' });
+            await t.ready(); await t.sleep(1000);
+            const now = await t.shot('lens-photo', { of: [24, 24, 400, 240] });
+            let off = 0;
+            for (let y = 0; y < 240; y += 1) for (let x = 0; x < 400; x += 1) if (Math.hypot(x - 200, y - 130) > 80) off += Math.max(...now.at(x, y).map((v, i) => Math.abs(v - plain.at(x, y)[i]))) > 60;
+            if (off > 120) t.fail(`${off} pixels beside the glass differ from the <img> (${inside.slice(1, 8)})`);
+        }
+        if (await t.run("document.querySelector('figure').firstElementChild.localName") !== 'picture') t.fail('the picture of the author has moved');
     },
     async 'a photo that gets another file: ours changes with it, and a file that is missing leaves the plain page'(t) {
         const plain = colour => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240"><rect width="400" height="240" fill="${colour}"/></svg>`)}`;
