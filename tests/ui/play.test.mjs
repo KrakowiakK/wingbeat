@@ -49,6 +49,15 @@ tests({
         if (!t.logs().some(line => line.startsWith('wingbeat ui:'))) t.fail('nothing in the console');
         t.b.logs.length = 0;
     },
+    async 'reduced motion: at once'(t) {
+        if (t.kind === 'firefox') return; // no media() there
+        await t.media({ calm: true });
+        await t.open(`<button type="button" data-ui="play" aria-pressed="false" aria-label="Play" ${SWITCH}></button>`);
+        const times = await t.run("['::before','::after'].map(part=>getComputedStyle(document.querySelector('button'),part).transitionDuration)");
+        await t.media({});
+        if (`${times}` !== '0s,0s') t.fail(`the halves take ${times}`);
+    },
+    // The last one: WebKit without a window often cannot leave a page whose sound was started with a key, also a page without anything of ours.
     async 'keys, a text for a name, before the script a place without a button'(t) {
         await t.open(`${player(1).replace('aria-label="Play" ></button>', '>Play</button>')}${tones(9)}`, { ui: false });
         const [w, h, seen] = await t.run("(()=>{const b=document.querySelector('button'),r=b.getBoundingClientRect();return [r.width,r.height,getComputedStyle(b).visibility]})()");
@@ -57,13 +66,5 @@ tests({
         await t.open(`${player(1)}${tones(9)}`);
         await t.key('Tab'); await t.key(' '); await t.until('the sound', '!s1.paused');
         await t.key('Enter'); await t.until('the pause', 's1.paused');
-    },
-    async 'reduced motion: at once'(t) {
-        if (t.kind === 'firefox') return; // no media() there
-        await t.media({ calm: true });
-        await t.open(`<button type="button" data-ui="play" aria-pressed="false" aria-label="Play" ${SWITCH}></button>`);
-        const times = await t.run("['::before','::after'].map(part=>getComputedStyle(document.querySelector('button'),part).transitionDuration)");
-        await t.media({});
-        if (`${times}` !== '0s,0s') t.fail(`the halves take ${times}`);
     },
 });
