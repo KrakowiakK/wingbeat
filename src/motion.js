@@ -2245,12 +2245,14 @@ class Scene {
             }
             Object.assign(this, { pixels, glued });
             const fresh = !this.canvas;
-            if (fresh) this.since = job;
+            this.since = job;
             this.canvas ||= Object.assign(document.createElement('canvas'), { className: 'motion-layer', ariaHidden: 'true', width: area.w, height: area.h });
             seat(this.canvas, area);
             // Until the swap the SVG or the previous layers are still visible, and two translucent images on top of each other shine stronger. Barely
-            // visible rather than hidden: otherwise an empty space would flash at the moment of the swap.
-            if (fresh && (!pixels || this.old.length)) for (const el of [this.canvas, this.image]) if (el) el.style.opacity = .01;
+            // visible rather than hidden: otherwise an empty space would flash at the moment of the swap. The same goes for a canvas with the
+            // previous build that nobody has shown yet.
+            if (fresh ? !pixels || this.old.length : css.opacity !== '0') this.canvas.style.opacity = .01;
+            if (still) still.image.style.opacity = this.canvas.style.opacity;
             for (const p of pieces) p.pane = panes.indexOf(views(p)[0]);
             const glass = panes.map((o) => { const { alpha, x, y, w, h, sx, sy, sw, sh } = o; return { up: panes.indexOf(views({ pane: o.up })[0]), alpha, x, y, w, h, sx, sy, sw, sh }; });
             if (this.onMain) for (const n of nodes) if (custom[n.kind]) n.move = custom[n.kind](n);
@@ -2265,6 +2267,11 @@ class Scene {
             this.scrolled = this.scrolls ? this.progress() : 0;
             const grown = pieces.find(p => p.fx === 'snowflake')?.every * 99 || 0; // what may not move from the start shows a finished crystal
             const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.flatMap(p => [p.fx, p.draw && 'draw', p.morph && 'shape'])), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, leads: { ...numbers.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still ?? grown), past };
+            // The news of the first frame may be about an earlier build. It counts when that one has the same place and the same files, so there is
+            // nothing to wait for: a page that reports a change in every frame is always one build ahead of the news.
+            const { kit } = this;
+            this.kit = JSON.stringify([area, data.extras]);
+            if (fresh || kit !== this.kit) this.first = job;
             // A painter in the main thread shows the first frame before tell() returns, so reveal() has to know all this already.
             this.aside = still ? still.area.w * still.area.h * 4 : 0;
             this.pixelCount = full.w * full.h;
@@ -2316,11 +2323,11 @@ class Scene {
     /** The first frame of the painter is on the screen: only now do we hide the SVG, so nothing flashes. */
     reveal(job, bytes) {
         const { canvas, svg } = this;
-        if (!canvas || job < this.since) return; // a message about the previous canvas
+        if (job < this.first) return; // a message about another picture
         this.weight = bytes + this.aside;
         this.dear = this.weight / this.pixelCount;
         const swap = () => {
-            if (canvas !== this.canvas) return;
+            if (job < this.first) return;
             for (const el of [canvas, this.image]) if (el) el.style.opacity = '';
             this.sweep();
             svg.classList.add('is-motion');
@@ -2395,7 +2402,7 @@ class Scene {
 
     /** kept: the painter still holds the scene and is only waiting for a new canvas. */
     clear(kept = false) {
-        this.job += 1;
+        this.first = this.since = this.job += 1;
         this.lay(null);
         if (!kept) this.tell?.({ do: 'drop', id: this.id });
         this.sweep();

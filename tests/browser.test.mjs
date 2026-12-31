@@ -2804,6 +2804,25 @@ const TESTS = {
             if (await b.run('api.stats().then(s=>s.scenes)') !== left) fail(`${what}: wrong number of scenes`);
         }
     },
+    async 'the first frame of an earlier build does not show the layers of the next one'(b) {
+        const picture = (back, more = '') => `<rect x="-9" y="-9" width="420" height="320" fill="${back}"/>${FLOAT}${more}`;
+        slow.add('/motion/draw.js');
+        try {
+            await start(b, `<div class="box"><svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px">${picture('#0a1020')}</svg></div>`);
+            // The news of the first frame waits until the page has sent the next build.
+            await b.run("(()=>{const W=Worker;window.sent=0;window.Worker=class extends W{postMessage(m,t){super.postMessage(m,t);if(m.do==='scene'&&(sent+=1)===2)late.splice(0).forEach(f=>f())}set onmessage(f){super.onmessage=e=>{if(e.data.shown&&sent<2)late.push(()=>f(e));else f(e)}}};window.late=[]})()");
+            await load(b);
+            for (let i = 0; i < 100 && !await b.run('late.length'); i += 1) await sleep(50);
+            await b.run(`(document.querySelector('svg').innerHTML=${JSON.stringify(picture('#e00', '<path data-move="keys" data-keys="0 linear; 100" data-draw d="M100 250H300" stroke="#0a5" stroke-width="9"/>'))},api.refresh(),1)`);
+            for (let i = 0; i < 100 && await b.run('sent<2'); i += 1) await sleep(50);
+            await sleep(200);
+            if (await b.run("document.querySelectorAll('.is-motion').length")) fail('the second build shows before it is painted');
+            await expect(b, 'before the second build is painted', [300, 150, RED], [20, 20, RED]);
+            await staged(b); await sleep(200);
+            await expect(b, 'the second build', [300, 150, RED], [20, 20, RED], [90, 90, YELLOW]);
+            quiet(b);
+        } finally { slow.delete('/motion/draw.js'); }
+    },
     async 'stats() counts ordinary canvases too, also the smallest'(b) {
         const icon = '<svg data-motion viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M4 13l5 5L20 6" fill="none" stroke="#123" stroke-width="2" data-move="float" data-by="2"/></svg>';
         const total = async (n) => { await start(b, `<div class="box">${icon.repeat(n)}</div>`); await load(b); await staged(b, n); return (await b.run('api.stats()')).megabytes; };
