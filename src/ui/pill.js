@@ -38,7 +38,7 @@ export default (box, options, { signal, calm }) => {
     /** One step of a spring without swinging, exact for any time between two frames. */
     const step = (now) => {
         if (!own.isConnected) return;
-        const time = Math.min(.05, (now - last) / 1000);
+        const time = Math.max(0, Math.min(.05, (now - last) / 1000)); // in Firefox the clock of the frames sometimes goes back a little
         last = now;
         for (const edge of edges) {
             const way = edge.at - edge.to;

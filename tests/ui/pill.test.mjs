@@ -36,6 +36,14 @@ tests({
         await t.run('(writes=0,1)'); await t.sleep(400);
         if (await t.run('writes')) t.fail(`${await t.run('writes')} changes at rest`);
     },
+    async 'a clock of the frames that goes back a little, as in Firefox: the marker does not'(t) {
+        await t.open(`${nav()}${ROUTER}`, { head: '<script>{const frame=requestAnimationFrame;let i=0;window.requestAnimationFrame=work=>frame(now=>work(now-(i++%3===1?25:0)))}</script>' });
+        await t.run("(window.seen=[],new MutationObserver(()=>{seen.push(parseFloat(document.querySelector('.wing-own>i').style.left))}).observe(document.querySelector('.wing-own>i'),{attributes:true}),1)");
+        await t.click('a:nth-child(3)'); await there(t, 'a:nth-child(3)');
+        const seen = await t.run('seen');
+        const back = seen.findIndex((at, i) => at < seen[i - 1] - .01);
+        if (seen.length < 5 || back > 0) t.fail(`from ${seen[back - 1]} to ${seen[back]}`);
+    },
     async 'turned back on the way it keeps its speed, and the second row is cut where the marker is'(t) {
         await t.open(`${nav()}${ROUTER}`);
         await t.run("(window.seen=[],(function look(){const [cap,row]=document.querySelector('.wing-own').children;const r=cap.getBoundingClientRect(),z=row.getBoundingClientRect();const cut=getComputedStyle(row).clipPath;seen.push([r.left-z.left,r.right-z.left,cut]);requestAnimationFrame(look)})(),1)");
