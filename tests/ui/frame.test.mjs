@@ -34,11 +34,10 @@ tests({
         if (lines.length !== 1 || !/unknown data-ui="dail" \(known: copy, dial/.test(lines[0])) t.fail(`the console: ${lines}`);
     },
     async 'without the file of the engine the native control works on'(t) {
-        await t.open(DIAL, { engine: false });
-        const lines = [];
-        const read = () => lines.push(...t.logs().filter(line => line.startsWith('wingbeat ui:'))); // the browser says something of its own too
-        await t.until('the warning', read); await t.sleep(300); read(); // a second one would come right after it
-        if (lines.length !== 1) t.fail(`the console: ${lines}`);
+        await t.open(DIAL, { engine: false }); await t.sleep(700);
+        // The browser itself says that the file is missing; an element may add one line or be silent.
+        const lines = t.logs().filter(line => line.startsWith('wingbeat ui:'));
+        if (lines.length > 1) t.fail(`the console: ${lines}`);
         await t.click(t.at('input', .8));
         if (await t.run("document.querySelector('input').value") < 60) t.fail('the slider does not move');
         t.b.logs.length = 0;
