@@ -109,7 +109,9 @@ export default (box, options, page) => {
         const detail = { wait: (job) => { jobs.push(job); } };
         let why = new Error('nothing to copy, give data-text, data-copy="#id" or a <pre> beside the button');
         try { detail.text = source(box, find); } catch (problem) { why = problem; } // no selector; the page may still give a text
-        if (!tell('run', detail)) {
+        const go = tell('run', detail);
+        if (signal.aborted) return; // the page has made the button again
+        if (!go) {
             if (state !== 'idle') show('idle');
             return;
         }

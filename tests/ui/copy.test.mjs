@@ -343,4 +343,23 @@ tests({
         await t.run("(document.querySelector('#b3').addEventListener('ui:run',e=>{e.detail.text='of a script'}),1)");
         await t.click('#b3'); await t.until('done, because the page gave a text', `${state('#b3')}==='done'`);
     },
+    async 'a button that the page makes again in ui:run: the old one does nothing more'(t) {
+        await t.open(button('id="x"'), { head: HEAD });
+        await t.run("import('/wingbeat/ui/ui.js').then(({mount})=>{document.querySelector('#x').addEventListener('ui:run',e=>{e.detail.wait(new Promise(()=>{}));mount(e.target)},{once:true})})");
+        await t.click('#x'); await t.sleep(1700);
+        if (await t.run(state()) !== 'idle' || (await t.run('said')).length) t.fail(`${await t.run(state())}, said: ${await t.run('said')}`);
+        await t.run("(document.querySelector('#x').dataset.text='x',1)");
+        await t.click('#x'); await t.until('the new one to work', "copied.length===1&&document.querySelector('.is-scene')"); // the next page would hear of a file that was still on the way
+    },
+    async 'a page that is stopped in the middle of a job: nothing goes on behind the picture'(t) {
+        await t.open(button('data-job="-1"'), { head: `${HEAD}<script>window.beats=0;const wait=setTimeout;window.setTimeout=(work,ms,...rest)=>wait(()=>{if(ms===120)beats+=1;work(...rest)},ms)</script>` });
+        const beats = async () => { await t.sleep(200); await t.run('(window.beats=0,1)'); await t.sleep(800); return t.run('beats'); };
+        await t.click('button'); await t.until('a spinner', `${state()}==='busy'&&document.querySelector('.is-scene')`);
+        if (await beats() < 3) t.fail('the spinner is not led'); // so the test sees what it wants to see
+        await t.run("(document.documentElement.style.setProperty('--ui-accent','#00f'),1)"); await t.until('another scene', "document.querySelector('.is-scene')"); await t.sleep(300);
+        const once = await beats();
+        if (once > 7) t.fail(`${once} calls in 0.8 s: the spinner of the old scene goes on beside the new one`);
+        await t.run("(document.documentElement.classList.add('motion-paused'),1)"); await t.until('no scene', "!document.querySelector('.is-scene')");
+        if (await beats()) t.fail('the spinner turns on without a scene');
+    },
 });

@@ -80,12 +80,13 @@ export function motion(box, it, body, texts, signal) {
     signal.addEventListener('abort', stop);
     const lead = (to, time) => { it.core.lead(it.svg, to, { time }); };
     const angle = () => { const t = (performance.now() - since) / 1000; return from + t / LAP * (1 - Math.exp(-CHASE * t)); };
-    /** The number runs ahead of the spinner by a constant way, so the painter turns it evenly, and it glides on when the page has no time for us. */
+    /** The number runs ahead of the spinner by a constant way, so the painter turns it evenly, and it glides on when the page has no time for us. Ends with the scene. */
     const push = () => {
+        if (!it.ready) return;
         lead({ turn: from + ((performance.now() - since) / 1000 + 2 / CHASE) / LAP }, 2);
         later(push, 120);
     };
-    const spin = (at) => { [from, since] = [at, performance.now()]; push(); };
+    const spin = (at) => { stop(); [from, since] = [at, performance.now()]; push(); };
     /** Every node goes on from where the eye sees it. The icon leads; the text that comes and the one that goes move along with it. */
     const glide = (change) => {
         const side = getComputedStyle(box).direction === 'rtl' ? 'right' : 'left';
