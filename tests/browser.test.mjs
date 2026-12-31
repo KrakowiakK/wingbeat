@@ -2695,6 +2695,20 @@ const TESTS = {
             await expect(b, name, [375, 225, NIGHT], [255, 405, GREEN], [30, 405, NIGHT]);
         }
     },
+    async 'a picture stopped where it is stands there also after its worker has failed'(b) {
+        for (const away of [false]) {
+            await start(b, dark('<rect y="40" width="20" height="20" fill="#fd0" data-move="keys" data-every="100" data-keys="0 linear; 100 x:4000"/>'));
+            await b.run('(()=>{const W=Worker;window.crew=[];window.Worker=class extends W{constructor(...a){super(...a);crew.push(this)}}})()');
+            await load(b); await staged(b);
+            await b.run("(window.svg=document.querySelector('svg'),window.box=svg.parentElement,api.seek(svg,5),api.seek(svg,false),1)"); await sleep(400);
+            await b.run('(api.seek(svg),1)'); await b.run('api.stats()'); await sleep(150);
+            const before = await b.shot();
+            await b.run(`(${away} && box.remove(),crew.forEach(w=>w.onerror(new Event('error'))),1)`); await sleep(300);
+            await b.run('(document.body.append(box),1)'); await staged(b); await b.run('api.stats()'); await sleep(200);
+            if ((await b.run('api.stats()')).worker) fail('the workers are still there');
+            await near(b, before, await b.shot(), .05, .0005, `after the failure${away ? ' and the return' : ''}`);
+        }
+    },
     async 'stats() counts ordinary canvases too, also the smallest'(b) {
         const icon = '<svg data-motion viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M4 13l5 5L20 6" fill="none" stroke="#123" stroke-width="2" data-move="float" data-by="2"/></svg>';
         const total = async (n) => { await start(b, `<div class="box">${icon.repeat(n)}</div>`); await load(b); await staged(b, n); return (await b.run('api.stats()')).megabytes; };

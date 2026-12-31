@@ -37,7 +37,7 @@ const custom = { __proto__: null }; // the page's own motions; without a prototy
 const grounds = new WeakMap(); // svg -> function that paints what lies under it on the page
 const signals = new WeakMap(); // svg -> { name: whether the last signal went forward }: a scene built later, or rebuilt, starts from where that signal ends
 const numbers = new WeakMap(); // svg -> { name: the number the page has set }, for the same reason
-const holds = new WeakMap(); // svg -> the second at which seek() holds it, for the same reason
+const holds = new WeakMap(); // svg -> the second at which seek() holds it, for the same reason; null: where it is, until the painter says which one that is
 let ids = 0;
 let level = -1;
 let paused = false;
@@ -1795,7 +1795,6 @@ class Scene {
     constructor(svg, far, folded) {
         this.svg = svg;
         this.id = ids += 1;
-        this.held = holds.get(svg);
         this.job = 0;
         this.spoiled = 0; // how many builds in a row the page has spoiled with a change
         this.near = false;
@@ -2267,7 +2266,7 @@ class Scene {
             sent = true;
             this.spoiled = 0;
             for (const message of late) painter(...message);
-            if (this.held !== undefined) this.freeze(this.held);
+            if (holds.get(svg) !== undefined) this.freeze(holds.get(svg));
             if (job !== this.job) return; // the page's own motion crashed on this first frame
             (this.image || svg).after(this.canvas);
             // Columns, a link inside a line, display: contents: left and top do not count the same everywhere. We correct by as much as the layer
@@ -2300,8 +2299,8 @@ class Scene {
         }
     }
 
-    /** held: undefined when the picture moves, null when it stands at the current moment and the painter has not yet said at which second that is. */
-    freeze(time) { ask(this.tell, { do: 'seek', id: this.id, time }).then((at) => { if (this.held === null) this.held = at; }, () => {}); }
+    /** The answer says at which second the picture stands: whoever builds it anew, also without this scene and its painter, begins there. */
+    freeze(time) { ask(this.tell, { do: 'seek', id: this.id, time }).then((at) => { if (holds.get(this.svg) === null) holds.set(this.svg, at); }, () => {}); }
 
     /** Only the SVG remains, still, until someone calls refresh(). */
     fail() { this.clear(); this.svg.classList.remove('is-waiting'); this.svg.classList.add('is-shown'); this.failed = true; }
@@ -2406,7 +2405,6 @@ class Scene {
      * an observer that lives as long as the picture itself.
      */
     leave() {
-        holds.set(this.svg, this.held);
         this.stop();
         new ResizeObserver(([{ target }], me) => { if (target.isConnected) { me.disconnect(); setTimeout(scan); } }).observe(this.svg);
     }
@@ -2624,9 +2622,7 @@ function hold(on) {
 export const seek = (svg, time = null) => {
     if (!svg) return;
     const s = scenes.get(svg);
-    const held = time === false ? undefined : time;
-    holds.set(svg, held);
-    if (s) s.held = held; // also for a scene that is yet to be built
+    holds.set(svg, time === false ? undefined : time); // also for a scene that is yet to be built
     if (s?.tell) s.freeze(time);
     return s?.pixels;
 };
