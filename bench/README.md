@@ -89,7 +89,7 @@ node over-time.mjs firefox --density 2 --pages wingbeat-character,css-character 
 | `large` | three large, slow surfaces with gradients | many pixels |
 | `still` | 460 shapes that stand still and one small motion | whether you pay for what does not move |
 | `line` | eight strokes that draw themselves (trim path) | strokes |
-| `morph` | one outline changes into another | **Wingbeat cannot do it and does not take part** |
+| `morph` | one outline changes into another | **Wingbeat 0.1.0 could not do it and does not take part**; `shape:`, added later, has no page here yet |
 | `parallax` | five full, rich layers slide at different speeds | almost the whole frame changes all the time |
 
 Between keyframes the motion is always x²(3−2x), which is exactly `cubic-bezier(1/3, 0, 2/3, 1)`. Lottie gets this curve as the handles of its keyframes, CSS as `animation-timing-function`, Rive as its interpolator, Wingbeat has it built in, and PixiJS computes the formula. Where a phase shift cuts a step in two, the part is still a cubic curve, so Lottie and Rive have it exactly too.

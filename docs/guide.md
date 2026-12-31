@@ -4,7 +4,7 @@ You draw a plain SVG and add attributes. The engine turns the picture into bitma
 
 - [Setting up](#setting-up)
 - [First animation](#first-animation)
-- [Motions](#motions): [keyframes](#keyframes-data-keys), [one after another](#one-after-another-data-each), [drawing itself](#drawing-itself-data-draw)
+- [Motions](#motions): [keyframes](#keyframes-data-keys), [one after another](#one-after-another-data-each), [drawing itself](#drawing-itself-data-draw), [turning into another shape](#turning-into-another-shape-shape)
 - [Signals, entrances, states](#signals-entrances-states) and the [JavaScript API](#javascript-api)
 - [Text and photos](#text-and-photos)
 - [Windows, light and shade](#windows-light-and-shade)
@@ -87,7 +87,7 @@ There is no build step and nothing to configure. The engine finds every `<svg da
 
 **Particles.** The distance, width and direction in `particles` and `burst` are counted in the coordinates of the whole picture: a scaled or rotated group changes the pattern of the particle, not how far and which way they fly. A negative `data-by` in `burst` gathers the sparks to the centre: `data-from="130" data-by="-120"`.
 
-**Sharpness of what rotates.** On an ordinary screen, whatever rotates or grows gets a second bitmap, twice as dense, because otherwise it looks soft. The whole motion is painted from it; rest and plain shifts are painted from the first one. These do not get it: `particles`, `burst`, `wave`, `data-draw`, motions of your own from `addMove`, elements larger than 250,000 pixels (500×500), and those with their own `data-density` (so `data-density="1"` switches the extra bitmap and its memory off). All second bitmaps of a scene may take up 16 MB together; above that the largest elements go without. Soft glows gain nothing from it, so in a scene with a full background they do not get it. On a transparent canvas they do and only take up space, so give them `data-density="1"` there.
+**Sharpness of what rotates.** On an ordinary screen, whatever rotates or grows gets a second bitmap, twice as dense, because otherwise it looks soft. The whole motion is painted from it; rest and plain shifts are painted from the first one. These do not get it: `particles`, `burst`, `wave`, `data-draw`, `shape:`, motions of your own from `addMove`, elements larger than 250,000 pixels (500×500), and those with their own `data-density` (so `data-density="1"` switches the extra bitmap and its memory off). All second bitmaps of a scene may take up 16 MB together; above that the largest elements go without. Soft glows gain nothing from it, so in a scene with a full background they do not get it. On a transparent canvas they do and only take up space, so give them `data-density="1"` there.
 
 **A gust.** `<svg data-motion data-gust="14">`: every 14 s all `sway` and `wave` motions swing up to 2.6 times harder. It starts on the left in the first fifth of the period, reaches the right at most 2 s later and lasts up to 5 s. Whatever should break loose then gets `keys` with the same `data-every`.
 
@@ -97,7 +97,7 @@ There is no build step and nothing to configure. The engine finds every `<svg da
 
 `"0 alpha:0; 40 y:-20 s:1.2 ease-out; 100"`: a percentage of the time, values, and the curve of the stretch that starts here. **A value you leave out is as drawn in the picture, not as in the previous keyframe**: repeat what should stay. Put values with separate rhythms on a group inside a group, for example `x` outside and `y` inside.
 
-- **Values:** `x`, `y`, `turn` (degrees), `s`, `sx`, `sy` (scale), `alpha`, `draw` and `wipe` ([below](#drawing-itself-data-draw)), `at` (only in `path`: the place on the path in per cent), `time:1.5` (in `cue`: the group gains a second and a half of motion, so it speeds up for a moment).
+- **Values:** `x`, `y`, `turn` (degrees), `s`, `sx`, `sy` (scale), `alpha`, `draw` and `wipe` ([below](#drawing-itself-data-draw)), `shape:#id` ([below](#turning-into-another-shape-shape)), `at` (only in `path`: the place on the path in per cent), `time:1.5` (in `cue`: the group gains a second and a half of motion, so it speeds up for a moment).
 - **Curves:** `ease` (the default), `linear`, `ease-in`, `ease-out`, `back` (overshoots the target and returns), `bounce`, `step` (stands still until the next keyframe).
 - **A different curve for one value**, after a slash. A thrown ball: `"0 y:0/ease-out x:0/linear; 50 y:-150/ease-in x:100/linear; 100 x:200"`.
 - **The timetable of a flight:** `data-move="path" data-keys="0 at:0; 40 at:50; 60 at:50; 100 at:100"` stops halfway. Such a flight does not fade at its ends by itself.
@@ -118,6 +118,31 @@ An addition to `cue`, `scroll` or `keys`:
 | `data-draw="noise"` | in patches |
 
 Without keyframes it goes from 0 to 100%. In keyframes `draw` says how far it is drawn, and `wipe` how far it is erased from the start. A pulse that runs along a line: `"0 linear draw:0; 40 linear draw:40 wipe:0; 100 draw:100 wipe:100"`. Such an element is one bitmap: motion inside it is skipped, and a huge thin line takes as much memory as its whole box. Leave at least two stroke widths between neighbouring threads of the same line, otherwise its edge frays while it is being drawn.
+
+### Turning into another shape: `shape:`
+
+A keyframe with `shape:#id` gives the element the outline of another one. It works in `keys`, `cue`, `scroll` and `path`, together with all the other values.
+
+```html
+<svg data-motion viewBox="0 0 800 300">
+    <defs>
+        <path id="star" d="M400 40L427 113 505 116 444 164 465 239 400 196 335 239 356 164 295 116 373 113z"/>
+        <rect id="tile" x="310" y="60" width="180" height="180" rx="30"/>
+    </defs>
+    <rect width="800" height="300" fill="#191a2e"/>
+    <circle data-move="keys" data-every="6" data-keys="0; 15 back; 35 shape:#star; 50 shape:#star back; 70 shape:#tile; 85 shape:#tile; 100" cx="400" cy="150" r="95" fill="#ffd166"/>
+</svg>
+```
+
+- **Both are** a `<path>`, `<rect>`, `<circle>`, `<ellipse>`, `<line>`, `<polyline>` or `<polygon>`. Put the other one in `<defs>` and draw it in the place where it should appear, in the coordinates of the element. Its own `transform` counts; its colours, its stroke and the groups around it do not.
+- **A keyframe without `shape:` has the element's own outline**, so repeat `shape:#id` as long as the new one should stay.
+- **Which point goes where.** When both outlines have the same commands in the same order (relative or absolute, `H` and `V` count as `L`), every point goes to its counterpart, as with `d: path()` in CSS. Otherwise the engine pairs them by itself: holes with holes, corners with corners, symmetrical shapes symmetrically, the points of a chart straight up and down. Whatever is left over grows from a point or shrinks to one. Where the way between two outlines does not look right (two letters, for example, sometimes cross themselves), write both with the same commands.
+- **The colours stay in place, only the outline moves.** A gradient, a pattern and a mask go by the frame of the element's own shape. When the other one is larger, give them `userSpaceOnUse`, because a mask ends a little beyond that frame.
+- **A chart:** its line, the area under it and its points can follow one signal: `play(svg, 'new')` with `data-cue="new"`, and back with `play(svg, 'new', { back: true })`.
+- **What does not work:** `data-each`, groups, texts and `<use>`: give `data-move` to the shape itself. Dashes, markers, `vector-effect`, `data-draw` and a `filter` (also of a group around it) are left out of such an element, and the console says so. While `alpha` changes on an element with both a fill and a stroke, the fill shows through the inner half of the stroke; a constant `opacity` is as it should be.
+- **What it costs.** Only the places where the outline moves are painted anew. A shape that turns or grows at the same time is painted whole, and that takes several times more, so let large ones only move and change.
+
+Icons that answer a click, a loop, a chart and a landscape that turns into a town: `examples/shapes.html` in the repository.
 
 ## Signals, entrances, states
 
@@ -256,6 +281,7 @@ The first three links are for every picture (`data-motion="canvas"` does without
 | `snowflake` | `fields.js`, `snowflake.js` |
 | `water`, `globe`, `relief` | `water.js`, `globe.js`, `relief.js` |
 | `data-draw` | `draw.js` |
+| `shape:` in `data-keys` | `shape.js`, `morph.js` |
 
 From opening a page with one `aurora` scene to its `motion:ready` event, with an empty cache:
 
@@ -513,7 +539,7 @@ if (document.documentElement.classList.contains('fx-slow')) unveil(card, { color
 ## Limitations
 
 - **Safari has been checked only through Playwright's WebKit, and a weak laptop and a phone not at all**: the thresholds of the quality levels come from a fast Mac.
-- Morphing one shape into another is not supported: the engine moves, bends and uncovers bitmaps. `<animate>` is ignored.
+- [`shape:`](#turning-into-another-shape-shape) changes the outline of a single shape, not of a text, a photo or a group. `<animate>` is ignored.
 - A module that imports the engine statically usually starts after `DOMContentLoaded`, because the engine asks a worker about the graphics card and waits for the answer (`await` at the end of `motion.js`). Do not wait for that event in it, or load the engine with `import()`. In return the right level and the `fx-slow` class are known at once.
 - Firefox with `privacy.resistFingerprinting` (Tor Browser and LibreWolf work this way; checked in an ordinary Firefox with this setting) returns random stripes instead of the pixels of a canvas. The engine checks this at the start and reads nothing there: the background of the scene lies on a canvas of its own, the motions are the same, the special effects stand still, and an element with `data-draw` shows whole at once. `poster()` rejects its promise: leave the canvas itself or a CSS background.
 - Markers and the shape of a path (`d`) work as attributes, not from a CSS rule. `vector-effect` depends on the size on screen, so it is not supported.

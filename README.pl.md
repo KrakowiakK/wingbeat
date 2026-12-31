@@ -37,6 +37,7 @@ Gdy coś się rusza w SVG, przeglądarka co klatkę rysuje to miejsce od nowa, r
 - **Ruchy:** `float`, `sway`, `spin`, `pulse`, `glow`, `blink`, `orbit`, `path`, `follow` (patrzy za kursorem), `wave`, `particles`, `burst`, `frames`.
 - **Własne klatki kluczowe** w pętli, na sygnał albo prowadzone przewijaniem: `data-keys="0 y:40 alpha:0 back; 100"`.
 - **Linie, które rysują się same**, napisy wchodzące litera po literze, wejścia, gdy rysunek pojawia się na ekranie, stany.
+- **Kształty, które przechodzą jeden w drugi:** `shape:#star` w klatce kluczowej, także gdy oba kontury mają różne polecenia.
 - **Efekty specjalne**, wszystkie na procesorze: płynący gradient, woda z odbiciem, zorza, mgła, obracająca się planeta, rój punktów, płyn mieszany kursorem, oświetlony relief, płatek śniegu, który rośnie komórka po komórce.
 - **Małe API:** `play`, `pause`, `seek`, `refresh`, `addMove` i kilka innych.
 
@@ -84,7 +85,7 @@ Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na po
 Siedem scen, każda zbudowana własnymi środkami danej biblioteki, w Chrome 159 i Firefoksie 162 bez karty graficznej, na MacBooku z M4 Max. Pomiar przeprowadził autor Wingbeat. Skrypty, ustawienia każdej biblioteki i każda pojedyncza wizyta są w [`bench/`](bench/).
 
 - **Gdzie wygrywa.** Sześć scen, dwie przeglądarki i dwie gęstości ekranu dają 24 porównania. W 20 z nich Wingbeat wykonał najmniej pracy, a w 14 był pierwszy w każdej z pięciu serii. Różnica jest największa, gdy przesuwa się cały obraz (następny w kolejności potrzebował 1,6 do 3,2 raza więcej) i gdy rysuje się kreska (1,6 do 2,3 raza).
-- **Gdzie przegrywa.** Gdy prawie nic się nie rusza, CSS wykonał w Chrome o około jedną czwartą mniej pracy. W tłumie w Chrome na ekranie 1× PixiJS jest o kilka procent tańszy, postać w Firefoksie na ekranie 2× to remis z CSS. Na ekranie 1× postać wyprzedza CSS tylko o 6%. CSS i Lottie szybciej pokazują pierwszą klatkę ruchu, CSS zajmuje dużo mniej pamięci (Wingbeat w większości scen potrzebuje jej najwięcej ze wszystkich, do 300 MB w Firefoksie na ekranie 2×), a zmiany kształtu Wingbeat nie umie wcale.
+- **Gdzie przegrywa.** Gdy prawie nic się nie rusza, CSS wykonał w Chrome o około jedną czwartą mniej pracy. W tłumie w Chrome na ekranie 1× PixiJS jest o kilka procent tańszy, postać w Firefoksie na ekranie 2× to remis z CSS. Na ekranie 1× postać wyprzedza CSS tylko o 6%. CSS i Lottie szybciej pokazują pierwszą klatkę ruchu, CSS zajmuje dużo mniej pamięci (Wingbeat w większości scen potrzebuje jej najwięcej ze wszystkich, do 300 MB w Firefoksie na ekranie 2×). Mierzona wersja 0.1.0 nie umiała zmieniać jednego kształtu w drugi, więc w siódmej scenie nie bierze udziału; `shape:` doszło później i nie było jeszcze porównane.
 
 <!-- numbers:benchmarks-pl -->
 **Chrome, 1×**
@@ -160,7 +161,7 @@ O czym pamiętać: przeglądarki pracowały bez okna, na jednym szybkim Macu, kt
 
 Silnik potrzebuje `OffscreenCanvas`, workerów z modułami, `import.meta.resolve` i WebAssembly SIMD. Wszystko to mają Chrome i Edge od wersji 105, Firefox od 114 i Safari od 16.4, ale sprawdzone są tylko wersje aktualne. Gdy czegoś brakuje, maluje w głównym wątku albo na zwykłym canvasie, a bez JS zostaje SVG.
 
-Testy działają w Chrome, Firefoksie i WebKicie z Playwrighta. **Nie sprawdzono jeszcze** Safari na Macu i iPhonie ani naprawdę słabego laptopa i telefonu. Pozostałe [ograniczenia](docs/guide.md#limitations) są w przewodniku. Najważniejsze: nie zmienia jednego kształtu w drugi, pomija `<animate>`, a efekty specjalne wymagają tła zakrywającego cały rysunek.
+Testy działają w Chrome, Firefoksie i WebKicie z Playwrighta. **Nie sprawdzono jeszcze** Safari na Macu i iPhonie ani naprawdę słabego laptopa i telefonu. Pozostałe [ograniczenia](docs/guide.md#limitations) są w przewodniku. Najważniejsze: pomija `<animate>`, `shape:` zmienia tylko pojedyncze kształty, a nie napisy czy grupy, a efekty specjalne wymagają tła zakrywającego cały rysunek.
 
 ## Praca nad kodem
 

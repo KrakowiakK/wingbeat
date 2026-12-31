@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - `data-move="snowflake"`: a snow crystal that freezes out of vapour cell by cell, in four kinds (`data-kind`), with exact symmetry and a soft glow. It grows once, stays, and then its scene sleeps. An example: `examples/snowflake.html`.
+- `shape:#id` in `data-keys`: one shape turns into another, in a loop, on a signal, led by scrolling or during a flight. Outlines with the same commands go point by point, and the engine pairs the others by itself. Examples: `examples/shapes.html`.
+
+### Changed
+
+- Ordinary sprites cost a little less: the background is no longer copied where an opaque sprite is about to cover it, and short rows are copied faster. Floating shapes took 4% fewer processor cycles at density 1 and 8% fewer at density 2.
+- On an ordinary canvas an invisible element with `data-draw` no longer changes its bitmap.
+- The engine is 1.4 kB larger to download (gzip). The two new features come in files of their own, only with pictures that use them.
 
 ## [0.2.0] - 2026-12-31
 

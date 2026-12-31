@@ -28,7 +28,7 @@ The SVG stays in the page, transparent, under the image. It keeps its place in t
 
 ## Memory
 
-A scene usually takes 9–21 bytes per pixel, and up to 30 when it has water, blending, large lines or, on an ordinary screen, many rotated parts. `data-draw` takes another 10 for each non-empty pixel of its element. All finished scenes together may take 320 MB, more on a 5K screen, and 100 MB when the browser reports less than 8 GB of memory or, where it does not say, at most 4 processor cores. Above that, those furthest from the screen give their memory back and are built again on return. The canvas of a scene further than 0.6 of the window away also sleeps, as a thumbnail, but it falls asleep only after 2 s without scrolling, because doing it during a scroll would cost a frame.
+A scene usually takes 9–21 bytes per pixel, and up to 30 when it has water, blending, large lines or, on an ordinary screen, many rotated parts. `data-draw` takes another 10 for each non-empty pixel of its element. A changing shape (`shape:`) takes 2–6 more for each pixel of the frame that holds all its outlines, and the largest one in a scene 2 on top of that. All finished scenes together may take 320 MB, more on a 5K screen, and 100 MB when the browser reports less than 8 GB of memory or, where it does not say, at most 4 processor cores. Above that, those furthest from the screen give their memory back and are built again on return. The canvas of a scene further than 0.6 of the window away also sleeps, as a thumbnail, but it falls asleep only after 2 s without scrolling, because doing it during a scroll would cost a frame.
 
 ## Quality levels
 
@@ -57,7 +57,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 - **Without WebAssembly SIMD** an ordinary canvas without the effects remains.
 - **Without JS**, a still SVG.
 - **After an error in a kernel** the scene is built once more on a freshly compiled one, and its last frame stays on the screen in the meantime: Safari can miscompile a kernel that has been running for a while. After a second such error, or an error elsewhere in the painting, that scene is left as a plain SVG and the others go on.
-- **In Firefox with a card** WebGL pastes the pieces of a scene without a background (`createGlue` in `painter.js`), because an ordinary canvas in a worker is painted by the CPU there. These stay on an ordinary canvas: a small scene (up to 60 thousand pixels, an icon for example: every WebGL costs a constant 0.4% of the CPU or so there, and with many icons it came out dearer than painting); one with a window (`clip-path`, `mask`, `opacity` of a group whose parts overlap), `wave`, `data-draw` or a `mix-blend-mode` other than `plus-lighter` and `screen`; and one whose bitmaps do not fit into the card's texture: with `privacy.resistFingerprinting` that is only 2048×2048 px, so the CPU still paints large scenes there.
+- **In Firefox with a card** WebGL pastes the pieces of a scene without a background (`createGlue` in `painter.js`), because an ordinary canvas in a worker is painted by the CPU there. These stay on an ordinary canvas: a small scene (up to 60 thousand pixels, an icon for example: every WebGL costs a constant 0.4% of the CPU or so there, and with many icons it came out dearer than painting); one with a window (`clip-path`, `mask`, `opacity` of a group whose parts overlap), `wave`, `data-draw`, `shape:` or a `mix-blend-mode` other than `plus-lighter` and `screen`; and one whose bitmaps do not fit into the card's texture: with `privacy.resistFingerprinting` that is only 2048×2048 px, so the CPU still paints large scenes there.
 
 ## Download size
 
@@ -85,7 +85,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 Measured on `dist` by `npm run numbers`, each file compressed separately. `motion.css` holds the same styles as `style.js`, for a `<link>` in the page.
 <!-- /numbers:files -->
 
-`draw.js` and the effects are loaded only when a picture on the page uses them, each file once per page.
+`draw.js`, `shape.js` with `morph.js`, and the effects are loaded only when a picture on the page uses them, each file once per page.
 
 ## Measuring your own page
 
@@ -100,9 +100,13 @@ Measured on `dist` by `npm run numbers`, each file compressed separately. `motio
 - `fields.js` prepares a grid and enlarges fields. `effects.js` (keyframes of `aurora`, `fog` and `mesh`), `swarm.js`, `fluid.js` and `snowflake.js` use it.
 - `water.js`, `globe.js`, `relief.js`, `draw.js` (the `data-draw` attribute) and `morph.js` (`shape:` in `data-keys`) stand alone.
 
-Add a new file to `modules` in `motion.js` and to `families` in `painter.js`, after the files it depends on. A worker has no import map, so the main thread resolves the addresses through `urlOf`, both in advance (`warm`) and when a scene is built. The files of a scene are downloaded in parallel. `wingbeat.js` names `painter.js` only so that it comes together with `motion.js`. It cannot do the same for `pixels.js`: a static import would download it also where no picture needs it, and the code of a module runs only after all its static imports have arrived. A page that wants it sooner uses [hints](guide.md#a-faster-first-frame). The painter calls `createEffects` in the order of the list and adds the blocks in the order of the picture.
+`shape.js` is the only additional file for the page itself: it reads the outlines for `morph.js` and prepares the paint.
+
+Add a new file to `modules` in `motion.js` and to `families` in `painter.js` (or to `files` there, when it is not an effect), after the files it depends on. A worker has no import map, so the main thread resolves the addresses through `urlOf`, both in advance (`warm`) and when a scene is built. The files of a scene are downloaded in parallel. `wingbeat.js` names `painter.js` only so that it comes together with `motion.js`. It cannot do the same for `pixels.js`: a static import would download it also where no picture needs it, and the code of a module runs only after all its static imports have arrived. A page that wants it sooner uses [hints](guide.md#a-faster-first-frame). The painter calls `createEffects` in the order of the list and adds the blocks in the order of the picture.
 
 `kernel/build.sh` compiles `kernel.c` once. The linker picks the functions of each kernel, and `embed.py` checks where the stack ends and writes the result into the JS files. All the kernels of a scene see the same memory. The first 72 KiB hold the shared parameters of the image, the sine table, and the separate data and stacks of the kernels. JS allocates buffers from byte 73728 on: a new kernel takes its place there and moves that limit, `top` in `pixels.js` and `FREE` in `tests/kernel.test.mjs`. Only `pixels.js` sets the image and the clip (`target`, `clip`) and exposes the shared functions, among them `merge`, `both`, `settle` and `premultiply`.
+
+Which point of one outline goes where in another one is settled in `morph.js` when a scene is built (`match`). Outlines with the same commands go point by point. In the others subpaths are paired by place, size and direction, both outlines of a pair are walked along at once in the cheapest way, as two recordings of one word are compared, and then both are cut at the ends of the curves of either one. So the way between them is linear in every number, and both ends stay exact.
 
 A changing shape is an ordinary sprite, only its bitmap holds paint alone: `morph.js` multiplies it by the coverage of the present outline. Curves become straight pieces no further than 0.02 px away, every piece leaves in its rows the change of the covered area, and the running sum along a row is the coverage of its pixels, exactly. Only blocks of 8 pixels crossed by the outline hold anything, so the inside of a large shape costs a few instructions per row. Then only the blocks in which something changed are written, the kernel marks their tiles by itself, and the sprite gets new row segments. A stroke is an outline too, with every bit of it wound the same way. Pixels where two edges cross are the only ones that may be further from the truth than a few levels of 255: `tests/shapes.mjs` counts coverage from the definition.
 

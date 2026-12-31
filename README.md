@@ -37,6 +37,7 @@ When something moves in an SVG, the browser draws that area again in every frame
 - **Motions:** `float`, `sway`, `spin`, `pulse`, `glow`, `blink`, `orbit`, `path`, `follow` (looks at the cursor), `wave`, `particles`, `burst`, `frames`.
 - **Your own keyframes** in a loop, on a signal, or led by scrolling: `data-keys="0 y:40 alpha:0 back; 100"`.
 - **Lines that draw themselves**, texts that enter letter by letter, entrances when a picture comes on screen, states.
+- **Shapes that turn into one another:** `shape:#star` in a keyframe, whatever commands the two outlines are made of.
 - **Special effects**, all on the CPU: a mesh gradient, water with reflections, northern lights, fog, a rotating globe, a swarm of points, a fluid stirred by the cursor, a lit relief, a snowflake that grows cell by cell.
 - **A small API:** `play`, `pause`, `seek`, `refresh`, `addMove` and a few more.
 
@@ -84,7 +85,7 @@ Measured on `dist` by `npm run numbers`, every file compressed separately with g
 Seven scenes, each built with every library's own tools, in Chrome 159 and Firefox 162 without a graphics card, on a MacBook with an M4 Max. The author of Wingbeat ran the test. The scripts, the settings of every library and every single visit are in [`bench/`](bench/).
 
 - **Where it wins.** Six scenes, two browsers and two screen densities make 24 comparisons. Wingbeat did the least work in 20 of them, and in 14 it was first in every one of the five rounds. The gap is widest when the whole picture slides (the next best needed 1.6 to 3.2 times as much) and when lines are drawn (1.6 to 2.3 times).
-- **Where it loses.** When almost nothing moves, CSS did about a quarter less work in Chrome. In the crowd in Chrome on a 1× screen PixiJS is a few per cent cheaper, the character in Firefox on a 2× screen is level with CSS. On a 1× screen the character is only 6% ahead of CSS. CSS and Lottie show the first moving frame sooner, CSS takes far less memory (Wingbeat needs the most of all in most scenes, up to 300 MB in Firefox on a 2× screen), and shapes do not morph at all.
+- **Where it loses.** When almost nothing moves, CSS did about a quarter less work in Chrome. In the crowd in Chrome on a 1× screen PixiJS is a few per cent cheaper, the character in Firefox on a 2× screen is level with CSS. On a 1× screen the character is only 6% ahead of CSS. CSS and Lottie show the first moving frame sooner, CSS takes far less memory (Wingbeat needs the most of all in most scenes, up to 300 MB in Firefox on a 2× screen). The version in the race, 0.1.0, could not turn one shape into another, so it does not take part in the seventh scene; `shape:` came later and has not raced yet.
 
 <!-- numbers:benchmarks -->
 **Chrome, 1× screen**
@@ -160,7 +161,7 @@ What to keep in mind: the browsers ran without a window, on one fast Mac that al
 
 The engine needs `OffscreenCanvas`, module workers, `import.meta.resolve` and WebAssembly SIMD. All of them are there since Chrome and Edge 105, Firefox 114 and Safari 16.4, but only current versions have been tested. Where one of them is missing, it paints on the main thread or on an ordinary canvas, and without JS the SVG stays.
 
-The test suite runs in Chrome, Firefox and Playwright's WebKit. **It has not been checked yet** in Safari on a Mac or an iPhone, or on a really weak laptop or phone. The other [limitations](docs/guide.md#limitations) are listed in the guide. The most important ones: it does not morph shapes, it ignores `<animate>`, and the special effects need a background that covers the whole picture.
+The test suite runs in Chrome, Firefox and Playwright's WebKit. **It has not been checked yet** in Safari on a Mac or an iPhone, or on a really weak laptop or phone. The other [limitations](docs/guide.md#limitations) are listed in the guide. The most important ones: it ignores `<animate>`, `shape:` changes single shapes only, not texts or groups, and the special effects need a background that covers the whole picture.
 
 ## Development
 
