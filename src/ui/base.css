@@ -15,6 +15,23 @@
     --ui-lift: 1;
 }
 
+@supports not (color: light-dark(red, red)) {
+    :where(:root) {
+        --ui-ink: #14191b;
+        --ui-dim: #4f5a5c;
+        --ui-line: #7c8886;
+        --ui-body: #f8faf9;
+        --ui-accent: #b32b15;
+    }
+}
+
+@media (prefers-contrast: more) {
+    :where(:root) {
+        --ui-dim: light-dark(#14191b, #e8ece9);
+        --ui-line: light-dark(#4f5a5c, #9aa8ab);
+    }
+}
+
 /*
  * A filled part and what lies on it are the ink and the body, unless the page says otherwise. They are put together on the box, not on the root,
  * because there they would keep the ink of the root in a section that has its own. The elements use --wing-cap and --wing-on-cap.
@@ -23,6 +40,20 @@
     --wing-cap: var(--ui-cap, var(--ui-ink));
     --wing-on-cap: var(--ui-on-cap, var(--ui-body));
     position: relative;
+}
+
+/* Forced colours belong to the visitor, so here they win over the page. */
+@media (forced-colors: active) {
+    :root,
+    [data-ui] {
+        --ui-ink: CanvasText !important;
+        --ui-dim: CanvasText !important;
+        --ui-line: CanvasText !important;
+        --ui-body: Canvas !important;
+        --ui-accent: Highlight !important;
+        --ui-cap: ButtonFace !important;
+        --ui-on-cap: ButtonText !important;
+    }
 }
 
 /* Our own nodes lie at the end of the box, and the pointer goes through them to the native control. */

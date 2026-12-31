@@ -8,40 +8,97 @@
     <link rel="stylesheet" href="../../dist/ui/ui.css">
     <link rel="stylesheet" href="stage.css">
     <script type="module" src="../../dist/ui/ui.js"></script>
+    <style>
+        .code { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; padding: .75rem .75rem .75rem 1.25rem; border-radius: 1rem; background: #8090a022 }
+        .code pre { flex: 1; margin: 0; padding: 0; overflow: auto; background: none; color: inherit }
+        .row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem }
+        .quiet { --ui-cap: #fffaf2; --ui-on-cap: #3b1d0f; --ui-lift: 0; --ui-round: 99px }
+        dialog { border: 0; border-radius: 1rem; padding: 1.5rem; box-shadow: 0 1rem 4rem #0006 }
+        dialog form { display: inline-block; margin-inline-start: .5rem }
+    </style>
 </head>
 <body>
 <main>
     <nav><a href="./">Wingbeat UI</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
     <h1>Copy</h1>
-    <p>A button that copies a text and shows how it went. The icon is a picture, the label is HTML.</p>
+    <p>A button that copies a text, or does another job, and shows how it goes. The label is HTML and stays the name of the button; only the icon is a picture. At rest it is a small SVG: no canvas, no engine.</p>
+
+    <h2>A block of code and its button</h2>
+    <div class="code">
+        <pre><code>npm run build</code></pre>
+        <button type="button" data-ui="copy"><span>Copy code</span></button>
+    </div>
+    <div class="code">
+        <pre><code>&lt;button type="button" data-ui="copy"&gt;&lt;span&gt;Copy code&lt;/span&gt;&lt;/button&gt;</code></pre>
+        <button type="button" data-ui="copy" aria-label="Copy the markup"></button>
+    </div>
+    <div class="code">
+        <pre><code>button.addEventListener('ui:run', (e) => {
+    e.detail.wait(fetch('/save', { method: 'POST' }));
+});</code></pre>
+        <button type="button" data-ui="copy" aria-label="Copy the script"></button>
+    </div>
+
+    <h2>Jobs</h2>
+    <p>A job over 150 ms shows a spinner. With <code>data-shrink</code> the body draws in meanwhile.</p>
+    <div class="row">
+        <button type="button" data-ui="copy" data-job="1800" data-done="Saved" data-fail="Not saved"><span>Save changes</span></button>
+        <button type="button" data-ui="copy" data-job="1800" data-done="Saved" data-fail="Not saved" data-shrink><span>Save changes</span></button>
+        <button type="button" data-ui="copy" data-job="900" data-bad data-done="Sent" data-fail="Not sent"><span>A job that fails</span></button>
+        <button type="button" data-ui="copy" data-text="npm run build" data-plain><span>In CSS only</span></button>
+        <button type="button" data-ui="copy" data-text="npm run build">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.5V3h6v1.5M9 10.5h6M9 14.5h4"/></svg>
+            <span>With its own icon</span>
+        </button>
+        <button type="button" id="open">Open a dialog</button>
+    </div>
+    <dialog>
+        <p><label>Link <input id="x-link" value="https://example.com/invite" readonly></label></p>
+        <button type="button" data-ui="copy" data-copy="#x-link"><span>Copy link</span></button>
+        <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <h2>On any ground</h2>
     <div class="stage">
         <div class="ground white">
-            <button type="button" data-ui="copy" data-text="npm run build" data-done="Copied" data-fail="Not copied"><span>Copy code</span></button>
+            <button type="button" data-ui="copy" data-text="npm run build"><span>Copy code</span></button>
             <small>White</small>
         </div>
         <div class="ground dark">
-            <button type="button" data-ui="copy" data-text="npm run build" data-done="Copied" data-fail="Not copied"><span>Copy code</span></button>
+            <button type="button" data-ui="copy" data-text="npm run build"><span>Copy code</span></button>
             <small>Dark</small>
         </div>
         <div class="ground tint">
-            <button type="button" data-ui="copy" data-text="npm run build" data-done="Copied" data-fail="Not copied"><span>Copy code</span></button>
+            <button type="button" data-ui="copy" data-text="npm run build"><span>Copy code</span></button>
             <small>A page with its own colours</small>
+        </div>
+        <div class="ground tint quiet">
+            <button type="button" data-ui="copy" data-text="npm run build"><span>Copy code</span></button>
+            <small>A light body, no shadow, a round shape</small>
         </div>
         <div class="ground white" dir="rtl" lang="ar">
             <button type="button" data-ui="copy" data-text="npm run build" data-done="تم النسخ" data-fail="لم يتم النسخ"><span>نسخ الرمز</span></button>
             <small>Right to left</small>
         </div>
-        <div class="ground white" lang="de">
+        <div class="ground dark" lang="de">
             <button type="button" data-ui="copy" data-text="npm run build" data-done="In die Zwischenablage kopiert" data-fail="Kopieren fehlgeschlagen"><span>Installationsbefehl in die Zwischenablage kopieren</span></button>
             <small>A long label</small>
         </div>
     </div>
+
     <h2>Many at once</h2>
+    <p>Fifty buttons at rest are fifty small SVGs. At most four of them are awake at the same time.</p>
     <div class="many" id="many"></div>
-    <template id="one"><button type="button" data-ui="copy" data-text="npm run build" data-done="Copied" data-fail="Not copied"><span>Copy</span></button></template>
+    <template id="one"><button type="button" data-ui="copy" data-text="npm run build"><span>Copy</span></button></template>
     <script>
         const [many, one] = [document.querySelector('#many'), document.querySelector('#one')];
         for (let i = 0; i < 50; i += 1) many.append(one.content.cloneNode(true)); // added by a script, as on a page made by a framework
+        // A job instead of copying: the button waits for the promise.
+        document.addEventListener('ui:run', ({ target, detail }) => {
+            const { job, bad } = target.dataset;
+            if (job) detail.wait(new Promise((done, fail) => { setTimeout(bad === undefined ? done : fail, job); }));
+        });
+        document.querySelector('#open').addEventListener('click', () => document.querySelector('dialog').showModal());
     </script>
 </main>
 </body>

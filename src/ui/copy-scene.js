@@ -53,11 +53,11 @@ const beat = u => tick(1, 8 * Math.sin(Math.PI * u));
 const poses = [[cross, 0, .3, 12], [arc, .3, .5, 5], [tick, .5, .9, 14], [beat, .9, 1, 6]].flatMap(([pose, from, to, count]) => Array.from({ length: count }, (_, i) => [mix(from, to, i / count), pose(i / count)]));
 poses.push([1, tick(1)]);
 
-/** frame: the opening tag of the picture; sheets: their outlines, the same as in the plain icon. */
-const picture = (frame, sheets) => `${frame}<defs>${poses.map(([, d], i) => `<path id="-${i}" d="${d}"/>`).join('')}</defs>
+/** frame: the opening tag of the picture; sheets: their outlines, the same as in the plain icon; given: they are an icon of the author, without our edge. */
+const picture = (frame, sheets, given) => `${frame}<defs>${poses.map(([, d], i) => `<path id="-${i}" d="${d}"/>`).join('')}</defs>
 <circle data-move="keys" data-lead="ring" data-keys="0 alpha:0; 100" cx="10" cy="10" r="7" stroke-width="2" stroke-opacity=".25"/>
 <g data-move="keys" data-lead="sheet" data-origin="6.75 10" data-keys="0 alpha:0 sx:.05; 66 alpha:0 sx:.05; 74 sx:.3; 100">${sheets}</g>
-<g data-move="spin" data-lead="turn loop" data-origin="10 10"><path data-move="keys" data-lead="mark" data-keys="${poses.map(([at], i) => `${(at * 100).toFixed(1)} shape:#-${i}`).join('; ')}" d="${tick(0)}" stroke="var(--wing-mark)" stroke-width="2"/></g></svg>`;
+<g ${given ? 'data-move="keys" data-lead="sheet" data-keys="0; 66; 74 alpha:0; 100 alpha:0"' : ''}><g data-move="spin" data-lead="turn loop" data-origin="10 10"><path data-move="keys" data-lead="mark" data-keys="${poses.map(([at], i) => `${(at * 100).toFixed(1)} shape:#-${i}`).join('; ')}" d="${tick(0)}" stroke="var(--wing-mark)" stroke-width="2"/></g></g></svg>`;
 
 const MARK = { fail: 0, busy: .3, idle: .5, done: .9 };
 const TIME = { fail: .6, busy: .4, idle: .4, done: .75 };
@@ -85,7 +85,7 @@ export function motion(box, it, body, texts, signal) {
         const side = getComputedStyle(box).direction === 'rtl' ? 'right' : 'left';
         const things = [[it.plain.parentNode], ...texts];
         const place = () => things.map(([node]) => node.getBoundingClientRect());
-        const shell = () => { const { left, right } = body.getBoundingClientRect(); return [left, right, getComputedStyle(body).borderRadius]; };
+        const shell = () => { const { left, right, top, bottom } = body.getBoundingClientRect(); return [left, right, getComputedStyle(body).borderRadius, top, bottom]; };
         const [before, was] = [place(), body && shell()];
         for (const one of glides.splice(0)) one.cancel();
         change();
@@ -102,7 +102,7 @@ export function motion(box, it, body, texts, signal) {
             });
             return node.animate([pose(x, y, was), pose(x + way, y, is)], how);
         });
-        if (body) glides.push(body.animate([was, is].map(([left, right, round]) => ({ left: `${left - edges.left}px`, right: `${edges.right - right}px`, borderRadius: round })), how));
+        if (body) glides.push(body.animate([was, is].map(([left, right, borderRadius, top, bottom]) => ({ inset: [top - edges.top, edges.right - right, edges.bottom - bottom, left - edges.left].map(v => `${v}px`).join(' '), borderRadius })), how));
     };
     return {
         scene: picture,

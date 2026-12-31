@@ -43,6 +43,8 @@ export function icon(box, picture, { signal, engine, calm }, { scene, show, read
     const waiting = [];
 
     const load = () => Promise.all([engine(), scene?.()]);
+    /** What the plain SVG is doing with CSS, and will end: a tick that draws itself. */
+    const moving = () => own.getAnimations({ subtree: true }).filter(a => a.effect.getComputedTiming().endTime < 1e5);
     const wake = async () => {
         clearTimeout(soon);
         clearTimeout(later);
@@ -58,7 +60,7 @@ export function icon(box, picture, { signal, engine, calm }, { scene, show, read
         let drawn;
         try {
             [it.core, drawn] = await load();
-            await Promise.allSettled(own.getAnimations({ subtree: true }).filter(a => a.effect.getComputedTiming().endTime < 1e5).map(a => a.finished));
+            await Promise.allSettled(moving().map(a => a.finished));
         } catch { if (mine === build) awake.delete(it); return; } // without the engine the plain SVG stays
         if (mine !== build) return; // it has gone to sleep in the meantime
         count += 1;
@@ -73,7 +75,7 @@ export function icon(box, picture, { signal, engine, calm }, { scene, show, read
     /** The plain SVG and the scene change places in one frame, and only when the scene shows the state of this moment. */
     const reveal = (mine) => {
         if (mine !== build) return;
-        const left = synced + PAINT - performance.now();
+        const left = moving().length ? PAINT : synced + PAINT - performance.now();
         if (left > 0) { setTimeout(reveal, left, mine); return; }
         ready = true;
         own.classList.add('is-scene');
