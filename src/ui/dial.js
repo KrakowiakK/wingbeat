@@ -11,7 +11,6 @@
  * What moves is drawn twice from one template: plainly, which is there at once and is right without the engine, and as a scene, which takes its place
  * when it is ready. The ring, the scale and the mark are led by the painter, the digits by the counter in dial-move.js, where the finger is too.
  */
-const STEP = 58; // from one digit to the next on a wheel; the next one is just out of sight, also in a tall typeface
 const BASE = 139.5; // the line the digits stand on
 let count = 0;
 
@@ -70,7 +69,10 @@ export default (box, options, { signal, engine, calm }) => {
         const [, , , now_, text_, grip] = own.firstElementChild.children;
         [now, text] = [now_, text_];
         wide = width();
-        const strip = (x, i) => signs.map((sign, k) => (k < i ? '' : `<text x="${x}" y="${BASE + k * STEP}">${sign}</text>`)).join('');
+        // From digit to digit in whole pixels of the screen, so that they are sharp where they stop: across, half a digit, and down a wheel, where the
+        // next one is just out of sight, also in a tall typeface.
+        const [half, down] = [wide / 2, 58].map(v => Math.round(v * size * devicePixelRatio) / size / devicePixelRatio);
+        const strip = (x, i) => signs.map((sign, k) => (k < i ? '' : `<text x="${x}" y="${BASE + k * down}">${sign}</text>`)).join('');
 
         /** What moves, for the engine, or plainly at a part of the scale. */
         art = (at) => {
@@ -84,11 +86,11 @@ export default (box, options, { signal, engine, calm }) => {
                 + led('value', '0 alpha:0; 1; 100', at === 0 ? '' : `<path class="wing-ring wing-root" stroke="url(#${id})" d="${arc(80, 1e-4)}"/>`)
                 + `<path class="wing-ring" stroke="url(#${id})" ${drawn()} d="${arc(80, at)}"/>`
                 + led('value', `0 turn:${from}; 100 turn:${from + by}`, '<path class="wing-hand" d="M119 8h2V27.2a3 3 0 0 1 2 2.8V50a3 3 0 0 1-6 0V30a3 3 0 0 1 2-2.8z"/>', `rotate(${from + by * at} 120 120)`)
-                + (rolls ? `<g mask="url(#${id}-soft)"><g transform="translate(${120 - (unit && wide / 4)} 0)">${led('tens', `0; 10 x:${wide / 2}; 90 x:${wide / 2}; 100 x:${wide}`,
-                    led('ones loop', `0; 100 y:${-10 * STEP}`, strip(0, 0), `translate(0 ${-ones * STEP})`)
-                    + led('tens', `0; 100 y:${-10 * STEP}`, strip(-wide, 1), `translate(0 ${-tens * STEP})`)
-                    + led('tens', `0; 90; 100 y:${-STEP}`, `<text x="${-2 * wide}" y="${BASE + STEP}">${signs[1]}</text>`, `translate(0 ${tens > 9 ? -STEP : 0})`)
-                    + `<text class="wing-unit" x="${wide / 2 + 2}" y="115.5">${new Option(unit).innerHTML}</text>`, `translate(${(control.value.toString().length - 1) * wide / 2} 0)`)}</g></g>` : '');
+                + (rolls ? `<g mask="url(#${id}-soft)"><g transform="translate(${120 - (unit && wide / 4)} 0)">${led('tens', `0; 10 x:${half}; 90 x:${half}; 100 x:${2 * half}`,
+                    led('ones loop', `0; 100 y:${-10 * down}`, strip(0, 0), `translate(0 ${-ones * down})`)
+                    + led('tens', `0; 100 y:${-10 * down}`, strip(-2 * half, 1), `translate(0 ${-tens * down})`)
+                    + led('tens', `0; 90; 100 y:${-down}`, `<text x="${-4 * half}" y="${BASE + down}">${signs[1]}</text>`, `translate(0 ${tens > 9 ? -down : 0})`)
+                    + `<text class="wing-unit" x="${half + 2}" y="115.5">${new Option(unit).innerHTML}</text>`, `translate(${(control.value.toString().length - 1) * half} 0)`)}</g></g>` : '');
         };
         if (!control.matches('input')) grip.remove();
         still();

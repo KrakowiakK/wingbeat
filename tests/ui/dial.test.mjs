@@ -32,6 +32,19 @@ const turn = async (t, from, to, ms, { hold = false, finger = false } = {}) => {
     }
     if (!hold) await t.lift(point(t, to), finger);
 };
+/**
+ * How far two pictures lie apart, in levels of 255, where they differ most: in squares of 3 px, because the edges of letters and arcs are smoothed a
+ * little differently on a canvas, and nobody sees that; a shift of one pixel or another colour is seen in the squares as well.
+ */
+const apart = (a, b) => {
+    let most = 0;
+    for (let y = 0; y + 3 <= a.h; y += 3) for (let x = 0; x + 3 <= a.w; x += 3) for (const k of [0, 1, 2]) {
+        let sum = 0;
+        for (let i = 0; i < 9; i += 1) { const at = ((y + Math.floor(i / 3)) * a.w + x + i % 3) * 3 + k; sum += a.px[at] - b.px[at]; }
+        most = Math.max(most, Math.abs(sum / 9));
+    }
+    return Math.round(most);
+};
 const open = async (t, html, how) => { await t.open(html, how); await t.ready(); await t.sleep(250); };
 
 tests({
@@ -199,8 +212,8 @@ tests({
             t.logs();
             const plain = await t.shot('', { of: box, spare: 0 });
             await open(t, html);
-            const n = (await t.shot('', { of: box, spare: 0 })).differs(plain, 40);
-            if (n > 160) t.fail(`${n} px differ: ${html}`);
+            const far = apart(plain, await t.shot('', { of: box, spare: 0 }));
+            if (far > 40) t.fail(`${far} levels apart: ${html}`);
         }
     },
     async 'without the engine it shows the value and turns'(t) {
