@@ -2254,7 +2254,9 @@ const TESTS = {
             await b.run("import('/motion/motion.js').then(m=>{window.api=m;m.pause(true)})"); await staged(b); await sleep(200);
             const still = await b.shot();
             await seek(b, 2.3);
-            await near(b, still, await b.shot(), .01, 0, `${mode || 'pixels'}: paused from the start`);
+            const sought = await b.shot();
+            await near(b, still, sought, .02, 0, `${mode || 'pixels'}: paused from the start`);
+            const { most } = await compare(b, still, sought); if (most > 1) fail(`${mode || 'pixels'}: ${most} levels off`); // a soft field is blended from two moments, and only seek counts it exactly
             await seek(b, 0);
             if ((await compare(b, still, await b.shot())).mean < .3) fail('the same as at the beginning');
             quiet(b);
@@ -2424,7 +2426,6 @@ const TESTS = {
         quiet(b);
     },
     async 'from the plain SVG to the scene without an empty frame'(b) {
-        if (!b.film) return 'only in Chrome can we record the frames of the screen';
         const many = Array.from({ length: 24 }, (_, i) => `<g data-move="float" data-by="${10 + i}"><circle cx="${40 + i * 14}" cy="${60 + (i * 53) % 200}" r="${20 + i}" fill="hsl(${i * 15} 80% 60%)"/></g>`).join('');
         for (let k = 0; k < 8; k += 1) {
             await start(b, `<style>body{background:#f0f}svg{width:933px!important;height:700px!important}</style>${dark(many)}`);

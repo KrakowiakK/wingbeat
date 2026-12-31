@@ -88,12 +88,16 @@ const KEYS = {
     Tab: [9, '\uE004'], Enter: [13, '\uE007', '\r'], Escape: [27, '\uE00C'], ' ': [32, ' ', ' '], PageUp: [33, '\uE00E'], PageDown: [34, '\uE00F'], End: [35, '\uE010'], Home: [36, '\uE011'],
     ArrowLeft: [37, '\uE012'], ArrowUp: [38, '\uE013'], ArrowRight: [39, '\uE014'], ArrowDown: [40, '\uE015'],
 };
-/** A film out of screenshots, for browsers that do not hand over their frames: far fewer than were shown, a few to a dozen a second. */
+/**
+ * A film out of screenshots, for browsers that do not hand over their frames: far fewer than were shown, a few to a dozen a second. A screenshot of
+ * Firefox now and then waits 10 s for something, and the canvases painted by workers are then missing from it, though not from the screen: it is
+ * left out. There is always at least one frame, if need be the one after the work.
+ */
 const shots = shot => async (work) => {
     const [frames, times] = [[], []];
     let going = true;
     const done = work().finally(() => { going = false; });
-    while (going) { times.push(Date.now()); frames.push(await shot()); }
+    while (going || !frames.length) { const began = Date.now(); const frame = await shot(); if (Date.now() - began < 8000) { times.push(began); frames.push(frame); } }
     await done;
     return Object.assign(frames, { times });
 };
