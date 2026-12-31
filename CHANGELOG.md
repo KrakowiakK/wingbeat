@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- Ordinary sprites cost a little less: the background is no longer copied where an opaque sprite is about to cover it, and short rows are copied faster. Floating shapes took 4% fewer processor cycles at density 1 and 8% fewer at density 2.
+- The background is no longer copied where the lowest opaque sprite is about to cover it, and short rows are copied faster. Floating shapes took about 5% fewer processor cycles on an ordinary screen and as many as before on a dense one.
 - On an ordinary canvas an invisible element with `data-draw` no longer changes its bitmap.
 - The engine is 1.4 kB larger to download (gzip). The two new features come in files of their own, only with pictures that use them.
 
