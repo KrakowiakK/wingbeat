@@ -1816,11 +1816,10 @@ class Scene {
                 this.seen = now;
             }
             for (const el of [this.canvas, this.image]) if (el) el.style.display = this.shows();
-            clearTimeout(this.timer);
-            this.timer = setTimeout(() => this.build(), this.tell ? 160 : 0);
+            this.later();
         });
         // A sibling added or removed moves the picture too; our own layers do not.
-        const guests = new MutationObserver((list) => { if (list.some(m => [...m.addedNodes, ...m.removedNodes].some(n => !n.classList?.contains('motion-layer')))) this.measure(); });
+        const guests = new MutationObserver((list) => { if (list.some(m => [...m.addedNodes, ...m.removedNodes].some(n => !n.classList?.contains('motion-layer')))) { this.measure(); this.later(); } });
         // A sibling that changed size (a late font) moves the picture without changing the size of the parent. When the layers are positioned from a
         // further ancestor, so does a sibling of anything on the way.
         this.measure = (bed = this.bed) => {
@@ -1973,6 +1972,15 @@ class Scene {
         svg.setAttribute('viewBox', this.wide);
     }
 
+    /**
+     * Something has changed around the picture: in a moment we look where it is now. One that is no longer on the page is let go, but not at once,
+     * because a page may take it out only to put it elsewhere, and there it goes on.
+     */
+    later() {
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => { if (this.svg.isConnected) this.build(); else this.stop(); }, this.tell ? 160 : 0);
+    }
+
     build(force = false) {
         this.frame();
         if (this.failed && !force) return;
@@ -2002,7 +2010,7 @@ class Scene {
     async make() {
         const { svg, force } = this;
         if (scenes.get(svg) !== this) return;
-        if (!svg.isConnected) { for (const s of [...scenes.values()]) if (!s.svg.isConnected) s.leave(); return; } // hidden ones too: nobody tells us when they go
+        if (!svg.isConnected) { this.stop(); return; }
         this.failed = false;
         const { css, edge: [ml, mt, mr, mb], width, height, rect, shut } = frameOf(svg);
         if (shut) { // refresh() will wait until it is visible
@@ -2030,7 +2038,7 @@ class Scene {
         });
         const size = [width, height, left, top, dots, w, h].map(v => v.toFixed(2)) + svg.getAttribute('viewBox');
         const slid = this.tie && this.canvas && Math.hypot(...this.apart().map((v, i) => v - this.tie[i])) > 1; // the picture stands still, but the layers' place in the layout has moved
-        if (size === this.size && !force && !slid) { this.paintable(this.near); return; }
+        if (size === this.size && bed === this.bed && !force && !slid) { this.paintable(this.near); return; }
         this.size = size;
         if (/fixed|sticky/.test(css.position)) hint(svg, 'put position: fixed and sticky on the parent of the picture, not on the SVG itself');
         if (parseFloat(css.borderTopWidth) || css.boxShadow !== 'none' || css.backgroundImage !== 'none') hint(svg, 'the border, the shadow (box-shadow) and an image or gradient background will disappear together with the SVG: put them on the parent');
@@ -2287,7 +2295,7 @@ class Scene {
             if (this.near) this.slide(true); else this.paintable(false);
         } catch (error) {
             if (job !== this.job) return; // already cleaned up
-            if (!svg.isConnected) { this.rest(); return; }
+            if (!svg.isConnected) { this.stop(); return; }
             if (error !== STALE) evict(asked);
             if (error === STALE) { this.lay(null); this.force = true; if (wanted.length) this.fetch([...wanted]); else { this.spoiled += 1; this.build(true); } } // a hidden one will wait until it is visible
             if (this.force) { if (this.since === job) this.clear(); return; } // it is about to be built anew, and it would not send again a canvas that the painter never got
@@ -2400,15 +2408,6 @@ class Scene {
         this.weight = 0;
     }
 
-    /**
-     * The picture is no longer on the page. Nothing of ours may hold it, or it would never leave the memory, so all that waits for its return is
-     * an observer that lives as long as the picture itself.
-     */
-    leave() {
-        this.stop();
-        new ResizeObserver(([{ target }], me) => { if (target.isConnected) { me.disconnect(); setTimeout(scan); } }).observe(this.svg);
-    }
-
     stop() {
         for (const w of this.watchers) w.disconnect();
         clearTimeout(this.timer);
@@ -2418,6 +2417,9 @@ class Scene {
         if (this.svg.getAttribute('viewBox') === this.narrow) this.svg.setAttribute('viewBox', this.wide);
         for (const url of [...this.svg.querySelectorAll('image')].map(address)) { photos.delete(url); arrived.delete(url); } // another scene will get them from the browser's cache
         scenes.delete(this.svg);
+        // It is no longer on the page. Nothing of ours may hold it, or it would never leave the memory, so all that waits for its return is an observer
+        // that lives as long as the picture itself.
+        if (!this.svg.isConnected) new ResizeObserver(([{ target }], me) => { if (target.isConnected) { me.disconnect(); setTimeout(scan); } }).observe(this.svg);
     }
 }
 
@@ -2426,6 +2428,12 @@ class Scene {
 const enterAll = () => { for (const [svg, s] of scenes) { s.enter(); for (const [name, on] of Object.entries(signals.get(svg) || {})) play(svg, name, { back: !on }); lead(svg, numbers.get(svg)); } };
 let chosen = false; // a pause switched on by the visitor
 const stopAll = () => { for (const s of [...scenes.values()]) s.stop(); };
+
+// A hidden picture does not notice that it has been taken off the page: its size was nothing before too. So we look now and then, while the page changes.
+let sweep = 0;
+new MutationObserver(() => {
+    sweep ||= setTimeout(() => { sweep = 0; for (const s of scenes.values()) if (!s.svg.isConnected) s.later(); }, 200);
+}).observe(document, { childList: true, subtree: true });
 
 /** Finds new [data-motion] pictures and lets go of those that are gone. Called by itself at the start and after a Turbo navigation. */
 export function scan() {

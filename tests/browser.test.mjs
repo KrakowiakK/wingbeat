@@ -2695,8 +2695,75 @@ const TESTS = {
             await expect(b, name, [375, 225, NIGHT], [255, 405, GREEN], [30, 405, NIGHT]);
         }
     },
+    async 'a hidden picture and a failed one are let go too when they alone leave the page'(b) {
+        const icon = inner => `<div><svg data-motion viewBox="0 0 90 90" style="width:90px;height:90px"><rect width="90" height="90" fill="#0a1020"/>${inner}</svg></div>`;
+        const DOT = '<circle cx="45" cy="45" r="20" fill="#fd0" data-move="float"/>';
+        await start(b, `<div class="box">${icon(DOT)}${icon(DOT)}${icon('')}${icon('')}${icon(DOT)}</div>`); await load(b); await staged(b, 3);
+        await b.run("(window.all=[...document.querySelectorAll('.box>div')],all[0].style.display=all[2].style.display='none',1)"); await sleep(500);
+        const known = () => b.run('api.stats().then(s=>s.scenes)');
+        if (await known() !== 5) fail(`the engine knows ${await known()} pictures, not 5`);
+        for (const [i, what] of ['a hidden one', 'one far from any other', 'a failed and hidden one', 'a failed one'].entries()) {
+            await b.run(`(all[${i}].remove(),1)`);
+            for (let k = 0; k < 40 && await known() !== 4 - i; k += 1) await sleep(50);
+            if (await known() !== 4 - i) fail(`${what}: the engine still knows ${await known()} pictures, not ${4 - i}`);
+        }
+        // They come back in one go, the hidden one first shows itself later.
+        await b.run("(document.querySelector('.box').prepend(all[0],all[1]),1)"); await staged(b, 2); await sleep(300);
+        await b.run("(all[0].style.display='',1)"); await staged(b, 3); await sleep(300);
+        await expect(b, 'the hidden one after its return', [45, 45, YELLOW], [3, 3, NIGHT]);
+    },
+    async 'scan() while a picture is off the page: it still starts by itself when it returns, and stands where it was stopped'(b) {
+        await start(b, `<div class="box" style="height:90px"><svg data-motion viewBox="0 0 90 90" style="width:90px;height:90px"><rect width="90" height="90" fill="#0a1020"/><rect y="40" width="10" height="10" fill="#fd0" data-move="keys" data-every="100" data-keys="0 linear; 100 x:800"/></svg></div>`);
+        await load(b); await staged(b);
+        await b.run("(window.svg=document.querySelector('svg'),window.box=svg.parentElement,api.seek(svg,5),api.seek(svg,false),1)"); await sleep(300);
+        // The answer with the second comes when the engine has already let the picture go.
+        await b.run('(api.seek(svg),svg.remove(),api.scan(),1)'); await sleep(300);
+        if ((await b.run('api.stats()')).scenes) fail('the engine still knows the picture');
+        await b.run('(box.append(svg),1)'); await staged(b); await sleep(200);
+        await expect(b, 'after the return', [47, 45, YELLOW], [15, 45, NIGHT]);
+        quiet(b);
+    },
+    async 'a picture moved about the page: its layers go with it, and it goes on from the same moment'(b) {
+        const icon = (i, color) => `<svg data-motion id="p${i}" viewBox="0 0 90 90" style="width:90px;height:90px;margin:5px"><rect width="90" height="90" fill="${color}"/><rect y="40" width="10" height="10" fill="#fd0" data-move="keys" data-every="1000" data-keys="0 linear; 100 x:8000"/></svg>`;
+        const side = (x, inner) => `<div style="position:absolute;left:${x}px;top:0;width:200px;height:400px">${inner}</div>`;
+        await start(b, `${side(0, icon(1, '#e00') + icon(2, '#0a5'))}${side(300, '')}${side(600, '<section></section>')}`); await load(b); await staged(b, 2);
+        await b.run("(window.built=0,document.addEventListener('motion:ready',()=>{built+=1}),window.one=document.querySelector('#p1'),window.two=document.querySelector('#p2'),window.sides=[...document.querySelectorAll('body>div')],document.querySelectorAll('canvas').forEach(c=>c.old=1),api.seek(one,5),api.seek(two,5),1)"); await sleep(300);
+        const bad = [];
+        const at = async (what, ...places) => {
+            const points = places.flatMap(([x, y, color]) => [[x + 8, y + 8, color], [x + 47, y + 45, YELLOW]]);
+            let wrong;
+            for (let i = 0; i < 8; i += 1) { const all = await colors(b, points); wrong = all.findIndex((c, k) => !alike(c, points[k][2])); if (wrong < 0) break; await sleep(150); }
+            const lost = await b.run("[built,[...document.querySelectorAll('canvas')].filter(c=>!c.old).length,document.querySelectorAll('svg.is-motion').length].join()");
+            if (wrong >= 0) bad.push(`${what}: ${points[wrong].join()}`); if (lost !== '0,0,2') bad.push(`${what}: built anew, new canvases, playing: ${lost}`);
+        };
+        await at('at the start', [5, 5, RED], [5, 100, GREEN]);
+        await b.run('(one.before(two),1)'); await at('the other order', [5, 5, GREEN], [5, 100, RED]);
+        await b.run('(sides[1].append(two),1)'); await at('to the same place in another parent', [305, 5, GREEN], [5, 5, RED]);
+        await b.run('(sides[2].firstChild.append(two),1)'); await at('deeper', [605, 5, GREEN], [5, 5, RED]);
+        await b.run('(two.remove(),sides[2].firstChild.append(two),1)'); await at('out and back in one task', [605, 5, GREEN], [5, 5, RED]);
+        await b.run("(async()=>{const s=sides[2].firstChild;s.remove();await new Promise(r=>setTimeout(r,60));sides[1].append(s);return 1})()"); await at('out, and a moment later in another place', [305, 5, GREEN], [5, 5, RED]);
+        await b.run("(async()=>{const s=sides[1].firstChild;s.style.display='none';await new Promise(r=>setTimeout(r,400));s.remove();sides[2].append(s);s.style.display='';return 1})()"); await at('moved while hidden', [605, 5, GREEN], [5, 5, RED]);
+        if (bad.length) fail(bad.join(' | '));
+        quiet(b);
+    },
+    async 'thirty pictures put on the page and taken off ten times leave nothing behind'(b) {
+        const icon = i => `<svg data-motion viewBox="0 0 90 90" style="width:60px;height:60px;display:inline-block">${i % 3 ? '<rect width="90" height="90" fill="#0a1020"/>' : ''}${i % 6 !== 1 ? '' : EFFECTS.fog.replace('width="400" height="200"', 'width="90" height="90"')}<circle cx="45" cy="45" r="20" fill="#fd0" data-move="float"/></svg>`;
+        await start(b, `<div class="box">${dark(FLOAT)}</div><div id="many"></div>`); await b.run('window.crew=0'); await b.run('(()=>{const W=Worker;window.Worker=class extends W{constructor(...a){super(...a);crew+=1}terminate(){crew-=1;super.terminate()}}})()');
+        await load(b); await staged(b); await sleep(300);
+        const state = () => b.run("api.stats().then(s=>({scenes:s.scenes,megabytes:s.megabytes,layers:document.querySelectorAll('.motion-layer').length,crew,known:s.crew.length}))");
+        const before = await state();
+        for (let round = 0; round < 10; round += 1) {
+            await b.run(`(document.querySelector('#many').innerHTML=${JSON.stringify(Array.from({ length: 30 }, (_, i) => icon(i)).join(''))},api.scan(),1)`);
+            if (round % 3) await staged(b, round % 3 === 1 ? 31 : 8); // all of them, some, or none are built
+            await b.run(round % 2 ? "(document.querySelector('#many').innerHTML='',1)" : "(async()=>{const m=document.querySelector('#many');m.style.display='none';await new Promise(r=>setTimeout(r,250));m.replaceChildren();m.style.display='';return 1})()");
+        }
+        await sleep(6500);
+        const after = await state();
+        if (JSON.stringify(after) !== JSON.stringify({ ...before, crew: 1, known: 1 })) fail(`before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
+        quiet(b);
+    },
     async 'a picture stopped where it is stands there also after its worker has failed'(b) {
-        for (const away of [false]) {
+        for (const away of [false, true]) { // the second one is off the page at that moment
             await start(b, dark('<rect y="40" width="20" height="20" fill="#fd0" data-move="keys" data-every="100" data-keys="0 linear; 100 x:4000"/>'));
             await b.run('(()=>{const W=Worker;window.crew=[];window.Worker=class extends W{constructor(...a){super(...a);crew.push(this)}}})()');
             await load(b); await staged(b);
@@ -2707,6 +2774,20 @@ const TESTS = {
             await b.run('(document.body.append(box),1)'); await staged(b); await b.run('api.stats()'); await sleep(200);
             if ((await b.run('api.stats()')).worker) fail('the workers are still there');
             await near(b, before, await b.shot(), .05, .0005, `after the failure${away ? ' and the return' : ''}`);
+        }
+    },
+    async 'a picture taken out in the middle of its build and put back before anybody could notice is built'(b) {
+        await b.before(BREAKS);
+        for (const n of [1, 3, 6]) for (const refresh of [false, true]) {
+            await start(b, dark(FLOAT));
+            const out = `window.count=0;window.inBreak=()=>{if((count+=1)===${n}){const box=document.querySelector('.box');window.gone=1;box.remove();setTimeout(()=>document.body.append(box))}}`;
+            await b.run(`(()=>{window.gone=0;${refresh ? '' : out}})()`); await load(b);
+            if (refresh) { await staged(b); await b.run(`(()=>{${out};api.refresh()})()`); }
+            for (let i = 0; i < 40 && !await b.run('gone'); i += 1) await sleep(25);
+            if (!await b.run('gone')) fail('there was no such break');
+            await staged(b); await sleep(500);
+            await expect(b, `break ${n}${refresh ? ' of a refresh' : ''}`, [90, 90, YELLOW], [300, 300, NIGHT]);
+            quiet(b);
         }
     },
     async 'stats() counts ordinary canvases too, also the smallest'(b) {
