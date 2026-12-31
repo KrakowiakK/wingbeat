@@ -1527,6 +1527,16 @@ const TESTS = {
         const { x } = spot(heir.px, 400, red);
         if (x !== 250) fail(`at ${x - 10} instead of 240`);
     },
+    async 'a number leads a motion of the page that always gives the same pose, or one that cannot be changed'() {
+        const events = [];
+        const main = { events, paint: createPainter({ problem: (id, text, lost) => events.push({ id, text, lost }) }) };
+        const [shared, fixed] = [{ x: 22, still: 9 }, Object.freeze({ x: 22 })];
+        const s = await show(scene(300, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 10, y: 35, w: 20, h: 20, fill: GREEN, node: 1 }], [led('n', 'own', { move: () => fixed }), led('n', 'own', { move: () => shared })]), main);
+        s.tell('lead', { to: { n: .5 }, time: .3 }); run(5);
+        if (events.length || spot(s.px, 300, red).x !== 32) fail(events[0]?.text ?? `at ${spot(s.px, 300, red).x}`);
+        if (shared.still !== 9) fail(`the pose of the page was changed: still is ${shared.still}`);
+        run(60); const { drawn } = s; run(60); if (s.drawn !== drawn) fail('does not sleep when the number stands still');
+    },
     async 'a number that goes round has one phase for every motion: -.25 is .75, and 1 is 0'() {
         const box = [10, 10, 100, 80];
         const film = async (kind, rest, n) => {

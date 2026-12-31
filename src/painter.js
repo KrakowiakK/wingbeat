@@ -341,7 +341,6 @@ function paint(scene, dt = 0, exact = false, half = false) {
         if (n.when) p = { alpha: n.when.includes(scene.state) ? 1 : 0, still: Infinity };
         else if (n.cue) p = advance(n, dt);
         else if (n.move) p = n.move(n.kind === 'scroll' ? scene.scroll : n.now, look, scene.scroll);
-        if (led) p.still = led.still ? Infinity : 0;
         n.gain = (up?.gain || 0) + (n.banked || 0) + (p.time || 0);
         const m = n.ride >= 0 ? mul(riding(n, nodes[n.ride]), local(n, p)) : local(n, p);
         n.matrix = up ? mul(up.matrix, m) : m;
@@ -350,8 +349,9 @@ function paint(scene, dt = 0, exact = false, half = false) {
         n.hidden = !!p.back;
         n.pose = p;
         // Until when nothing is certain to change here. In an invisible group the motion cannot be seen, but a signal has to run to its end, and a
-        // number to its target. Whoever watches the cursor does not sleep until the gaze has caught up with it.
-        n.until = Math.min(up ? up.until : Infinity, up?.alpha === 0 && !n.run && !n.was && led?.still !== false ? Infinity : t + (look.still || !(n.move?.length > 1) ? p.still || 0 : 0));
+        // number to its target. Whoever watches the cursor does not sleep until the gaze has caught up with it. The pose may belong to the page (its
+        // own motion), so nothing is written into it.
+        n.until = Math.min(up ? up.until : Infinity, up?.alpha === 0 && !n.run && !n.was && led?.still !== false ? Infinity : t + (look.still || !(n.move?.length > 1) ? (led ? led.still && Infinity : p.still) || 0 : 0));
     }
     scene.stirred = false;
     // An effect in a hidden group stops being computed once it has had time to vanish from the image: the glow of a swarm and a fluid are a few
