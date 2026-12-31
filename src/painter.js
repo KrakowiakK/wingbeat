@@ -880,7 +880,9 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                     if (stale()) return;
                     s.screen ||= createScreen(s.canvas, data.card, () => problem(id, 'the card took the WebGL context away', true));
                 } catch (error) {
-                    if (!stale()) problem(id, String(error), error instanceof RangeError ? 'memory' : s.healed && 'scene'); // after a repair only this scene can be to blame
+                    // An effect from outside may be faulty itself, so that says nothing about the other scenes; after a repair only this one can be to
+                    // blame too.
+                    if (!stale()) problem(id, String(error), error instanceof RangeError || data.pieces.some(p => p.fx && !families[p.fx]) ? 'memory' : s.healed && 'scene');
                     return;
                 }
             } else {
@@ -1051,6 +1053,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
 
 // The list for the main thread and the tests. Soft fields need the shared grid first.
 const families = {
+    __proto__: null, // an add-on may call its effect "constructor"
     aurora: ['fields', 'effects'],
     fog: ['fields', 'effects'],
     mesh: ['fields', 'effects'],

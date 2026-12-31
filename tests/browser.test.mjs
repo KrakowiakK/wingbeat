@@ -2670,6 +2670,19 @@ const TESTS = {
         }
         quiet(b);
     },
+    async 'a faulty effect from outside shows its plain shape and takes the effects from no other picture'(b) {
+        const file = body => `URL.createObjectURL(new Blob([${JSON.stringify(body)}],{type:'text/javascript'}))`;
+        const FAULTS = { 'createEffects throws': "export const createEffects = () => { throw new Error('faulty'); };", 'no such effect in the file': 'export const createEffects = () => ({});', 'the effect throws': "export const createEffects = () => ({ bad: () => { throw new Error('faulty'); } });",
+            'returns nothing': 'export const createEffects = () => ({ bad() {} });', 'a broken kernel': "export const KERNEL = 'not wasm'; export const createEffects = () => ({ bad: () => [] });", 'a negative size': 'export const createEffects = ({ alloc }) => ({ bad: () => { alloc(-1e5); alloc(4e5); return []; } });' };
+        for (const [what, body] of Object.entries(FAULTS)) {
+            await start(b, ''); await load(b);
+            await b.run(`(api.addEffect('bad',{file:${file(body)}}),show(${JSON.stringify(dark(`${FLOAT}<rect data-move="bad" x="200" y="100" width="100" height="100" fill="#e00"/>`).replace('width:600px;height:450px', 'width:400px;height:300px'))}),api.scan(),1)`); await staged(b); await sleep(300);
+            await expect(b, what, [250, 150, RED], [60, 60, YELLOW], [350, 250, NIGHT]);
+            await b.run(`(document.body.insertAdjacentHTML('beforeend',${JSON.stringify(dark(EFFECTS.fog + FLOAT))}),api.scan(),1)`); await staged(b, 2);
+            if (await seek(b, 1, 1) !== true) fail(`${what}: a picture built later has lost its effects: ${b.logs.join(' | ')}`);
+            if (b.logs.filter(l => l.includes('wingbeat:')).length !== 1) fail(`${what}: ${b.logs.join(' | ')}`);
+        }
+    },
     async 'stats() counts ordinary canvases too, also the smallest'(b) {
         const icon = '<svg data-motion viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M4 13l5 5L20 6" fill="none" stroke="#123" stroke-width="2" data-move="float" data-by="2"/></svg>';
         const total = async (n) => { await start(b, `<div class="box">${icon.repeat(n)}</div>`); await load(b); await staged(b, n); return (await b.run('api.stats()')).megabytes; };
