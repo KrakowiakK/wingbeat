@@ -362,4 +362,16 @@ tests({
         await t.run("(document.documentElement.classList.add('motion-paused'),1)"); await t.until('no scene', "!document.querySelector('.is-scene')");
         if (await beats()) t.fail('the spinner turns on without a scene');
     },
+    async 'a class written anew by a framework keeps the outcome'(t) {
+        await t.open(`${button('id="a" data-text="x"')} ${button('id="b" data-job="-1" data-shrink')}`, { head: HEAD });
+        await t.click('#b'); await t.click('#a'); await t.until('both', `${state('#a')}==='done'&&${state('#b')}==='busy'`); await t.sleep(450);
+        const look = "['#a .wing-word','#a > span','#b .wing-body','#b > span'].map(s=>{const e=document.querySelector(s);return [getComputedStyle(e).opacity,e.offsetWidth].join()}).join(' | ')";
+        const before = await t.run(look);
+        await t.run("(document.querySelectorAll('button').forEach(b=>{b.className='of-the-page'}),1)"); await t.sleep(250);
+        if (await t.run(look) !== before) t.fail(`${await t.run(look)}, before ${before}`);
+    },
+    async 'a drawing of the page in a box with a class like ours stays visible'(t) {
+        await t.open('<div class="is-scene"><svg width="20" height="20"><rect width="20" height="20"/></svg></div>', { ui: false });
+        if ((await t.shot('', { of: '.is-scene svg', spare: 0 })).count(r => r < 40) < 300) t.fail('it has gone');
+    },
 });

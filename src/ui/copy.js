@@ -73,7 +73,7 @@ export default (box, options, page) => {
     const it = icon(box, `${FRAME}${paint()}</svg>`, page, {
         async scene() {
             const { motion } = await (scenes ??= import('./copy-scene.js'));
-            film ??= motion(box, it, body, label ? [[label, () => !box.matches('.is-said, .is-small')], [word, () => box.matches('.is-said')]] : [], signal);
+            film ??= motion(box, it, body, label ? [[label, () => !box.matches('[data-said], [data-small]')], [word, () => box.matches('[data-said]')]] : [], signal);
             return film.scene(FRAME, sheets, given);
         },
         show() { film.stand(state); },
@@ -88,8 +88,9 @@ export default (box, options, page) => {
             state = box.dataset.state = to;
             const said = !!(word && SHOWN[to] && text(to)); // data-done="" keeps the label
             if (said) word.textContent = text(to);
-            box.classList.toggle('is-said', said);
-            box.classList.toggle('is-small', !!body && to === 'busy' && !calm());
+            // Attributes and not classes, because a framework writes the whole class anew.
+            box.toggleAttribute('data-said', said);
+            box.toggleAttribute('data-small', !!body && to === 'busy' && !calm());
             it.plain.innerHTML = paint(it.ready || calm() ? '' : 'pathLength="1"');
         };
         if (it.ready) film.go(to, change); else { change(); it.sync(); }
@@ -149,8 +150,7 @@ export default (box, options, page) => {
         update() {},
         release() {
             it.release();
-            box.classList.remove('is-said', 'is-small');
-            delete box.dataset.state;
+            for (const name of ['state', 'said', 'small']) delete box.dataset[name];
         },
         near: it.near,
         colours: it.colours,
