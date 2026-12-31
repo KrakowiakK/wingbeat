@@ -71,7 +71,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `globe.js` | 5,932 | 2,859 |
 | `morph.js` | 29,613 | 13,413 |
 | `motion.css` | 974 | 416 |
-| `motion.js` | 102,218 | 37,138 |
+| `motion.js` | 102,222 | 37,141 |
 | `painter.js` | 30,031 | 12,088 |
 | `pixels.js` | 47,105 | 18,719 |
 | `relief.js` | 11,943 | 5,453 |

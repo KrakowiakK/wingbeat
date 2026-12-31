@@ -655,7 +655,7 @@ export function route(track) {
         marks.push([total, c, 0]);
         for (let k = 1; k <= 64; k += 1) { const q = point(c, k / 64); total += Math.hypot(q.x - before.x, q.y - before.y); marks.push([total, c, k / 64]); before = q; }
     }
-    if (!total) return along(track, 120);
+    if (total < 1e-9) return along(track, 120); // not exactly zero: a curve that stands still has its rounding
     let i = 1;
     return Array.from({ length: 121 }, (_, k) => {
         const far = total * k / 120;
