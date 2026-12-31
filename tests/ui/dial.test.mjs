@@ -253,6 +253,25 @@ tests({
         await t.media({});
         await t.sleep(500); // the scene is made anew now; a page that is left meanwhile complains in WebKit
     },
+    async 'stopped in the middle of a motion: the ring and the digits stand at once'(t) {
+        const stop = async (name, work) => {
+            await t.run(set(98));
+            await t.sleep(130);
+            await work();
+            await t.sleep(130);
+            const now = await t.shot('', { of: box, spare: 0 });
+            await t.sleep(700);
+            const end = await t.shot('', { of: box, spare: 0 });
+            if (apart(now, end) > 10 || off(mark(end), -135 + 2.7 * 98) > 1) t.fail(`${name}: ${apart(now, end)} levels apart, the mark at ${mark(end)}`);
+        };
+        await open(t, dial(9));
+        await stop('paused', () => t.engine('pause(true)'));
+        if (t.kind === 'firefox') return;
+        await open(t, dial(9));
+        await stop('reduced motion', () => t.media({ calm: true }));
+        await t.media({});
+        await t.sleep(500);
+    },
     async 'a dark theme set on <html> reaches a scene that is already there'(t) {
         await open(t, dial(60), { css: '.dark{color-scheme:dark}' });
         await t.run("document.documentElement.classList.add('dark')");
@@ -488,6 +507,29 @@ tests({
         if (await t.run('broken.length')) t.fail(await t.run('broken.join()')); // styles only from files: nothing of ours is refused
         if (!t.kind.startsWith('chrome')) return;
         await t.until('the old control to be collected', async () => { await t.b.send('HeapProfiler.collectGarbage'); return t.run('!old.deref()'); }, 4000);
+    },
+    async 'made in a hidden part of the page, it looks the same as any other when it shows'(t) {
+        const css = '[data-ui]{inline-size:136px}.gone{display:none}';
+        await open(t, dial(68), { css });
+        const right = await t.shot('', { of: box, spare: 0 });
+        await t.open(`<div class="gone">${dial(68)}</div>`, { css });
+        await t.sleep(300);
+        await t.run("document.querySelector('.gone').classList.remove('gone')");
+        await t.ready(); await t.sleep(400);
+        const far = apart(right, await t.shot('dial-hidden', { of: box, spare: 0 }));
+        if (far > 20) t.fail(`${far} levels apart`);
+    },
+    async 'a language that is written wrong does not stop it'(t) {
+        await open(t, dial(1234).replace('max="100"', 'max="9999"'), { lang: 'en_US' });
+        if (await shown(t) !== '1,234%') t.fail(await shown(t));
+    },
+    async 'steps that do not fit into the numbers of a computer still have their marks'(t) {
+        await t.open(dial(.1).replace('max="100"', 'max=".3" step=".1"'), { engine: false });
+        await t.sleep(200);
+        const [, gap] = await t.run("document.querySelector('.wing-ticks path').getAttribute('stroke-dasharray').split(' ')");
+        const parts = Math.round(108 * 270 * Math.PI / 180 / (Number(gap) + 1.3));
+        if (parts !== 15) t.fail(`${parts} marks for three steps`);
+        t.logs();
     },
 }, { width: 500, height: 420 });
 

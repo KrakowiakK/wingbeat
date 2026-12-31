@@ -28,7 +28,7 @@ export default (box, options, { signal, engine, calm }) => {
     box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"></div>');
     const own = box.lastElementChild;
     const id = `wing-dial-${count += 1}`;
-    let [close, look, wing, svg] = []; // whether the box is near the screen, what the drawing was made for, the engine, our scene
+    let [close, look, seen, wing, svg] = []; // whether the box is near the screen, what the drawing was made for and how wide, the engine, our scene
     let [low, high, from, by, rolls, write, unit, art, now, text, wide, fit, value] = []; // see build
     let [later, wheels, digits, held] = [0]; // see move
 
@@ -58,7 +58,7 @@ export default (box, options, { signal, engine, calm }) => {
         const fine = Math.max(0, Math.ceil(3 - Math.log10(high - low || 1)));
         const least = any ? fine : `${step}`.split('.')[1]?.length ?? 0;
         const numbers = lang => new Intl.NumberFormat(lang, { minimumFractionDigits: least, maximumFractionDigits: Math.max(any ? 0 : 3, fine, least) }).format;
-        write = numbers(box.closest('[lang]')?.lang || undefined);
+        try { write = numbers(box.closest('[lang]')?.lang || undefined); } catch { write = numbers(); } // en_US is not a language
         fit = Math.min(54, ...[low, high].map(v => 200 / (write(v) + unit).length));
         const signs = Array.from({ length: 11 }, (_, i) => write(i % 10));
 
@@ -66,8 +66,9 @@ export default (box, options, { signal, engine, calm }) => {
         /** The scale from its beginning to a part of it, as three arcs: one cannot go further than half round. spare: degrees more at both ends. */
         const arc = (r, to = 1, spare = 0) => `M${[0, 1, 2, 3].map(k => point(r, from - spare + k / 3 * (by * to + 2 * spare))).join(`A${r} ${r} 0 0 1 `)}`;
         // A few marks for one step, or one, or one for a few steps, so that they never crowd. The long ones stand at round steps.
-        const size = own.clientWidth / 240 || 1;
-        const steps = (high - low) / step;
+        seen = own.clientWidth; // 0 in a hidden part of the page, see near
+        const size = seen / 240 || 1;
+        const steps = Number(((high - low) / step).toFixed(6)); // three times .1 is not quite .3
         const dense = [5, 4, 2, 1, .5, .2, .1, .05, .02, .01].find(k => Number.isInteger(steps * k) && steps * k < by * size * .42);
         const marks = Number(box.dataset.ticks) || steps * dense || 100;
         const thin = Math.max(1.3, 1.3 / size);
@@ -180,7 +181,8 @@ export default (box, options, { signal, engine, calm }) => {
     return {
         update,
         release() { watch.disconnect(); clearTimeout(later); digits?.stop(); speak(''); },
-        near(on) { close = on; if (on && !svg) return wake(); },
+        near(on) { close = on; if (on && !svg) return seen ? wake() : build(); },
         colours: () => wing?.refresh(svg),
+        calm() { update(0); }, // the digits are led from here, so nobody else stops them
     };
 };
