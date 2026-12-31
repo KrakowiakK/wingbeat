@@ -2017,11 +2017,12 @@ const TESTS = {
     },
     async 'memory is counted without wrapping: an effect that wants too much does not start, and an ordinary one takes what it took'() {
         const none = { by: 1, zoom: 1.05, spare: 24 };
-        // 21842 × 21842 with a blur of 1 asks for 32769² × 4 bytes, which in 32 bits is a mere quarter of a megabyte; the second one goes round twice, and the third stays below 4 GB.
-        for (const [side, blur] of [[21842, 1], [46400, 1.1], [15400, 1], [1e6, 0], [2e9, 1]]) {
+        // The frost of a lens is never larger than the picture, but the table of its rim grows by 48 bytes per pixel. So the first one asks for 4 GB and a
+        // quarter of a megabyte, which in 32 bits is the mere quarter; the second one goes round twice, the third stays below 4 GB, and for the last two there is room.
+        for (const [side, blur] of [[89483936, 0], [178960000, 1], [8e7, 0], [2e9, 1], [1e6, 0], [21842, 1]]) {
             const s = stage();
             await s.build(scene(100, 60, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, { fx: 'lens', zone: [0, 0, side, side], round: 9, blur, ...none }]));
-            if (side === 1e6) continue; // without the frost only its table grows, and there is room for that
+            if (side <= 1e6) { if (s.events.some(e => e.lost) || !s.canvas.puts) fail(`a lens of ${side} px does not show: ${JSON.stringify(s.events)}`); continue; }
             if (s.events[0]?.lost !== 'memory' || s.events.length !== 1) fail(`a lens of ${side} px: ${JSON.stringify(s.events)}`);
             if (s.canvas.puts) fail(`a lens of ${side} px: painted all the same`);
         }
