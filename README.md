@@ -70,11 +70,11 @@ Each effect is loaded only when a picture uses it.
 |---|---:|
 | Motions | 69.1 kB |
 | … and `data-draw` | 71.7 kB |
-| … and `shape:` | 84.2 kB |
-| … and `water` | 72.5 kB |
+| … and `shape:` | 84.3 kB |
+| … and `water` | 72.4 kB |
 | … and `mesh` | 78.2 kB |
-| Everything | 121.9 kB |
-| Motions, when every picture has `data-motion="canvas"` | 50.2 kB |
+| Everything | 122.0 kB |
+| Motions, when every picture has `data-motion="canvas"` | 50.1 kB |
 <!-- /numbers:size -->
 
 Measured on `dist` by `npm run numbers`, every file compressed separately with gzip at level 9. Comments are removed, names are not shortened.

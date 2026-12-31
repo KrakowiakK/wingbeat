@@ -24,7 +24,13 @@ export const createForge = ({ find, hint, listed, curvesOf, carry, join, spread,
         [rx, ry] = [Math.min(rx, w / 2), Math.min(ry, h / 2)];
         return `M${x + rx} ${y}H${x + w - rx}${arc(0, x + w, y + ry)}V${y + h - ry}${arc(0, x + w - rx, y + h)}H${x + rx}${arc(0, x, y + h - ry)}V${y + ry}${arc(0, x + rx, y)}z`;
     }
+    /** What the element has, in the order of painting: fill, stroke. */
+    const sides = (css) => {
+        const list = ['fill', 'stroke'].filter(side => !/^(none|transparent|rgba\(.*, 0\))$/.test(css[side]) && parseFloat(css[`${side}Opacity`]) && (side === 'fill' || parseFloat(css.strokeWidth)));
+        return /^[^f]*stroke/.test(css.paintOrder) ? list.reverse() : list;
+    };
     return {
+        sides,
         /**
          * The shapes that the keyframes of el lead through, in its own coordinates, each { kin, parts: [{ closed, curves }] }; every keyframe gets the
          * number of its shape as form. The same shape twice in a row counts once. A keyframe without shape: has the element's own.
@@ -48,11 +54,6 @@ export const createForge = ({ find, hint, listed, curvesOf, carry, join, spread,
             }
             return forms;
         },
-        /** What the element has, in the order of painting: fill, stroke. */
-        sides(css) {
-            const sides = ['fill', 'stroke'].filter(side => !/^(none|transparent|rgba\(.*, 0\))$/.test(css[side]) && parseFloat(css[`${side}Opacity`]) && (side === 'fill' || parseFloat(css.strokeWidth)));
-            return /^[^f]*stroke/.test(css.paintOrder) ? sides.reverse() : sides;
-        },
         /**
          * One side of the element as a piece of the picture that holds the paint alone. m: from the element to the piece, node: the number of the
          * motion that has the shapes, chain: the groups around. Returns the plan for morph.js, the frame of all the shapes, how far a stroke reaches
@@ -63,17 +64,22 @@ export const createForge = ({ find, hint, listed, curvesOf, carry, join, spread,
             const extra = [[draw !== undefined, 'data-draw'], [css.strokeDasharray !== 'none', 'stroke-dasharray'], [css.vectorEffect === 'non-scaling-stroke', 'vector-effect'], [[css.markerStart, css.markerMid, css.markerEnd].some(v => v !== 'none'), 'markers'], [[el, ...chain].some(e => pen.style(e).filter !== 'none'), 'a filter, also of a group around it']].filter(([on]) => on).map(([, name]) => name);
             if (extra.length) hint(el, `a shape that changes (shape: in data-keys) is shown without ${extra.join(', ')}`);
             const line = side === 'fill' ? null : { half: parseFloat(css.strokeWidth) / 2 * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])), join: css.strokeLinejoin, cap: css.strokeLinecap, miter: parseFloat(css.strokeMiterlimit) };
+            const alone = !sides(css)[1];
             const box = [Infinity, Infinity, -Infinity, -Infinity];
             const moved = new Map();
             for (const form of forms) if (!moved.has(form)) moved.set(form, { ...form, parts: form.parts.map(({ closed, curves }) => {
                 const list = carry(curves, m);
                 list.forEach((v, i) => { box[i % 2] = Math.min(box[i % 2], v); box[i % 2 + 2] = Math.max(box[i % 2 + 2], v); });
-                return { closed, curves: list };
+                if (!alone || line || closed) return { closed, curves: list };
+                // A fill closes its outline by itself. With that line written down, the matching knows the whole of it.
+                const [x, y, u, v] = [...list.slice(-2), ...list];
+                return { closed: true, curves: [...list, x, y, x + (u - x) / 3, y + (v - y) / 3, u + (x - u) / 3, v + (y - v) / 3, u, v] };
             }) });
             // Every point goes to the next shape along a straight line, so nothing leaves their common frame, unless back overshoots by a tenth.
             const past = keys.some(key => (key.own?.form || key.ease) === 'back') ? .1 * Math.max(box[2] - box[0], box[3] - box[1]) : 0;
             return {
-                morph: { node, line, rule: css.fillRule, forms: forms.map(form => moved.get(form)), steps: keys.map(key => key.form) },
+                // Which way a line runs says nothing about holes when there is no fill, so the matching may turn every one of them. See sort() in morph.js.
+                morph: { node, line, rule: alone && line ? 'evenodd' : css.fillRule, forms: forms.map(form => moved.get(form)), steps: keys.map(key => key.form) },
                 box,
                 over: past + (line && line.half * Math.max(1.5, line.join === 'miter' && line.miter)), // 1.5 covers the corners of a square cap
                 /**

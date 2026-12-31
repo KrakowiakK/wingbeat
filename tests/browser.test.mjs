@@ -1561,6 +1561,36 @@ const TESTS = {
         await start(b, dark(`<g transform="rotate(30) scale(9)"><defs><circle id="unit" r="20" transform="translate(100 100) scale(3)"/></defs></g>${ring(9, 'data-move="keys" data-keys="0 shape:#unit"')}`)); await load(b); await staged(b); await seek(b, 1);
         await near(b, plain, await b.shot(), .1, .002, 'a scaled target');
     },
+    async 'shape: a matched pair leaves the first shape and reaches the second without a jump, whatever is left over'(b) {
+        const line = 'fill="none" stroke="#fd0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"';
+        const both = 'fill="#06c" stroke="#fd0" stroke-width="5"';
+        const pairs = [
+            [STAR, 'M50 20A30 30 0 1 1 49.9 20z', both], // corners and a circle
+            ['M50 15L85 80H15zM50 35L35 70H65z', 'M20 20H80V80H20z', `${both} fill-rule="evenodd"`], // a hole that closes
+            ['M20 50H40V70H20z', 'M20 50H40V70H20zM60 20H80V40H60zM60 60H80V80H60z', both], // one becomes three
+            ['M50 40V80M50 20h.01', 'M20 80C20 40 80 40 80 80', line], // a dot that is a line of no length
+            ['M20 30H80M20 50H80M20 70H80', 'M30 30L70 70M70 30L30 70', line], // three lines and two
+            ['M20 60H80', 'M50 20A30 30 0 1 1 49.9 20z', line], // open and closed
+            ['M20 20H80V80H20', 'M50 10L90 50 50 90 10 50z', both], // open, with a fill
+            ['M20 20H80V80', 'M50 20A30 30 0 1 1 49.9 20z', 'fill="#fd0"'],
+        ];
+        const seed = ['<circle cx="50" cy="50" r="0" LOOK/>', '<circle cx="50" cy="50" r="30" LOOK/>']; // with r="0" there is nothing, not even the round end of a line
+        const page = (draw, defs = '') => dark(`<defs>${defs}</defs>${pairs.map((pair, i) => cell(i, draw(...pair, i))).join('')}<g transform="translate(300 200)">${draw(null, null, line, 8)}</g>`);
+        const one = (d, look, k) => (d ? `<path d="${d}" ${look}/>` : seed[k].replace('LOOK', look));
+        const ends = [];
+        for (const k of [0, 1]) { await start(b, page((from, to, look) => one([from, to][k], look, k))); ends.push(await b.shot()); }
+        const motion = () => page((from, to, look, i) => one(from, `${look} data-move="keys" data-every="10" data-keys="0 linear; 100 shape:#to${i}"`, 0), pairs.map(([, to], i) => `<path id="to${i}" d="${to}"/>`).join('') + seed[1].replace('LOOK', 'id="to8"'));
+        for (const mode of ['', 'canvas']) {
+            await start(b, motion().replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b);
+            for (const [t, want] of [[0, 0], [.003, 0], [9.997, 1]]) { if (await seek(b, t) !== !mode) fail('wrong painter'); await near(b, ends[want], await b.shot(), .35, .006, `${mode || 'pixels'} at ${t} s`); if (!t) await expect(b, 'r="0"', [525, 375, NIGHT]); }
+            quiet(b);
+        }
+        // What the author leaves out of a fill changes nothing on the way either: its last line, and which way round a line without a fill runs.
+        const halfway = async (from, look) => { await start(b, dark(`<defs><path id="to" d="M200 40A110 110 0 1 1 199.9 40zM200 100A50 50 0 1 1 199.9 100z"/></defs><path d="${from}" ${look} data-move="keys" data-every="10" data-keys="0 linear; 100 shape:#to"/>`)); await load(b); await staged(b); await seek(b, 5); return b.shot(); };
+        await near(b, await halfway('M100 60H300V240H100V60z', 'fill="#fd0"'), await halfway('M100 60H300V240H100', 'fill="#fd0"'), .02, .0001, 'a fill without its last line');
+        const rings = 'M100 60H300V240H100zM140 100V200H260V100z';
+        await near(b, await halfway(rings, `${line} fill-rule="evenodd"`), await halfway(rings, line), .02, .0001, 'a line without a fill');
+    },
     async 'shape: together with the other values, a transform of its own, groups in motion and a flight along a path'(b) {
         const [from, to] = ['d="M-30 -20L30 -28 26 24 -26 20z"', 'd="M-10 -30L40 -10 10 34 -34 6z"'];
         const look = 'fill="url(#g)" stroke="#fd0" stroke-width="6" stroke-linejoin="round"';
