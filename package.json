@@ -1,6 +1,6 @@
 {
   "name": "wingbeat",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Smooth SVG animation without a graphics card: data attributes, a WebAssembly SIMD painter in a worker, no dependencies.",
   "keywords": ["svg", "animation", "svg-animation", "wasm", "simd", "cpu", "canvas", "web-worker", "data-attributes"],
   "license": "MIT",
@@ -14,6 +14,7 @@
     ".": "./dist/wingbeat.js",
     "./motion.css": "./dist/motion.css",
     "./ui": { "types": "./dist/ui/ui.d.ts", "default": "./dist/ui/ui.js" },
+    "./ui.css": "./dist/ui/ui.css",
     "./ui/*": "./dist/ui/*",
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
