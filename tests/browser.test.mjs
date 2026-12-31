@@ -1635,7 +1635,7 @@ const TESTS = {
             [STAR, 'M50 20A30 30 0 1 1 49.9 20z', both], // corners and a circle
             ['M50 15L85 80H15zM50 35L35 70H65z', 'M20 20H80V80H20z', `${both} fill-rule="evenodd"`], // a hole that closes
             ['M20 50H40V70H20z', 'M20 50H40V70H20zM60 20H80V40H60zM60 60H80V80H60z', both], // one becomes three
-            ['M50 40V80M50 20h.01', 'M20 80C20 40 80 40 80 80', line], // a dot that is a line of no length
+            ['M50 40V80M50 20zM20 20h.01', 'M20 80C20 40 80 40 80 80', line], // dots that are lines of no length
             ['M20 30H80M20 50H80M20 70H80', 'M30 30L70 70M70 30L30 70', line], // three lines and two
             ['M20 60H80', 'M50 20A30 30 0 1 1 49.9 20z', line], // open and closed
             ['M20 20H80V80H20', 'M50 10L90 50 50 90 10 50z', both], // open, with a fill
@@ -1649,7 +1649,7 @@ const TESTS = {
         const motion = () => page((from, to, look, i) => one(from, `${look} data-move="keys" data-every="10" data-keys="0 linear; 100 shape:#to${i}"`, 0), pairs.map(([, to], i) => `<path id="to${i}" d="${to}"/>`).join('') + seed[1].replace('LOOK', 'id="to8"'));
         for (const mode of ['', 'canvas']) {
             await start(b, motion().replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b);
-            for (const [t, want] of [[0, 0], [.003, 0], [9.997, 1]]) { if (await seek(b, t) !== !mode) fail('wrong painter'); await near(b, ends[want], await b.shot(), .35, .006, `${mode || 'pixels'} at ${t} s`); if (!t) await expect(b, 'r="0"', [525, 375, NIGHT]); }
+            for (const [t, want] of [[0, 0], [.003, 0], [9.997, 1]]) { if (await seek(b, t) !== !mode) fail('wrong painter'); await near(b, ends[want], await b.shot(), .35, .006, `${mode || 'pixels'} at ${t} s`); if (!t) await expect(b, 'points', [525, 375, NIGHT], [525, 30, YELLOW], [480, 30, YELLOW]); }
             quiet(b);
         }
         // What the author leaves out of a fill changes nothing on the way either: its last line, and which way round a line without a fill runs.

@@ -61,7 +61,8 @@ export const createForge = ({ find, hint, curvesOf, carry, join, spread, invert,
                     const own = from !== el && attrMatrix(from);
                     if (!known.has(from)) known.set(from, { kin: parts.map(part => part.kin).join(), parts: parts.map(({ closed, curves }) => {
                         const list = own ? carry(curves.flat(), own) : curves.flat();
-                        if (closed || !bare) return { closed, curves: list };
+                        // M20 50z is a point, and a point has the round ends of an open line
+                        if (closed || !bare) return { closed: closed && (from.localName !== 'path' || list.some((v, i) => v !== list[i % 2])), curves: list };
                         // A fill closes its outline by itself. With that line written down, the matching knows the whole of it.
                         const [x, y, u, v] = [...list.slice(-2), ...list];
                         return { closed: true, curves: [...list, x, y, x + (u - x) / 3, y + (v - y) / 3, u + (x - u) / 3, v + (y - v) / 3, u, v] };
