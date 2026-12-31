@@ -74,7 +74,7 @@ Each effect is loaded only when a picture uses it.
 | … and `shape:` | 84.8 kB |
 | … and `water` | 72.0 kB |
 | … and `mesh` | 77.8 kB |
-| Everything | 122.4 kB |
+| Everything | 122.5 kB |
 | Motions, when every picture has `data-motion="canvas"` | 50.0 kB |
 <!-- /numbers:size -->
 

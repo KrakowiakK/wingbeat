@@ -331,6 +331,8 @@ const LIMIT = 6; // while the shape moves, a pixel may differ by this many level
  * to follow the shape.
  */
 export function reshape(px, w, h, { node, line, rule, forms, m = [1, 0, 0, 1, 0, 0], steps }, [x0, y0, kx, ky, nudge], kernel) {
+    // Further points the kernel moves closer, see FAR in kernel.c. A bitmap must not reach there: then rather the plain SVG.
+    if (kernel && max(w, h) > 16000) throw new Error('an element with shape: in data-keys is larger than 16,000 px');
     const half = line ? line.half / sqrt(kx * ky) : 0;
     const swing = line?.join === 'miter' ? half * line.miter : half; // so far from its line an edge may lie, and it turns with the line
     const scaled = list => list.map((v, i) => (i % 2 ? (m[1] * list[i - 1] + m[3] * v + m[5] - y0) / ky : (m[0] * v + m[2] * list[i + 1] + m[4] - x0) / kx));

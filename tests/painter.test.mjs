@@ -1103,6 +1103,14 @@ const TESTS = {
             if (what === 'once') { s.tell('play', again); run(20); s.tell('play', again); s.tell('play', { ...again, jump: true }); if (step(shot(s), shot(usual)) > .01) fail('a pause does not give the final pose at once'); }
         }
     },
+    async 'a shape larger than the kernel can count is refused with a word, and the plain SVG stays'() {
+        for (const [w, text] of [[15900, undefined], [16100, /larger than 16,000 px/]]) {
+            const s = stage();
+            await s.build(scene(200, 60, NIGHT, [{ x: 0, y: 10, w, h: 20, fill: RED, node: 0, morph: { node: 0, line: null, rule: 'nonzero', forms: [box(2, 12, w - 2, 28), box(2, 14, w - 2, 26)], steps: [0, 1] } }], [node('keys', { every: 1, keys: keys([0], [1, { form: 1 }]) })]));
+            const [said] = s.events;
+            if (text ? !text.test(said?.text) : said) fail(`${w} px wide: ${said?.text}`);
+        }
+    },
     async 'a repeated signal: a shape goes back through the ones on its way, only between neighbours and never past the end it came from'() {
         const [small, wide, tall] = [box(20, 20, 40, 40), box(20, 20, 80, 40), box(20, 20, 80, 160)];
         const size = (px) => { let [w, h] = [0, 0]; px.forEach((v, i) => { if ((v & 255) > 120) { w = Math.max(w, i % 200 - 19); h = Math.max(h, Math.floor(i / 200) - 19); } }); return [w, h]; };

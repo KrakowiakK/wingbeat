@@ -74,7 +74,7 @@ Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 | … i `shape:` | 84,8 kB |
 | … i `water` | 72,0 kB |
 | … i `mesh` | 77,8 kB |
-| Wszystko | 122,4 kB |
+| Wszystko | 122,5 kB |
 | Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 50,0 kB |
 <!-- /numbers:size-pl -->
 
