@@ -5,11 +5,12 @@
  *
  * THE INTERFACE OF AN ELEMENT, the same for every file beside this one:
  *
- *   export default (box, options, { signal, say, engine, calm, look }) => ({ update, release, near, colours, calm });
+ *   export default (box, options, { signal, find, say, engine, calm, look }) => ({ update, release, near, colours, calm });
  *
  *   box         the author's element with data-ui; its native control is the box itself or lies in it
  *   options     what the page gave to mount(); {} when the box was found by itself
  *   signal      an AbortSignal for addEventListener: the listeners go away together with the element
+ *   find(name)  what a selector in an attribute leads to: first where the box lies, then in the whole page; null when there is nothing
  *   say(text)   one announcement for screen readers, in the one role="status" of the page
  *   engine()    a promise of the engine (../wingbeat.js), downloaded once; an element made with CSS never asks for it
  *   calm()      whether nothing may move now: reduced motion, the stop button of the page, a computer that cannot keep up
@@ -96,6 +97,7 @@ function tell(box, text) {
 // ---------- elements ----------
 async function make(box, options = {}) {
     release(box);
+    if (box.isConnected && !document.contains(box)) { hint(box, 'this box stays as it is: it lies in a shadow root or another document'); return; }
     const { ui: name } = box.dataset;
     const mine = { name, stop: new AbortController(), options };
     live.set(box, mine);
@@ -103,7 +105,8 @@ async function make(box, options = {}) {
         if (!Object.hasOwn(FILES, name)) throw new Error(`unknown data-ui="${name}" (known: ${Object.keys(FILES).join(', ')})`);
         const { default: element } = await (files[name] ??= FILES[name]()); // Safari gives the second of two import() of one file before the file has run
         if (live.get(box) !== mine) return; // it has left the page, or was made again, while the file was on the way
-        mine.element = element(box, options, { signal: mine.stop.signal, say: (text) => { tell(box, text); }, engine, calm, look });
+        const find = selector => box.getRootNode().querySelector(selector) ?? document.querySelector(selector);
+        mine.element = element(box, options, { signal: mine.stop.signal, find, say: (text) => { tell(box, text); }, engine, calm, look });
         mine.look = look(box);
         mine.held = parts(box);
         box.classList.add('is-ui');
@@ -180,13 +183,13 @@ const mend = (box, work) => {
 /** What happens to the page, before it is painted. */
 const page = new MutationObserver((list) => {
     watch();
-    for (const [box, it] of live) if (!box.isConnected) release(box); else if (it.held?.some(node => !box.contains(node))) mend(box, () => { make(box, it.options); });
+    for (const [box, it] of live) if (!document.contains(box)) release(box); else if (it.held?.some(node => !box.contains(node))) mend(box, () => { make(box, it.options); });
     for (const { target, addedNodes, attributeName: name } of list) {
         // A framework that writes the whole class takes ours along.
         if (name === 'class') { if (live.get(target)?.element && !target.matches('.is-ui')) mend(target, () => { target.classList.add('is-ui'); }); }
         else if (name === 'open') opened.set(target, count += 1);
         else if (name && live.get(target)?.name !== target.dataset.ui) { release(target); search(target); }
-        for (const node of addedNodes) if (node.matches && node.isConnected) search(node);
+        for (const node of addedNodes) if (node.matches && document.contains(node)) search(node);
     }
 });
 function start() {

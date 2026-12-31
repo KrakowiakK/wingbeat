@@ -9,7 +9,7 @@ const COPY = button('data-text="npm run build"');
  */
 const HEAD = `<script>
 window.copied = []; window.states = []; window.events = []; window.free = [];
-Object.defineProperty(navigator, 'clipboard', { value: {
+Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
     writeText: async (t) => { copied.push(t); },
     write: async ([item]) => { copied.push(await (await item.getType('text/plain')).text()); },
 } });
@@ -307,5 +307,16 @@ tests({
         await t.rests(600);
         await t.move([1, 1]);
         await t.until('all of them asleep again', async () => (await t.scenes()).canvases === 0, 9000);
+    },
+    async 'a source that is no HTML, is no field, or cannot be read as a selector'(t) {
+        await t.open(`<svg width="99" height="20"><text id="svg" y="15">of a drawing</text></svg><ul><li id="item">an item</li></ul>
+            ${['#" data-text="its own', '#svg', '#item', '#'].map((copy, i) => button(`id="b${i}" data-copy="${copy}"`)).join('')}`, { head: HEAD });
+        for (const i of [0, 1, 2]) { await t.click(`#b${i}`); await t.until(`a copy (${i})`, `copied.length===${i + 1}`); }
+        if (await t.run('copied.join()') !== 'its own,of a drawing,an item') t.fail(`copied: ${await t.run('copied')}`);
+        await t.click('#b3'); await t.until('fail', `${state('#b3')}==='fail'`);
+        const lines = t.logs();
+        if (lines.length !== 1 || !/selector/.test(lines[0]) || await t.run("events.filter(e=>e==='fail').length") !== 1) t.fail(`the console: ${lines}; events: ${await t.run('events')}`);
+        await t.run("(document.querySelector('#b3').addEventListener('ui:run',e=>{e.detail.text='of a script'}),1)");
+        await t.click('#b3'); await t.until('done, because the page gave a text', `${state('#b3')}==='done'`);
     },
 });

@@ -167,6 +167,23 @@ tests({
             await t.until('a picture again', "box.querySelector('.wing-icon')&&box.classList.contains('is-ui')");
         }
     },
+    async 'a shadow root and another document: one warning, and the native control stays'(t) {
+        await t.open(`<div id="host"></div><iframe id="frame"></iframe>${HEART}`);
+        await t.run(`(()=>{host.attachShadow({mode:'open'}).innerHTML=${JSON.stringify(HEART)};frame.contentDocument.body.innerHTML=${JSON.stringify(HEART)};window.boxes=[host.shadowRoot,frame.contentDocument].map(r=>r.querySelector('label'))})()`);
+        const given = await t.run(`${UI}.then(async({mount})=>{const all=[];for(const box of [...boxes,...boxes])all.push(typeof await mount(box));return all.join()})`);
+        const lines = t.logs();
+        if (given !== 'undefined,undefined,undefined,undefined' || lines.length !== 2 || !lines.every(line => /shadow root/.test(line))) t.fail(`gave ${given}; the console: ${lines}`);
+        if (await t.run("boxes.some(b=>b.className||b.children.length!==1)")) t.fail('the box has changed');
+        // One that goes there later is let go.
+        await t.run("(window.box=document.querySelector('label'),host.shadowRoot.append(box),1)");
+        await t.until('the box to be as the author wrote it', "!box.classList.contains('is-ui')&&box.children.length===1");
+    },
+    async 'a selector is looked for first where the box lies'(t) {
+        await t.open('<p id="says">on the page</p><p id="far">further away</p>', { head: CLIP });
+        await t.run(`(async()=>{const {mount}=await ${UI};for(const id of ['says','far']){const part=document.createElement('div');part.innerHTML='<p id="says">in the part</p><button type="button" data-ui="copy" data-copy="#'+id+'">Copy</button>';await mount(part.lastElementChild);part.lastElementChild.click()}})()`);
+        await t.until('both', 'copied.length===2');
+        if (await t.run('copied.join()') !== 'in the part,further away') t.fail(`copied: ${await t.run('copied')}`);
+    },
     async 'a form that is reset takes along a control that only belongs to it'(t) {
         await t.open(`<form id="settings">${HEART.replace('<input', '<input name="elements"')}</form>${HEART.replace('<input', '<input form="settings"')}${HEART}`);
         const full = "[...document.querySelectorAll('[data-ui=heart] > .wing-own > svg')].map(s=>+s.matches('.is-on')).join()";

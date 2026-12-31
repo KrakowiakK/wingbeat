@@ -27,10 +27,11 @@ const plain = (state, still, drawn) => ({
 })[state];
 
 // ---------- the job ----------
-/** The text of another place: the value of a field, otherwise what a reader sees there. */
-function source({ dataset: { text, copy }, parentNode }) {
-    const from = copy ? document.querySelector(copy) : parentNode.querySelector(':scope > pre, :scope > code');
-    return text ?? from?.value ?? from?.innerText.replace(/\n$/, '');
+/** The text of the box, or of another place: the value of a field, otherwise what a reader sees there. The value of an <li> is a number. */
+function source({ dataset: { text, copy }, parentNode }, find) {
+    if (text !== undefined) return text;
+    const from = copy ? find(copy) : parentNode.querySelector(':scope > pre, :scope > code');
+    return typeof from?.value === 'string' ? from.value : (from?.innerText ?? from?.textContent)?.replace(/\n$/, '');
 }
 /** Has to begin in the click itself: Safari allows nothing later, so a text that is yet to come goes in as a promise. */
 function write(text) {
@@ -46,7 +47,7 @@ let scenes; // the promise of the file with the scene, one for all the buttons, 
 
 /** The interface of an element is described at the top of ui.js. */
 export default (box, options, page) => {
-    const { signal, calm, say } = page;
+    const { signal, find, calm, say } = page;
     let state = 'idle';
     let locked = false; // from the accepted click until its outcome is visible
     let timers = [];
@@ -99,7 +100,9 @@ export default (box, options, page) => {
         if (e.defaultPrevented || locked) return;
         stop();
         const jobs = [];
-        const detail = { text: source(box), wait: (job) => { jobs.push(job); } };
+        const detail = { wait: (job) => { jobs.push(job); } };
+        let why = new Error('nothing to copy, give data-text, data-copy="#id" or a <pre> beside the button');
+        try { detail.text = source(box, find); } catch (problem) { why = problem; } // no selector; the page may still give a text
         if (!tell('run', detail)) {
             if (state !== 'idle') show('idle');
             return;
@@ -111,8 +114,8 @@ export default (box, options, page) => {
         let [end, result] = ['done'];
         try {
             if (!jobs.length && detail.text == null) {
-                console.warn('wingbeat ui: nothing to copy, give data-text, data-copy="#id" or a <pre> beside the button', box);
-                throw new Error('nothing to copy');
+                console.warn('wingbeat ui:', why.message, box);
+                throw why;
             }
             result = await (jobs.length ? Promise.all(jobs) : write(detail.text));
         } catch (error) {
