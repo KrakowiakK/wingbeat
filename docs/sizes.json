@@ -30,12 +30,12 @@
       "gzip": 416
     },
     "motion.js": {
-      "bytes": 102238,
-      "gzip": 37143
+      "bytes": 103083,
+      "gzip": 37422
     },
     "painter.js": {
-      "bytes": 30031,
-      "gzip": 12088
+      "bytes": 31060,
+      "gzip": 12484
     },
     "pixels.js": {
       "bytes": 47103,
@@ -66,8 +66,8 @@
       "gzip": 3340
     },
     "wingbeat.js": {
-      "bytes": 232,
-      "gzip": 198
+      "bytes": 237,
+      "gzip": 201
     }
   },
   "pages": [
@@ -80,7 +80,7 @@
         "painter.js",
         "pixels.js"
       ],
-      "gzip": 68695
+      "gzip": 69373
     },
     {
       "name": "… and `data-draw`",
@@ -92,7 +92,7 @@
         "pixels.js",
         "draw.js"
       ],
-      "gzip": 71309
+      "gzip": 71987
     },
     {
       "name": "… and `shape:`",
@@ -105,7 +105,7 @@
         "shape.js",
         "morph.js"
       ],
-      "gzip": 85041
+      "gzip": 85719
     },
     {
       "name": "… and `water`",
@@ -117,7 +117,7 @@
         "pixels.js",
         "water.js"
       ],
-      "gzip": 72035
+      "gzip": 72713
     },
     {
       "name": "… and `mesh`",
@@ -130,7 +130,7 @@
         "fields.js",
         "effects.js"
       ],
-      "gzip": 77810
+      "gzip": 78488
     },
     {
       "name": "Everything",
@@ -152,7 +152,7 @@
         "water.js",
         "wingbeat.js"
       ],
-      "gzip": 122710
+      "gzip": 123388
     },
     {
       "name": "Motions, when every picture has `data-motion=\"canvas\"`",
@@ -162,7 +162,7 @@
         "motion.js",
         "painter.js"
       ],
-      "gzip": 49979
+      "gzip": 50657
     }
   ]
 }

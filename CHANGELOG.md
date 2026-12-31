@@ -4,6 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `data-lead="name"` and `lead(svg, { name: .4 })`: a number set by a script leads a motion instead of time, at once under a finger or softly, stopped at its ends or going round with `loop`. For sliders, gauges, counters and progress.
+
+### Changed
+
+- The engine is 0.7 kB larger to download (gzip).
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

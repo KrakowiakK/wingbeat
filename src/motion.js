@@ -36,6 +36,7 @@ const scenes = new Map(); // svg -> scene
 const custom = {};
 const grounds = new WeakMap(); // svg -> function that paints what lies under it on the page
 const signals = new WeakMap(); // svg -> { name: whether the last signal went forward }: a scene built later, or rebuilt, starts from where that signal ends
+const numbers = new WeakMap(); // svg -> { name: the number the page has set }, for the same reason
 let ids = 0;
 let level = -1;
 let paused = false;
@@ -551,11 +552,11 @@ const rgb = (color) => {
  * data-keys="0 alpha:0; 40 y:-20/ease-in s:1.2 ease-out; 100" -> keyframes; the number at the start is a percentage, as in CSS, and a curve after a
  * slash belongs to one value.
  */
-const keyframes = (text) => {
+const keyframes = (text, usual) => {
     const keys = text.split(';').map(part => part.trim()).filter(Boolean).map((part) => {
         const [at, ...rest] = part.split(/\s+/);
         const wrong = (word, known) => { throw new Error(`data-keys: unknown "${word}" in keyframe "${part}" (known: ${list(known)})`); };
-        const key = { at: parseFloat(at) / 100, ease: 'ease' };
+        const key = { at: parseFloat(at) / 100, ease: usual };
         if (Number.isNaN(key.at)) throw new Error(`data-keys: keyframe "${part}" has to start with a percentage, e.g. "40 y:-20"`);
         for (const word of rest) {
             const [, name, value, ease] = word.match(/^([^:]*):([^/]*)\/?(.*)$/) || [0, '', '', word];
@@ -709,13 +710,17 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
         return v === undefined ? undefined : Number(v);
     };
     // The page's own motion gets every number from its data-*, whatever its name.
-    const knows = custom[kind] ? Object.keys(dataset).filter(name => Number.isFinite(parseFloat(dataset[name])) && !Number.isNaN(Number(dataset[name]))) : `${KNOWS[kind]} every delay origin* when* move*${effect || RIGID.test(kind) ? '' : ' density'}${effect || /^(scroll|follow|frames)$/.test(kind) ? '' : ' each*'}`.trim().split(' ');
+    const knows = custom[kind] ? Object.keys(dataset).filter(name => Number.isFinite(parseFloat(dataset[name])) && !Number.isNaN(Number(dataset[name]))) : `${KNOWS[kind]}${dataset.lead ? '' : ' every'} delay origin* when* move*${effect || RIGID.test(kind) ? '' : ' density'}${effect || /^(scroll|follow|frames)$/.test(kind) ? '' : ' each*'}${effect || /^(blink|follow|cue|scroll|burst)$/.test(kind) ? '' : ' lead*'}`.trim().split(' ');
     const names = knows.map(name => name.replace('*', ''));
     // Names with an extra hyphen and these few belong to other scripts on the page or to graphics programs.
     if (!custom[kind]) for (const name of Object.keys(dataset)) if (!names.includes(name) && !/[A-Z]|^(name|controller|action|testid)$/.test(name)) hint(el, `data-${name} means nothing with data-move="${kind}" (known: ${list(names)}; name your own data with a hyphen, e.g. data-my-${name})`);
     const p = { kind, every: 0, delay: 0 }; // first what everyone has: with fields in the same order the painter is faster
     for (const name of knows) if (!name.endsWith('*') && number(name) !== undefined) p[name] = number(name);
     Object.assign(p, { part, parts, el: custom[kind] && el, every: number('every') || PERIOD[kind] || 6, delay: (number('delay') || 0) + (kind === 'cue' || kind === 'burst' ? late : -late) });
+    if (dataset.lead !== undefined && (custom[kind] || names.includes('lead'))) {
+        const [, name, loop] = dataset.lead.match(/^\s*(\S+)(\s+loop)?\s*$/) || bad('lead', 'the name of a number, optionally followed by loop');
+        Object.assign(p, { lead: name, ends: !loop, every: 1 }); // a period is 1, so data-delay and data-each count in the number too
+    }
     if (kind === 'blink') p.seed ??= number('delay') || 0; // shared by the children of data-each: they blink alike, only later
     const numbers = (name, n) => { const v = dataset[name].trim().split(/[ ,]+/).map(Number); return v.length === n && v.every(Number.isFinite) ? v : bad(name, `${n} numbers separated by spaces`); };
     const one = (name, ...words) => (!dataset[name] || words.includes(dataset[name]) ? dataset[name] : bad(name, list(words)));
@@ -729,14 +734,15 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
         p.each = { step: Number(step), random: how.includes('random'), words: how.includes('words') };
     }
     if (dataset.draw !== undefined && (custom[kind] || names.includes('draw'))) p.draw = dataset.draw.trim();
-    if (names.includes('keys') && !custom[kind] && (kind !== 'path' || dataset.keys !== undefined)) {
-        p.keys = keyframes(dataset.keys || (p.draw !== undefined ? '0; 100' : ''));
+    if (names.includes('keys') && !custom[kind] && (kind !== 'path' || dataset.keys !== undefined || p.lead)) {
+        // What a number leads goes straight where the number is, unless the author gives a curve; and at the ends of a path it does not fade.
+        p.keys = keyframes(dataset.keys || (p.draw !== undefined || (p.lead && kind === 'path') ? '0; 100' : ''), p.lead ? 'linear' : 'ease');
         p.forms = forge?.forms(el, svg, p.keys);
         const draw = p.draw !== undefined && !p.forms; // they do not go together, see dye() in shape.js
         const shown = p.keys.some(k => 'draw' in k || 'wipe' in k);
         if (shown && !draw) hint(el, 'data-keys: draw and wipe work only with data-draw');
         // With reduced motion nothing waits for scrolling or for its turn in the loop: everything is visible at once.
-        if (draw && reduced.matches && kind !== 'cue') for (const k of p.keys) { delete k.draw; delete k.wipe; }
+        if (draw && reduced.matches && kind !== 'cue' && !p.lead) for (const k of p.keys) { delete k.draw; delete k.wipe; }
         else if (draw && !shown) { if (p.keys.at(-1).at < 1) p.keys.push({ ...p.keys.at(-1), at: 1 }); for (const k of p.keys) k.draw = 100 * k.at; }
         if (kind === 'path') for (const k of p.keys) k.far ??= k.at; // a missing at: as much of the way as of the time
         else if (p.keys.some(k => 'far' in k)) throw new Error('data-keys: at: is a place on a path, it works only with data-move="path"');
@@ -1092,7 +1098,7 @@ async function dissect(svg, effects, pen) {
     for (const n of nodes) delete n.behind;
     const gust = Number(svg.dataset.gust);
     const { x: left, width: wide } = svg.viewBox.baseVal;
-    if (gust) for (const n of nodes) if (/^(sway|wave)$/.test(n.kind) && !custom[n.kind]) Object.assign(n, { gust, far: Math.max(0, Math.min(1, ((n.box ? n.box[0] + n.box[2] / 2 : n.rest[0] * n.origin[0] + n.rest[2] * n.origin[1] + n.rest[4]) - left) / wide)) });
+    if (gust) for (const n of nodes) if (/^(sway|wave)$/.test(n.kind) && !custom[n.kind] && !n.lead) Object.assign(n, { gust, far: Math.max(0, Math.min(1, ((n.box ? n.box[0] + n.box[2] / 2 : n.rest[0] * n.origin[0] + n.rest[2] * n.origin[1] + n.rest[4]) - left) / wide)) });
     // Whatever lies under the first motion never changes. A background in a window with a sharp edge can be drawn into it straight away, but behind a
     // mask or in a translucent group it has to blend together with the group.
     for (const o of panes) if (!o.shaped && apart(pieces.filter(p => views(p).includes(o)), nodes)) o.gone = true;
@@ -2187,7 +2193,7 @@ class Scene {
             this.pin = this.scrolls && pinned(svg);
             this.scrolled = this.scrolls ? this.progress() : 0;
             const grown = pieces.find(p => p.fx === 'snowflake')?.every * 99 || 0; // what may not move from the start shows a finished crystal
-            const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.flatMap(p => [p.fx, p.draw && 'draw', p.morph && 'shape'])), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still ?? grown), past };
+            const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.flatMap(p => [p.fx, p.draw && 'draw', p.morph && 'shape'])), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, leads: { ...numbers.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still ?? grown), past };
             // A painter in the main thread shows the first frame before tell() returns, so reveal() has to know all this already.
             this.aside = still ? still.area.w * still.area.h * 4 : 0;
             this.pixelCount = full.w * full.h;
@@ -2346,7 +2352,7 @@ class Scene {
 
 // ---------- the page ----------
 /** The motion ends (pause, level 5): nobody waits for entrances any more, and those halfway through finish at once, so that nothing stays invisible. */
-const enterAll = () => { for (const [svg, s] of scenes) { s.enter(); for (const [name, on] of Object.entries(signals.get(svg) || {})) play(svg, name, { back: !on }); } };
+const enterAll = () => { for (const [svg, s] of scenes) { s.enter(); for (const [name, on] of Object.entries(signals.get(svg) || {})) play(svg, name, { back: !on }); lead(svg, numbers.get(svg)); } };
 let chosen = false; // a pause switched on by the visitor
 const stopAll = () => { for (const s of [...scenes.values()]) s.stop(); };
 
@@ -2387,6 +2393,19 @@ export const play = (svg, name, { back = false } = {}) => {
     signals.set(svg, { ...signals.get(svg), [name]: !back });
     const s = scenes.get(svg);
     s?.tell?.({ do: 'play', id: s.id, name, back, jump: paused || reduced.matches });
+};
+/**
+ * Sets the numbers that lead the motions with data-lead: lead(svg, { volume: .4 }). The picture gets there softly in time seconds, from where it is
+ * and with the speed it has; 0 = at once, for what a finger drags. Like a signal, a number is never lost: a scene built later has it in its first
+ * frame.
+ */
+export const lead = (svg, to = {}, { time = .3 } = {}) => {
+    if (!svg) return;
+    const all = {};
+    for (const name in to) if (Number.isFinite(Number(to[name]))) all[name] = Number(to[name]); else hint(svg, `lead: "${name}" is not a number`);
+    numbers.set(svg, { ...numbers.get(svg), ...all });
+    const s = scenes.get(svg);
+    s?.tell?.({ do: 'lead', id: s.id, to: all, time: reduced.matches ? 0 : time }); // a paused painter goes at once by itself
 };
 /**
  * The ground of a scene without a background of its own. Without a card a transparent canvas is expensive, so the page paints into it what lies under

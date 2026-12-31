@@ -47,6 +47,8 @@ const fail = (text) => { throw new Error(text); };
 // ---------- scenes ----------
 const I = [1, 0, 0, 1, 0, 0];
 const node = (kind, rest = {}) => ({ kind, every: 6, delay: 0, density: 1, origin: [0, 0], rest: I, back: I, parent: -1, ...rest });
+/** A motion led by a number; loop: it goes round. */
+const led = (lead, kind, rest = {}, loop = false) => node(kind, { lead, every: 1, ends: !loop, ...rest });
 const keys = (...list) => list.map(([at, pose]) => ({ at, ease: 'linear', ...pose }));
 const rgba = ([r, g, b, a = 255]) => (r | g << 8 | b << 16 | a << 24) >>> 0;
 const bitmap = (w, h, color) => { const px = new Uint32Array(w * h); for (let i = 0; i < px.length; i += 1) px[i] = rgba(typeof color === 'function' ? color(i % w, Math.floor(i / w)) : color); return px; };
@@ -149,9 +151,9 @@ function reaches() {
 }
 /**
  * A random scene. kinds: which motions, special: how often an effect, specks or a wave, lazy: how often a motion stops for a moment, effects: whether
- * effects may be used.
+ * effects may be used, leads: how often a number (m or n) leads a motion instead of the clock.
  */
-function wild(random, { kinds, special = 1, lazy = 0, effects = true }) {
+function wild(random, { kinds, special = 1, lazy = 0, effects = true, leads = 0 }) {
     const { rnd, int, real, pick, maybe } = random;
     const [w, h] = [int(40, 420), int(30, 300)];
     const nodes = [];
@@ -210,6 +212,8 @@ function wild(random, { kinds, special = 1, lazy = 0, effects = true }) {
         const leader = p.wave >= 0 && nodes[p.node].parent >= 0 ? nodes[p.node].parent : p.node;
         if (nodes[leader].keys && shape.rnd() < .5) p.morph = changing(shape, p, leader, nodes[leader].keys);
     }
+    const page = dice(w * 3001 + h);
+    if (leads) for (const n of nodes) if (/^(float|sway|spin|pulse|glow|orbit|path|keys|particles|wave|frames)$/.test(n.kind) && page.rnd() < leads) Object.assign(n, { lead: page.pick(['m', 'n']), every: 1, ends: page.rnd() < .5, delay: page.real(-.5, .5), gust: 0 });
     // Every second ordinary piece has a second, denser bitmap.
     for (const p of pieces) if (!p.fx && !p.draw && !p.morph && p.w % 2 && !(p.wave >= 0) && !/^(particles|burst)$/.test(nodes[p.node]?.kind)) p.fine = typeof p.fill === 'function' ? (x, y) => p.fill(x >> 1, y >> 1) : p.fill;
     // Windows: sharp, soft and opacity alone, also one inside another.
@@ -307,14 +311,16 @@ const pasted = (s, what, slack = 1) => {
     }
 };
 const [BLUE, WHITE] = [[0, 0, 255], [255, 255, 255]];
-/** A scene in which everything waits for something: a signal, a state, the cursor, scrolling. */
+/** A scene in which everything waits for something: a signal, a state, the cursor, scrolling, a number from the page. */
 const quiet = (w = 300, extra = {}) => () => scene(w, 120, NIGHT, [
     { x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 10, y: 40, w: 20, h: 20, fill: GREEN, node: 1 }, { x: 140, y: 10, w: 20, h: 20, fill: BLUE, node: 2 }, { x: 10, y: 90, w: 20, h: 20, fill: WHITE, node: 3 },
     { x: 100, y: 60, w: 30, h: 30, fill: [200, 0, 200], node: 5 }, { x: 180, y: 60, w: 30, h: 30, fill: [200, 200, 0], node: 6 }, { x: 250, y: 50, w: 6, h: 3, fill: WHITE, node: 7 }, { x: 60, y: 60, w: 12, h: 12, fill: GREEN, node: 9 },
+    { x: 230, y: 95, w: 12, h: 12, fill: [0, 200, 200], node: 10 },
 ], [
     node('cue', { cue: 'a', every: .4, keys: keys([0], [1, { x: 100 }]) }), node('cue', { cue: 'late', every: .3, delay: .5, keys: keys([0], [.5, { y: -10, alpha: .4 }], [1, { x: 60, alpha: .7 }]) }), node('follow', { by: 40 }), node('scroll', { keys: keys([0], [1, { x: 200 }]) }),
     node('when', { when: ['a'] }), node('float', { by: 9, parent: 4, every: 1.3 }), node('when', { when: ['b'] }), node('burst', { cue: 'boom', count: 9, every: .4, by: 30, from: 0 }),
     node('cue', { cue: 'fast', every: .5, keys: keys([0], [1, { time: 20 }]) }), node('keys', { every: 100, parent: 8, delay: 75, keys: keys([0], [.9], [.91, { y: -30 }], [1, { y: -30 }]) }), // starts by itself after 15 s
+    led('n', 'keys', { keys: keys([0], [1, { x: 50 }]) }),
 ], { state: 'c', ...extra });
 /** What wakes a sleeping painter: name -> what to do. */
 const ALARMS = {
@@ -325,6 +331,10 @@ const ALARMS = {
     'burst': t => t.tell('play', { name: 'boom' }),
     'signal that speeds up time': t => t.tell('play', { name: 'fast' }),
     'scrolling': t => t.tell('scroll', { to: .7 }),
+    'a number': t => t.tell('lead', { to: { n: 1 }, time: .4 }),
+    'a number under a finger': (t) => { for (const n of [.1, .3, .35, .8]) { t.tell('lead', { to: { n }, time: 0 }); t.step(1); } },
+    'a number that turns back on its way': (t) => { t.tell('lead', { to: { n: 1 }, time: .4 }); t.step(8); t.tell('lead', { to: { n: .2 }, time: .3 }); t.step(5); t.tell('lead', { to: { n: .6 }, time: 0 }); },
+    'a number while nobody is looking': (t) => { t.tell('show', { on: false, from: 0, to: 1 }); t.tell('lead', { to: { n: 1 }, time: .4 }); if (t.idle(50)) fail('paints off screen'); t.tell('show', { on: true, from: 0, to: 1 }); },
     'scrolling the band alone': (t) => { t.tell('show', { on: true, from: 0, to: .3 }); t.tell('state', { to: 'b' }); if (t.idle(60) > 2) fail('did not fall asleep'); t.tell('show', { on: true, from: .3, to: 1 }); },
     'cursor': t => t.tell('look', { x: 1, y: -.6, px: 280, py: 5 }),
     'cursor when nobody is looking': async (t) => { await t.build(hidden('follow', { by: 40 })); t.step(60); t.tell('look', { x: 1, y: 0, px: 9, py: 9 }); t.step(5); t.tell('state', { to: 'b' }); },
@@ -1255,6 +1265,153 @@ const TESTS = {
             for (const frames of [0, 1, 30]) { run(frames); const { x } = spot(s.px, 300, red); if (x !== 160) fail(`${frozen ? 'frozen' : 'moving'}${moved ? ', a new painter' : ''}, after ${frames} frames at ${x} instead of 160`); }
         }
     },
+    async 'a number: at once under a finger, softly otherwise, the same at every frame rate, and with its speed after a change on the way'() {
+        const make = () => scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 370, y: 20, w: 20, h: 20, fill: WHITE, node: 1 }], [led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }), node('spin')]); // the other one keeps it awake
+        const where = s => spot(s.px, 400, red).x - 10;
+        const film = async (ms, acts) => { // the position after every 50 ms
+            clean();
+            const s = await show(make());
+            run(3, ms);
+            const out = [];
+            for (let i = 0; i < 24; i += 1) { acts[i]?.(s); run(Math.round(50 / ms), ms); out.push(where(s)); }
+            return out;
+        };
+        const go = (n, time) => s => s.tell('lead', { to: { n }, time });
+        const [even, rare, dense] = [await film(12.5, { 0: go(1, .6) }), await film(50, { 0: go(1, .6) }), await film(6.25, { 0: go(1, .6) })];
+        if (even.some((x, i) => Math.abs(x - rare[i]) > 2 || Math.abs(x - dense[i]) > 2)) fail(`it depends on the frame rate: ${even} and ${rare} and ${dense}`);
+        if (even.some((x, i) => x < (even[i - 1] || 0) || x > 300)) fail(`it swings: ${even}`);
+        if (Math.abs(even[11] - 297) > 2 || even[3] > 200 || even.at(-1) !== 300) fail(`99% of the way after .6 s: ${even}`);
+        // A new target on the way: neither the place nor the speed jumps, so the element still goes on for a while.
+        const back = await film(12.5, { 0: go(1, .6), 3: go(0, .6) });
+        if (back[3] < back[2] || back.at(-1) !== 0) fail(`turned back at once, or did not come back: ${back}`);
+        const under = await film(12.5, { 0: go(1, .6), 3: go(.5, 0) });
+        if (under[3] !== 150 || under.at(-1) !== 150) fail(`under a finger it stands at ${under}`);
+    },
+    async 'a number: every motion knows its ends, and with loop it goes round'() {
+        const pose = (kind, n, rest, loop) => { const one = led('n', kind, rest, loop); const at = one.ends ? Math.max(0, Math.min(1, n)) : n; return MOVES[kind](one)(at, {}); };
+        const strip = { keys: keys([0], [1, { y: -100 }]) };
+        for (const [what, got, want] of [
+            ['keyframes at the end', pose('keys', 1, strip).y, -100], ['past the end', pose('keys', 7, strip).y, -100], ['before the start', pose('keys', -1, strip).y, 0],
+            ['a strip of digits after a whole round', pose('keys', 3.25, strip, true).y, -25], ['and backwards', pose('keys', -.25, strip, true).y, -75], ['at the seam', pose('keys', 2, strip, true).y, 0],
+            ['a step at the very end', pose('keys', 1, { keys: keys([0, { ease: 'step' }], [1, { x: 9 }]) }).x, 9],
+            ['a gauge', pose('spin', 1, { by: 270 }).turn, 270], ['a gauge past its end', pose('spin', 1.5, { by: 270 }).turn, 270], ['a needle after two turns and a quarter', pose('spin', 2.25, {}, true).turn, 90],
+            ['the end of a path', pose('path', 1, { points: [0, 0, 60, 0], keys: keys([0, { far: 0 }], [1, { far: 1 }]) }).x, 60],
+            ['the last frame of a drawing', pose('frames', 1, { part: 2, parts: 3 }).alpha, 1], ['and with loop the first', pose('frames', 1, { part: 0, parts: 3 }, true).alpha, 1],
+        ]) if (Math.abs(got - want) > 1e-9) fail(`${what}: ${got} instead of ${want}`);
+        // The painter itself: the ends count after the delay, because each child of data-each has its own.
+        const s = await show(scene(300, 90, NIGHT, [RED, GREEN, WHITE].map((fill, i) => ({ x: 10, y: 10 + 25 * i, w: 20, h: 20, fill, node: i })), [0, 1, 2].map(i => led('n', 'keys', { delay: -.25 * i, keys: keys([0], [.5, { x: 100 }], [1, { x: 100 }]) }))));
+        for (const [n, ...want] of [[0, 0, 0, 0], [.25, 50, 0, 0], [.5, 100, 50, 0], [1, 100, 100, 100], [-3, 0, 0, 0]]) {
+            s.tell('lead', { to: { n }, time: 0 });
+            const px = s.exact(); s.tell('seek', { time: false });
+            const at = [red, green, white].map(is => spot(px, 300, is).x - 10);
+            if (`${at}` !== `${want}`) fail(`the number ${n}: ${at} instead of ${want}`);
+        }
+        // Past the end it stays, also what would come back by itself; and the time gained by a group on a signal is not for numbers.
+        const past = await show(scene(300, 90, NIGHT, [{ x: 10, y: 50, w: 20, h: 20, fill: RED, node: 0 }, { x: 60, y: 10, w: 20, h: 20, fill: GREEN, node: 2 }], [led('n', 'float', { by: 30 }), node('cue', { cue: 'go', every: .2, keys: keys([0], [1, { time: .5 }]) }), led('n', 'keys', { parent: 1, keys: keys([0], [1, { x: 100 }]) })]));
+        past.tell('play', { name: 'go' }); run(30);
+        past.tell('lead', { to: { n: 1.5 }, time: 0 }); run(2);
+        if (!red(...[0, 8, 16].map(bit => past.px[65 * 300 + 20] >>> bit & 255))) fail('floats on past its end');
+        past.tell('lead', { to: { n: .25 }, time: -1 }); run(2); // a mistake in counting the time left: at once
+        if (spot(past.px, 300, green).x !== 85) fail(`after a gain of time at ${spot(past.px, 300, green).x} instead of 85`);
+    },
+    async 'a number is never lost: before the build, during it, and with a new painter'() {
+        const make = (rest) => scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) })], rest);
+        const at = s => spot(s.px, 400, red).x - 10;
+        const is = (s, what, want, slack = 0) => { const x = at(s); if (Math.abs(x - want) > slack) fail(`${what}: at ${x} instead of ${want}`); };
+        is(await show(make({ leads: { n: .5 } })), 'set before the build', 150);
+        const s = stage();
+        const built = s.build(make({ leads: { n: .5 } }));
+        s.tell('lead', { to: { n: .8 }, time: .5 }); // nobody has seen the first one, so there is nowhere to come from
+        await built;
+        is(s, 'set during the build', 240);
+        s.tell('lead', { to: { other: 1 }, time: .5 }); run(5); // a number that leads nothing here yet
+        is(s, 'another number', 240);
+        s.tell('lead', { to: { n: 0 }, time: .5 }); run(6);
+        const mid = at(s);
+        if (mid < 60 || mid > 220) fail(`after a few frames at ${mid}`);
+        // A change of size, or a painter that takes the scene over: the motion goes on from where it is, at the same moment as without it.
+        const [alone, other, heir] = [await show(make({ leads: { n: .8 } })), await show(make({ leads: { n: .8 } })), await show(make({ leads: { n: .8 } }))];
+        for (const one of [alone, other, heir]) one.tell('lead', { to: { n: 0 }, time: .5 });
+        run(6);
+        await other.build(make({ leads: { n: 0 } }));
+        const taken = stage();
+        await taken.build(make({ leads: { n: 0 }, past: structuredClone(heir.tell('drop')) }));
+        run(3);
+        if (at(alone) < 9) fail('too late to compare');
+        is(other, 'rebuilt on the way', at(alone), 1);
+        is(taken, 'taken over on the way', at(alone), 1);
+        run(60);
+        is(other, 'rebuilt, at the end', 0);
+        is(taken, 'taken over, at the end', 0);
+        // An element added later finds the number where it is.
+        const late = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [node('float', { by: 0 })]));
+        late.tell('lead', { to: { n: .5 }, time: .5 }); run(3);
+        await late.build(make({ leads: { n: .5 } }));
+        is(late, 'an element added by refresh()', 150);
+    },
+    async 'a number goes straight to its end when the clock stands still or nobody is looking'() {
+        for (const pixels of [undefined, null]) {
+            const make = () => scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) })], pixels === null ? { pixels } : {});
+            const at = s => (pixels === null ? s.px[9] : spot(s.px, 400, red).x - 10);
+            for (const [what, act, undo] of [['pause', ['hold', { on: true }], ['hold', { on: false }]], ['level 5', ['slow', { to: 5 }], ['slow', { to: -1 }]], ['seek', ['seek', {}], ['seek', { time: false }]], ['off screen', ['show', { on: false }], ['show', { on: true }]], ['a hidden tab', ['away', { on: true }], ['away', { on: false }]]]) {
+                clean();
+                const s = await show(make());
+                const seen = !/screen|tab/.test(what);
+                s.tell(...act);
+                const { puts } = s.canvas;
+                s.tell('lead', { to: { n: .5 }, time: .5 });
+                if (seen && at(s) !== 150) fail(`${what}: at ${at(s)} instead of 150`);
+                if (!seen && s.canvas.puts !== puts) fail(`${what}: paints what nobody sees`);
+                s.tell(...undo); run(2);
+                if (at(s) !== 150) fail(`${what}, afterwards: at ${at(s)} instead of 150`);
+                s.tell('lead', { to: { n: 1 }, time: .5 }); run(5);
+                if (at(s) >= 290 || at(s) <= 150) fail(`${what}, and on: at ${at(s)}`);
+                if (!/screen|level/.test(what)) continue;
+                s.tell(...act); s.tell(...undo); run(2); // one that was on its way does not go on in front of whoever comes back
+                if (at(s) !== 300) fail(`${what} halfway: at ${at(s)} instead of 300`);
+            }
+            // In a hidden group nobody sees it either: when the group shows, the number has long been there.
+            const s = await show({ ...make(), nodes: [node('when', { when: ['b'] }), led('n', 'keys', { parent: 0, keys: keys([0], [1, { x: 300 }]) })], pieces: make().pieces.map(piece => ({ ...piece, node: 1 })), state: 'a' });
+            run(5); s.tell('lead', { to: { n: .5 }, time: .5 }); run(60); s.tell('state', { to: 'b' }); run(2);
+            if (at(s) !== 150) fail(`in a hidden group: at ${at(s)} instead of 150`);
+        }
+    },
+    async 'a number: only what it leads is painted, and at rest nothing is'() {
+        const s = await show(scene(600, 200, NIGHT, [RED, GREEN, WHITE].map((fill, i) => ({ x: 10, y: 10 + 60 * i, w: 40, h: 40, fill, node: i, ...(i === 2 && { wave: 2 }) })), [led('a', 'keys', { keys: keys([0], [1, { x: 500 }]) }), led('b', 'keys', { keys: keys([0], [1, { x: 500 }]) }), led('b', 'wave', { box: [10, 130, 40, 40], by: 9, pin: 'left' }, true)]));
+        run(30);
+        const cost = async (act) => { const all = s.tell('cost'); for (let i = 0; i < 65; i += 1) { act(i); run(); } return (await all).slice(1).map(row => row.tiles); };
+        for (const [what, act] of [['softly', i => i % 20 || s.tell('lead', { to: { a: i % 40 ? 1 : 0 }, time: .3 })], ['under a finger', i => s.tell('lead', { to: { a: i / 65 }, time: 0 })]]) {
+            const [a, b, c] = await cost(act);
+            if (!(a > .5) || b || c) fail(`${what}: ${a}, ${b} and ${c} tiles per frame`);
+        }
+        const [a, b, c] = await cost(i => s.tell('lead', { to: { b: i / 65 }, time: 0 }));
+        if (a || !(b > .5) || !(c > .5)) fail(`the other number: ${a}, ${b} and ${c} tiles per frame`);
+        run(60);
+        const [{ puts }, asked] = [s.canvas, serial];
+        run(100);
+        if (s.canvas.puts !== puts || serial !== asked) fail('does not sleep when the number stands still');
+    },
+    async 'a number under a finger: the next tick shows the last one, also right after the sleep, and however many come there is one frame per tick'() {
+        const slider = () => ({ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 });
+        const nodes = () => [led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }), node('keys', { every: 6, keys: keys([0], [1, { x: 360 }]) })]; // the other one: a pixel per frame
+        for (const [what, ...more] of [['alone, asleep'], ['with another motion', { x: 0, y: 50, w: 20, h: 20, fill: GREEN, node: 1 }]]) {
+            clean();
+            const s = await show(scene(400, 100, NIGHT, [slider(), ...more], nodes()));
+            run(40);
+            const { drawn } = s;
+            const steps = [];
+            let was = spot(s.px, 400, green).x;
+            for (let i = 1; i <= 60; i += 1) {
+                for (const n of [.2, .9, i / 60]) s.tell('lead', { to: { n }, time: 0 });
+                run();
+                if (Math.abs(spot(s.px, 400, red).x - 10 - 5 * i) > 1) fail(`${what}: at ${spot(s.px, 400, red).x - 10} instead of ${5 * i}`);
+                const { x } = spot(s.px, 400, green);
+                steps.push(x - was); was = x;
+            }
+            if (s.drawn - drawn > 60) fail(`${what}: ${s.drawn - drawn} frames for 60 ticks`);
+            if (more.length && steps.some(d => d < 0 || d > 2)) fail(`${what}: uneven steps of the other motion: ${steps}`);
+        }
+    },
     async 'a scene taken over from another painter: every frame as if it had never been given up, also after cues that came in the meantime'() {
         // Two independent motions on a cue, and sparks. The cue comes before the scene is given up, right after the scene (the page held it while
         // waiting for the old painter), during the build, or to a painter that is about to give the scene up itself.
@@ -1830,7 +1987,7 @@ const TESTS = {
             clean();
             const canvas = rnd() < .3;
             const kinds = ['blink', 'path', 'frames', 'keys', 'keys', 'when', 'cue', 'cue', 'scroll', 'follow', ...(rnd() < .2 ? ['float', 'spin', 'orbit', 'glow'] : [])];
-            const how = { kinds, special: .3, lazy: .6, effects: !canvas };
+            const how = { kinds, special: .3, lazy: .6, effects: !canvas, leads: .3 };
             const start = random.int(1, 1e9);
             const make = () => { const { w, h, nodes, pieces, panes } = wild(dice(start), how); return scene(w, h, NIGHT, pieces, nodes, { state: 'a', panes }); };
             const name = `seed ${from}${canvas ? ', plain canvas' : ''} ${wild(dice(start), how).name}`;
@@ -1851,6 +2008,8 @@ const TESTS = {
                     () => tell('state', { to: pick(['a', 'b']) }),
                     () => tell('play', { name: pick(['p', 'q']), back: rnd() < .3 }),
                     () => tell('scroll', { to: rnd() }),
+                    () => tell('lead', { to: { m: real(-.5, 2) }, time: pick([.2, 1]) }),
+                    () => { for (let i = int(1, 9), n = rnd(); i > 0; i -= 1) { tell('lead', { to: { n: n += .05, ...(rnd() < .3 && { m: rnd() }) }, time: 0 }); step(int(1, 2)); } },
                     () => tell('look', { x: real(-1, 1), y: real(-1, 1), px: real(-20, 300), py: real(-20, 200) }),
                     () => { tell('hold', { on: true }); step(int(1, 60)); tell(...pick([['state', { to: 'b' }], ['play', { name: 'p', jump: true }], ['scroll', { to: rnd() }]])); tell('hold', { on: false }); },
                     () => { tell('seek', pick([{}, { time: real(0, 20) }])); step(int(1, 60)); tell('seek', { time: false }); },

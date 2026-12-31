@@ -53,13 +53,13 @@ export const lane = ({ points, turn }) => (p, way = 1) => {
     const [x, y, u, v] = points.slice(i * 2, i * 2 + 4);
     return { x: x + (u - x) * f, y: y + (v - y) * f, turn: turn ? Math.atan2((v - y) * way, (u - x) * way) * 180 / Math.PI : 0 };
 };
-/** The phase of a continuous motion: 0..1. */
-const phase = (t, every) => ((t / every) % 1 + 1) % 1;
+/** The phase of a continuous motion: 0..1. ends: led by a number that does not go round, so 1 is the end and not a new beginning. */
+const phase = (t, { every, ends }) => (ends ? t : ((t / every) % 1 + 1) % 1);
 
 export const MOVES = {
     float: ({ by = 14, every }) => (t) => ({ y: -by * wave(t, every) }),
     sway: (n) => (t) => ({ turn: (n.by ?? 4) * (n.force ?? 1) * Math.sin(t / n.every * 2 * Math.PI) }),
-    spin: ({ by = 360, every }) => (t) => ({ turn: by * ((t / every) % 1) }),
+    spin: ({ by = 360, every, ends }) => (t) => ({ turn: by * (ends ? t : (t / every) % 1) }),
     pulse: ({ by = .12, every }) => (t) => { const s = 1 + by * wave(t, every); return { sx: s, sy: s }; },
     glow: ({ by = .65, every }) => (t) => ({ alpha: 1 - by * wave(t, every) }),
     /**
@@ -91,14 +91,15 @@ export const MOVES = {
             return { x: rx * Math.cos(a) - x0, y: ry * depth - y0, sx: s, sy: s, alpha: 1 - fade * (1 - depth) / 2, back: depth < 0 };
         };
     },
-    path: ({ points, turn, idle = 0, every, keys }) => {
-        const at = lane({ points, turn });
+    path: (n) => {
+        const { points, turn, idle = 0, every, keys } = n;
+        const at = lane(n);
         if (keys) { // the author's timetable of the flight: where it is and when, and all the rest of the pose
             const plan = keyed({ keys });
             const ways = [];
             keys.forEach((a, i) => { ways.push(Math.sign((keys[i + 1] || a).far - a.far) || ways.at(-1) || 1); }); // on the way back it flies nose first towards the start of the path
             return (t) => {
-                const p = plan(phase(t, every));
+                const p = plan(phase(t, n));
                 const { x, y, turn: lean } = at(p.far, ways[p.part]);
                 return { ...p, x: p.x + x, y: p.y + y, turn: p.turn + lean, still: p.still * every };
             };
@@ -106,16 +107,16 @@ export const MOVES = {
         // On an open route the object fades out at the end and appears at the beginning instead of jumping.
         const open = Math.hypot(points[0] - points.at(-2), points[1] - points.at(-1)) > 1;
         return (t) => {
-            const u = phase(t, every);
+            const u = phase(t, n);
             const p = u / (1 - idle);
             if (p >= 1) return { alpha: 0, still: (1 - u) * every }; // a pause until the next flight
             return { ...at(p), alpha: open ? Math.min(1, p / .06, (1 - p) / .06) : 1 };
         };
     },
     follow: ({ by = 8, turn = 0 }) => (_, look) => ({ x: look.x * by, y: look.y * by * .7, turn: look.x * turn, still: look.still }),
-    keys: (n) => { const at = keyed(n); return (t) => { const p = at(phase(t, n.every)); p.still *= n.every; return p; }; },
+    keys: (n) => { const at = keyed(n); return (t) => { const p = at(phase(t, n)); p.still *= n.every; return p; }; },
     // Successive frames of a drawing: of the group's children (parts) the one whose time it is shows.
-    frames: ({ every, part = 0, parts = 1 }) => (t) => { const u = phase(t, every) * parts; return { alpha: +(Math.floor(u) === part), still: (1 - u % 1) * every / parts }; },
+    frames: (n) => (t) => { const { every, part = 0, parts = 1 } = n; const u = phase(t, n) * parts; return { alpha: +(Math.min(parts - 1, Math.floor(u)) === part), still: (1 - u % 1) * every / parts }; },
     // These two get a progress of 0..1 instead of time: cue starts on a play() signal, scroll follows the scrolling of the page.
     cue: keyed,
     scroll: (n) => { const at = keyed(n); return (to, look) => { const p = at(to); p.still = look.still; return p; }; },
@@ -292,6 +293,21 @@ function advance(n, dt) {
     }
     return { ...p, time: n.run?.way > 0 ? p.time : 0, still: n.run || n.was ? 0 : Infinity };
 }
+/**
+ * A number set by the page (data-lead) goes to its target like a spring that does not swing: q.time seconds to 99% of the way, 0 = at once. When the
+ * target changes on the way, it goes on with the speed it has, so nothing jerks. It is counted from the formula and not step by step, so it is the
+ * same motion at 20 and at 144 frames.
+ */
+const spring = (q, dt) => {
+    const w = 6.6 / q.time;
+    const far = q.at - q.to;
+    q.still = !(q.time > 0) || Math.abs(far) + Math.abs(q.speed / w) < 1e-4;
+    if (q.still) { q.at = q.to; q.speed = 0; return; }
+    const push = (q.speed + w * far) * dt;
+    const fade = Math.exp(-w * dt);
+    q.at = q.to + (far + push) * fade;
+    q.speed = (q.speed - w * push) * fade;
+};
 /** The gaze and the scrolling chase their target; over the last fraction of the way, which cannot be seen anyway, they stop. */
 const chase = (from, to, k) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * k);
 
@@ -303,16 +319,20 @@ function paint(scene, dt = 0, exact = false, half = false) {
     look.y = chase(look.y, look.ty, ease);
     scene.scroll = chase(scene.scroll, scene.scrolled, ease);
     look.still = look.x === look.tx && look.y === look.ty && scene.scroll === scene.scrolled ? Infinity : 0;
+    for (const q of scene.leads.values()) spring(q, dt);
     for (const n of nodes) {
+        const { led } = n;
         const up = nodes[n.parent];
         n.moved = !dt || scene.stirred || t >= n.until;
         if (!n.moved) continue; // neither this motion nor anything above it stirred: the previous pose stays
-        n.now = t + n.delay + (up?.gain || 0);
+        n.now = led ? led.at + n.delay : t + n.delay + (up?.gain || 0);
+        if (n.ends) n.now = Math.max(0, Math.min(1, n.now));
         n.force = blow(n, t);
         let p = {};
         if (n.when) p = { alpha: n.when.includes(scene.state) ? 1 : 0, still: Infinity };
         else if (n.cue) p = advance(n, dt);
         else if (n.move) p = n.move(n.kind === 'scroll' ? scene.scroll : n.now, look, scene.scroll);
+        if (led) p.still = led.still ? Infinity : 0;
         n.gain = (up?.gain || 0) + (n.banked || 0) + (p.time || 0);
         const m = n.ride >= 0 ? mul(riding(n, nodes[n.ride]), local(n, p)) : local(n, p);
         n.matrix = up ? mul(up.matrix, m) : m;
@@ -320,9 +340,9 @@ function paint(scene, dt = 0, exact = false, half = false) {
         n.alpha = Math.max(0, Math.min(1, p.alpha ?? 1)) * (up ? up.alpha : 1);
         n.hidden = !!p.back;
         n.pose = p;
-        // Until when nothing is certain to change here. In an invisible group the motion cannot be seen, but a signal has to run to its end. Whoever
-        // watches the cursor does not sleep until the gaze has caught up with it.
-        n.until = Math.min(up ? up.until : Infinity, up?.alpha === 0 && !n.run && !n.was ? Infinity : t + (look.still || !(n.move?.length > 1) ? p.still || 0 : 0));
+        // Until when nothing is certain to change here. In an invisible group the motion cannot be seen, but a signal has to run to its end, and a
+        // number to its target. Whoever watches the cursor does not sleep until the gaze has caught up with it.
+        n.until = Math.min(up ? up.until : Infinity, up?.alpha === 0 && !n.run && !n.was && led?.still !== false ? Infinity : t + (look.still || !(n.move?.length > 1) ? p.still || 0 : 0));
     }
     scene.stirred = false;
     // An effect in a hidden group stops being computed once it has had time to vanish from the image: the glow of a swarm and a fluid are a few
@@ -608,7 +628,8 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     const pace = { since: 0, frames: 0, busy: 0, late: false, bad: 0, last: 0, born: performance.now() };
     /** The clock stands still: whatever changes has to be painted at once. While the page scrolls, only scenes not led by the scrolling stand still. */
     const stops = (s) => hold === true || level >= STEPS.length || (hold && !!s && !s.scrolls);
-    const live = (s) => s.on && s.data && !s.frozen && !away && !stops(s);
+    const awake = (s) => s.on && !s.frozen && !away && !stops(s);
+    const live = (s) => s.data && awake(s);
     const active = () => [...scenes.values()].filter(live);
     const [next, cancel] = globalThis.requestAnimationFrame ? [(f) => requestAnimationFrame(f), (id) => cancelAnimationFrame(id)] : [(f) => setTimeout(() => f(performance.now()), 16), clearTimeout];
 
@@ -706,6 +727,20 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
      * without any scrolling, stays where it is.
      */
     const aim = (s, to) => { if (stops(s) && to !== s.scrolled) s.scroll = to; s.scrolled = to; };
+    /** The next frame shows the numbers of the scene where they were going. */
+    const land = (s) => { for (const q of s.leads.values()) q.time = 0; };
+    const number = (s, name) => s.leads.get(name) || s.leads.set(name, { at: 0, to: 0, speed: 0, time: 0 }).get(name);
+    /**
+     * New targets of the numbers; without a time they go as fast as before. At once when nobody would see the way there: the clock stands still, the
+     * scene is off screen, or no frame has had this number yet.
+     */
+    const steer = (s, to, time) => {
+        for (const name in to) {
+            const q = number(s, name);
+            q.to = to[name];
+            q.time = awake(s) && 'still' in q ? time ?? q.time : 0;
+        }
+    };
     /**
      * An error in one scene: a plain SVG is left in its place, and the others go on painting. Safari, however, can miscompile a kernel that has been
      * running for a while, so after the first error in a kernel the scene is built anew on a fresh one. Everything but the image waits here, and the
@@ -777,7 +812,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (canvas) {
                 // Also in place of an old one (from transparent to opaque): the motion then goes on from the same moment.
                 free(s);
-                s = { look: { x: 0, y: 0, tx: 0, ty: 0 }, time: stops() ? data.still || 0 : 0, until: 0, on: true, band: [0, 1], scroll: 0, late: [], ...data.past, ...s, id, canvas, rest: false, data: null, screen: null, glue: null, ctx: null };
+                s = { look: { x: 0, y: 0, tx: 0, ty: 0 }, time: stops() ? data.still || 0 : 0, until: 0, on: true, band: [0, 1], scroll: 0, late: [], leads: new Map(), ...data.past, ...s, id, canvas, rest: false, data: null, screen: null, glue: null, ctx: null };
                 scenes.set(id, s);
                 // The browser lost the canvas (the card failed) and gave back an empty one: a scene that stands still or sleeps would not fill it by
                 // itself.
@@ -785,6 +820,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             }
             aim(s, data.scrolled);
             Object.assign(s, { state: data.state, cues: { ...data.cues }, bed: !!data.bed }); // at once: whatever comes while building is newer
+            steer(s, data.leads);
             const job = s.job = (s.job || 0) + 1;
             const stale = () => scenes.get(id) !== s || s.job !== job;
             const back = backs.get(id); // at once too: the background of the next build may arrive any moment
@@ -843,6 +879,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             const before = s.nodes?.filter(n => n.cue) || [];
             for (const n of data.nodes) {
                 n.move ||= MOVES[n.kind]?.(n);
+                if (n.lead) n.led = number(s, n.lead);
                 if (!n.cue) continue;
                 // A rebuilt scene picks up a motion on a cue where it was.
                 const { at = +!!s.cues[n.cue], run = null, was = null, banked = 0 } = before.splice(before.findIndex(o => o.cue === n.cue && o.kind === n.kind) >>> 0, 1)[0] || {};
@@ -871,6 +908,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             const s = scenes.get(id);
             if (!s) return;
             Object.assign(s, { on, band: [from, to] });
+            if (!on) land(s); // nobody sees them on their way
             if (on && s.data && stops()) draw(s); // the uncovered part remembers an earlier moment
             start();
         },
@@ -908,6 +946,13 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (jump && s.data) draw(s, 0, true);
         },
         scroll({ id, to }) { const s = scenes.get(id); if (!s) return; aim(s, to); if (s.data && stops(s)) draw(s); },
+        /** The page sets the numbers that lead motions, see steer. */
+        lead({ id, to, time }) {
+            const s = scenes.get(id);
+            if (!s) return;
+            steer(s, to, time);
+            if (s.data && (s.frozen || stops(s))) draw(s);
+        },
         /** The page has started moving or stopped, see rolling. */
         roll({ on }) { rolling = on; },
         /** on: true stops everything, 'brief' only while the page scrolls. */
@@ -938,6 +983,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (to >= STEPS.length) for (const s of scenes.values()) {
                 for (const n of s.nodes || []) if (n.run) finish(n, +(n.run.way > 0));
                 s.scroll = s.scrolled;
+                land(s);
                 if (s.on && s.data && !s.frozen) draw(s, 0, true);
             }
             start();
@@ -950,7 +996,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             free(s);
             scenes.delete(id);
             backs.delete(id);
-            return s && { time: s.time, frozen: s.frozen, scroll: s.scroll, scrolled: s.scrolled, scrolls: s.scrolls, look: s.look, point: s.point, late: s.late, nodes: s.nodes?.filter(n => n.cue).map(({ cue, kind, delay, at, run, was, banked }) => ({ cue, kind, delay, at, run, was, banked })) };
+            return s && { time: s.time, frozen: s.frozen, scroll: s.scroll, scrolled: s.scrolled, scrolls: s.scrolls, look: s.look, point: s.point, late: s.late, leads: s.leads, nodes: s.nodes?.filter(n => n.cue).map(({ cue, kind, delay, at, run, was, banked }) => ({ cue, kind, delay, at, run, was, banked })) };
         },
         /**
          * The cost of the whole scene and of its pieces, counted for one second. A plain canvas pastes everything in every frame, so there the size

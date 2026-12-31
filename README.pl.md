@@ -69,13 +69,13 @@ Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 <!-- numbers:size-pl -->
 | Czego używają rysunki na stronie | Do pobrania, gzip |
 |---|---:|
-| Ruchy | 68,7 kB |
-| … i `data-draw` | 71,3 kB |
-| … i `shape:` | 85,0 kB |
-| … i `water` | 72,0 kB |
-| … i `mesh` | 77,8 kB |
-| Wszystko | 122,7 kB |
-| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 50,0 kB |
+| Ruchy | 69,4 kB |
+| … i `data-draw` | 72,0 kB |
+| … i `shape:` | 85,7 kB |
+| … i `water` | 72,7 kB |
+| … i `mesh` | 78,5 kB |
+| Wszystko | 123,4 kB |
+| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 50,7 kB |
 <!-- /numbers:size-pl -->
 
 Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na poziomie 9. Komentarze są usunięte, nazwy nie są skracane.

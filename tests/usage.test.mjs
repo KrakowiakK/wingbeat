@@ -66,7 +66,7 @@ for (const file of readdirSync(new URL('../examples/', import.meta.url)).filter(
         each: async (i) => { if (process.env.SHOTS) { await sleep(2600); writeFileSync(`${process.env.SHOTS}/${b.kind}-${file.replace('.html', '')}-${i}.png`, Buffer.from(await b.shot(), 'base64')); } },
     });
     if (file !== 'own-motion.html') threaded(b, stats); // a motion of the page's own is painted on the main thread
-    if (!/entrances|scroll|shapes|signals/.test(file)) await moves(b, '/dist/wingbeat.js');
+    if (!/entrances|numbers|scroll|shapes|signals/.test(file)) await moves(b, '/dist/wingbeat.js');
 };
 TESTS['the list of examples leads to all of them'] = async (b) => {
     await b.go(`${root}examples/`);
@@ -91,6 +91,7 @@ for (const s of snippets.filter(({ kind }) => kind === 'html')) TESTS[`snippet $
     const own = s.code.includes('<script'); // a snippet with its own way of loading the engine
     const to = page('/snippet.html', html(`<style>svg{display:block;width:min(100%,900px)}</style>${WITH(s) ? s.code : `${s.code}${PICTURE}`}`, own ? '' : HEAD));
     threaded(b, await check(b, to));
+    if (s.code.includes('data-lead')) await b.run("(setInterval(()=>{const i=document.querySelector('input');i.value=Math.random();i.dispatchEvent(new Event('input'))},50),1)"); // it stands still until somebody moves the slider
     if (!/data-cue="view"|data-move="scroll"/.test(s.code)) await moves(b);
 };
 for (const s of snippets.filter(({ kind }) => kind === 'js')) TESTS[`snippet ${s.file}:${s.line}`] = async (b) => {
