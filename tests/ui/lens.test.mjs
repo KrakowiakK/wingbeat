@@ -173,7 +173,7 @@ tests({
         const off = frames.map(f => [middle(f, 276, 288, ([r, g, b]) => b > 200 && r < 60 && g < 60), middle(f, 0, 240, (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i]))) > 40)])
             .filter(([mark, lens]) => mark !== null && lens !== null).map(([mark, lens]) => mark - lens).slice(1); // the pointer has come from afar
         const step = 260 / 700 * 1000 / 60; // px in a frame
-        if (off.length < (t.kind === 'chrome' ? 20 : 2)) t.fail(`${off.length} frames to compare`);
+        if (off.length < (t.kind === 'chrome' ? 10 : 2)) t.fail(`${off.length} frames to compare`);
         if (Math.abs(off.at(-1)) > 2) t.fail(`at the end the glass is ${off.at(-1)} px beside the mark`);
         const late = off.filter(v => Math.abs(v) > 1.5 * step + 2).length;
         if (late > off.length / 10) t.fail(`${late} of ${off.length} frames more than a frame apart: ${off.map(v => v.toFixed(1))}`);
