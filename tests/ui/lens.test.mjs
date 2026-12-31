@@ -345,6 +345,16 @@ tests({
         const [seen] = [await t.shot('lens-shown', { of: 'figure' })];
         if (seen.count((r, g, b) => r > 200 && g > 160 && b < 90) < 1000) t.fail('the picture is not there');
     },
+    async 'data-move="lens" without the element: what it shows does not end where its own canvas would'(t) {
+        const scene = (attrs, more) => `<svg data-motion viewBox="0 0 400 240" style="display:block;width:400px">${PLAIN}<circle data-move="lens" cx="200" cy="120" r="40" ${attrs} fill="none"/>${more}</svg><script type="module" src="/wingbeat/ui/lens.js"></script>`;
+        const far = [[2, 2], [394, 234]].map(([x, y]) => `<rect data-move="keys" data-lead="none" data-keys="0; 100 x:1" x="${x}" y="${y}" width="4" height="4" fill="#246"/>`).join(''); // these two need the whole canvas
+        for (const attrs of ['data-zoom=".4" data-by=".3"', 'data-by="4" data-rim="1"', 'data-by="-3" data-rim="1"']) {
+            const [small, large] = [[], []];
+            for (const [more, to] of [['', small], [far, large]]) { await t.open(scene(attrs, more)); await t.ready(); await t.sleep(400); to.push(await t.shot('', { of: [144, 64, 160, 160] })); }
+            const off = small[0].differs(large[0], 40);
+            if (off > 20) t.fail(`${attrs}: ${off} pixels of the glass show something else than on a canvas as large as the picture`);
+        }
+    },
     async 'data-move="lens" without the element: two numbers carry the glass, and it keeps up with a mark of HTML moved by the same event'(t) {
         const glass = '<g data-move="keys" data-lead="x" data-keys="0 x:-400; 100 x:400"><g data-move="keys" data-lead="y" data-keys="0 y:-120; 100 y:120"><circle data-move="lens" cx="200" cy="120" r="45" fill="none"/></g></g>';
         await t.open(`<svg data-motion viewBox="0 0 400 240" style="display:block;width:400px">${PLAIN}${glass}</svg><i id="mark"></i><script type="module" src="/wingbeat/ui/lens.js"></script>`, { css: '#mark{position:fixed;left:0;top:300px;width:9px;height:12px;background:#00f}' });
