@@ -308,6 +308,30 @@ tests({
         await t.move([1, 1]);
         await t.until('all of them asleep again', async () => (await t.scenes()).canvases === 0, 9000);
     },
+    async 'a page without https: the old way hears only its own copying, and says whether it worked'(t) {
+        // The real command would write into the clipboard of the computer. how: 'yes' = the browser sends the event, 'deaf' = it says yes and sends none, 'no'.
+        const old = `${HEAD}<script>Object.defineProperty(navigator,'clipboard',{value:undefined});window.how='yes';window.send=()=>{const e=new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});document.body.dispatchEvent(e);return [e.defaultPrevented,e.clipboardData.getData('text/plain')].join()};
+            document.execCommand=()=>{if(how==='yes')copied.push(send());return how!=='no'}</script>`;
+        await t.open(COPY, { head: old });
+        // The page adds a line of its own to whatever is copied from it.
+        await t.run("(document.addEventListener('copy',e=>{e.clipboardData.setData('text/plain','from our site');e.preventDefault()}),1)");
+        await t.click('button'); await t.until('done', `${state()}==='done'`);
+        if (`${await t.run('copied')}` !== 'true,npm run build') t.fail(`copied: ${await t.run('copied')}`);
+        for (const how of ['no', 'deaf']) {
+            await t.run(`(window.how='${how}',1)`); await t.click('button'); await t.until(`fail (${how})`, `${state()}==='fail'`);
+            if (await t.run('send()') !== 'true,from our site') t.fail(`the next copying of the visitor (${how}): ${await t.run('send()')}`);
+        }
+        await t.run(`(window.how='yes',document.querySelector('button').addEventListener('ui:run',e=>{e.detail.text=Promise.resolve('later')}),1)`);
+        await t.click('button'); await t.until('done', `${state()}==='done'`);
+        if ((await t.run('copied')).at(-1) !== 'true,later') t.fail(`a promised text: ${await t.run('copied')}`);
+    },
+    async 'a promised text in a browser that cannot take a promise, and one that turns out to be nothing'(t) {
+        await t.open(COPY, { head: `${HEAD}<script>const all=navigator.clipboard;Object.defineProperty(all,'write',{value:undefined,writable:true});addEventListener('ui:run',e=>{e.detail.text=new Promise(go=>setTimeout(go,20,text))});window.text='later'</script>` });
+        await t.click('button'); await t.until('done', `${state()}==='done'`);
+        if (`${await t.run('copied')}` !== 'later') t.fail(`copied: ${await t.run('copied')}`);
+        await t.run('(window.text=undefined,1)'); await t.click('button'); await t.until('fail', `${state()}==='fail'`);
+        if ((await t.run('copied')).length > 1) t.fail(`copied: ${await t.run('copied')}`);
+    },
     async 'a source that is no HTML, is no field, or cannot be read as a selector'(t) {
         await t.open(`<svg width="99" height="20"><text id="svg" y="15">of a drawing</text></svg><ul><li id="item">an item</li></ul>
             ${['#" data-text="its own', '#svg', '#item', '#'].map((copy, i) => button(`id="b${i}" data-copy="${copy}"`)).join('')}`, { head: HEAD });

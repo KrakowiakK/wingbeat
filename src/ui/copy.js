@@ -34,13 +34,19 @@ function source({ dataset: { text, copy }, parentNode }, find) {
     return typeof from?.value === 'string' ? from.value : (from?.innerText ?? from?.textContent)?.replace(/\n$/, '');
 }
 /** Has to begin in the click itself: Safari allows nothing later, so a text that is yet to come goes in as a promise. */
-function write(text) {
+async function write(text) {
     const { clipboard } = navigator;
-    if (typeof text !== 'string' && clipboard?.write) return clipboard.write([new ClipboardItem({ 'text/plain': Promise.resolve(text).then(t => new Blob([t], { type: 'text/plain' })) })]);
+    if (typeof text !== 'string') {
+        const late = Promise.resolve(text).then((t) => { if (t == null) throw new Error('nothing to copy'); return `${t}`; });
+        if (clipboard?.write) return clipboard.write([new ClipboardItem({ 'text/plain': late.then(t => new Blob([t], { type: 'text/plain' })) })]);
+        text = await late; // a browser that takes no promise remembers the click for a few seconds
+    }
     if (clipboard) return clipboard.writeText(text);
-    // A page without https has only this.
-    document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', text); e.preventDefault(); }, { once: true });
-    return document.execCommand('copy') ? Promise.resolve() : Promise.reject(new Error('copying is not allowed here'));
+    // A page without https has only this. Heard before the page, which may add something to whatever is copied, and only now: the next one is the visitor's.
+    let done;
+    const hear = (e) => { e.clipboardData.setData('text/plain', text); e.preventDefault(); e.stopImmediatePropagation(); done = true; };
+    document.addEventListener('copy', hear, true);
+    try { if (!document.execCommand('copy') || !done) throw new Error('copying is not allowed here'); } finally { document.removeEventListener('copy', hear, true); }
 }
 const sleep = ms => new Promise((go) => { setTimeout(go, ms); });
 let scenes; // the promise of the file with the scene, one for all the buttons, see mount() in ui.js
