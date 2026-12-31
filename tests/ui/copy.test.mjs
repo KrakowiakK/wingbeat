@@ -22,6 +22,19 @@ addEventListener('ui:run', ({ target: { dataset: { job, bad } }, detail }) => {
 const state = (id = '') => `document.querySelector('button${id}').dataset.state`;
 const ACCENT = (r, g, b) => r > 190 && g < 130 && b < 110; // the mark on a dark body
 
+/** From outside, because Firefox sends nothing when the mouse is already there. */
+const hover = async (t, of) => { await t.move([1, 1]); await t.move(t.at(of)); };
+
+/** How many pixels lie far apart when the two pictures are laid on each other as well as they go: each was cut out at a whole pixel of its own. */
+function apart(a, b, by) {
+    const at = [-1, 0, 1].flatMap(dx => [-1, 0, 1].map((dy) => {
+        let n = 0;
+        for (let y = 1; y < Math.min(a.h, b.h) - 1; y += 1) for (let x = 1; x < Math.min(a.w, b.w) - 1; x += 1) { const other = b.at(x + dx, y + dy); n += a.at(x, y).some((v, i) => Math.abs(v - other[i]) > by); }
+        return n;
+    }));
+    return Math.min(...at);
+}
+
 /** The states a button went through and how long each of them lasted, from the click on: { busy: 520, done: 1604 }, and the time until the first one. */
 async function course(t, id) {
     const list = await t.run(`states.filter(([name]) => name === '${id}').slice(-4)`);
@@ -133,12 +146,15 @@ tests({
     async 'the plain icon and the scene are the same picture'(t) {
         for (const dpr of t.b.view ? [1, 2] : [1]) {
             if (t.b.view) await t.b.view(800, 600, dpr);
-            for (const [what, bad, at] of [['idle', '', 0], ['done', '', 1380], ['fail', 'data-bad', 1300]]) {
+            for (const [what, bad, at] of [['idle', '', 0], ['done', '', 1320], ['fail', 'data-bad', 1300]]) {
                 await t.open(`<p>${button(`id="scene" data-job="20" ${bad}`)}</p><p>${button(`id="plain" data-plain data-job="20" ${bad}`)}</p>`, { head: HEAD, css: 'button:hover{--wing-near:0%!important}' });
-                await t.move(t.at('#scene')); await t.until('the scene', "document.querySelector('#scene .is-scene')"); await t.sleep(300);
-                if (at) { await t.run("(document.querySelectorAll('button').forEach(b=>b.click()),1)"); await t.until(what, `${state('#scene')}==='${what}'&&${state('#plain')}==='${what}'`); await t.sleep(at); }
-                const [a, b] = [await t.shot(`same-${what}-${dpr}x-scene`, { of: '#scene .wing-icon', zoom: 6 }), await t.shot(`same-${what}-${dpr}x-plain`, { of: '#plain .wing-icon', zoom: 6 })];
-                const far = a.differs(b, 90);
+                await hover(t, '#scene'); await t.until('the scene', "document.querySelector('#scene .is-scene')"); await t.sleep(300);
+                let [a, b] = [];
+                for (let i = 0; i < 4 && !(b && await t.run(state('#scene')) === what); i += 1) { // the outcome lasts too short for a busy computer: once more
+                    if (at) { await t.run("(document.querySelectorAll('button').forEach(b=>b.click()),1)"); await t.until(what, `${state('#scene')}==='${what}'&&${state('#plain')}==='${what}'`); await t.sleep(at); }
+                    [a, b] = [await t.shot(`same-${what}-${dpr}x-scene`, { of: '#scene .wing-icon', zoom: 6 }), await t.shot(`same-${what}-${dpr}x-plain`, { of: '#plain .wing-icon', zoom: 6 })];
+                }
+                const far = apart(a, b, 90);
                 if (await t.run(state('#scene')) !== what) t.fail(`too late for ${what}`);
                 if (far > 4 * dpr) t.fail(`${what} at ${dpr}x: ${far} pixels differ`);
             }
@@ -221,7 +237,7 @@ tests({
     },
     async 'colours that change while a scene is being built'(t) {
         await t.open(COPY, { head: HEAD, engine: 300 });
-        await t.move(t.at('[data-ui]')); await t.sleep(250);
+        await hover(t, '[data-ui]'); await t.sleep(250);
         await t.run("(document.documentElement.style.setProperty('--ui-accent','#1040ff'),1)");
         await t.until('the scene', "document.querySelector('.is-scene')"); await t.sleep(150);
         const shot = await t.shot('', { of: '.wing-icon' });
