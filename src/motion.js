@@ -13,7 +13,7 @@
  * Without JS, or after an error, the plain still SVG stays. With reduced motion the picture stands still, but also as a bitmap,
  * because an SVG alone can hold up scrolling for 160 ms when it enters the screen without help from the card.
  */
-import { EFFECTS, extras, EASE, GUST, MOVES, PERIOD, REST, SPARSE, cardless, crest, createPainter, hash, invert, lane, local, mul, pose, upright } from './painter.js';
+import { EFFECTS, extras, files, EASE, GUST, MOVES, PERIOD, REST, SPARSE, cardless, crest, createPainter, hash, invert, lane, local, mul, pose, upright } from './painter.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const root = document.documentElement;
@@ -61,7 +61,7 @@ let pixelsUrl = !masked && 'OffscreenCanvas' in window && import.meta.resolve &&
 const SHAPES = '[data-keys*="shape:"]';
 let forge; // shape.js, when a picture has them
 /** Extras, downloaded only by pages whose pictures use them. */
-const extraUrls = names => extras(names).map(name => urlOf(`./${name}.js`));
+const extraUrls = names => extras(names).map(name => urlOf(name.includes(':') ? name : `./${name}.js`)); // an add-on gives a whole address
 let floor = -1; // 0 once we know full mode is too much: there is no card, or an attempt to return has already failed
 const change = (next) => {
     const dots = density();
@@ -531,6 +531,7 @@ const KNOWS = {
     aurora: 'by count colors*', fog: 'by colors* pin*', mesh: 'by steep shine colors*', water: 'by squash shine colors*', globe: 'map* angle sun*', swarm: 'by count shapes* colors* around*', fluid: 'by colors*',
     relief: 'by steep shine map* bump* colors*', snowflake: 'by kind* colors*',
 };
+const readers = {}; // the effects of add-ons: what reads their own attributes, see addEffect
 const RIGID = /^(wave|particles|burst)$/; // their bitmap always has normal density: specks and rows of a wave are counted in its pixels
 const told = new WeakMap(); // element -> what we have already said about it, because a picture is sometimes cut several times
 /** An author's mistake: one warning, and the scene goes on. */
@@ -756,6 +757,8 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
         if (dataset.sun) p.sun = numbers('sun', 3);
         if (kind === 'snowflake') p.crystal = one('kind', 'dendrite', 'star', 'fern', 'needles');
         p.zone = spread(box, rest);
+        if (kind === 'swarm') p.spare = Math.min(p.zone[2] - p.zone[0], p.zone[3] - p.zone[1]) * .3; // it flies out beyond its shape
+        Object.assign(p, readers[kind]?.(el, p));
     }
     if (dataset.behind) aim('behind', 'an element');
     p.origin = dataset.origin ? numbers('origin', 2) : [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
@@ -1211,7 +1214,7 @@ const spot = ({ rest: m, origin: [x, y] }) => [m[0] * x + m[2] * y + m[4], m[1] 
 // The area a piece can move over: the canvas is only as large as it has to be.
 function reach(piece, nodes) {
     let box = piece.fx ? piece.zone : spread(edges(piece), piece.frame || IDENTITY);
-    if (piece.fx === 'swarm') { const m = Math.min(box[2] - box[0], box[3] - box[1]) * .3; box = [box[0] - m, box[1] - m, box[2] + m, box[3] + m]; } // a swarm flies out beyond its shape
+    if (piece.spare) box = box.map((v, i) => (i < 2 ? v - piece.spare : v + piece.spare));
     if (piece.fx === 'water') box = [box[0], box[1] - (box[3] - box[1]) * (piece.squash || 1) - 60, box[2], box[3]]; // what it reflects has to be on the canvas
     for (let i = piece.node, rider = null; i >= 0; i = nodes[i].parent) {
         const n = nodes[i];
@@ -2212,7 +2215,7 @@ class Scene {
             if (bed !== this.bed) this.measure(bed);
             this.area = area;
             this.entry = nodes.some(n => n.cue === 'view') && signals.get(svg)?.view === undefined;
-            this.follows = nodes.some(n => n.kind === 'follow' || gazing(n.move)) || pieces.some(p => ['water', 'swarm', 'fluid', 'relief'].includes(p.fx));
+            this.follows = nodes.some(n => n.kind === 'follow' || gazing(n.move)) || pieces.some(p => p.follows || ['water', 'swarm', 'fluid', 'relief'].includes(p.fx));
             this.outside = !inside(edges(area), edges(full));
             if (this.outside) for (const w of this.sights) w.observe(this.canvas);
             if (this.near) this.slide(true); else this.paintable(false);
@@ -2501,6 +2504,23 @@ export async function unveil(element, { color, paint = (ctx) => { ctx.fillStyle 
  * Name the third argument and you get the scroll progress 0..1, like the scroll motion. Such a scene is painted in the main thread.
  */
 export const addMove = (name, make) => { custom[name] = make; };
+/**
+ * An effect from another file, for data-move="name". The painter imports the file only when a picture uses the effect, usually in a worker, so it may
+ * import nothing itself.
+ *   file: its whole address, new URL('./lens-paint.js', import.meta.url).href; it goes through the import map of the page. The file exports
+ *       createEffects(the) => { name(piece, node, stage) => [blocks] } and, when it has a kernel, KERNEL, LOOSE and ROOM, see docs/internals.md.
+ *   uses: names of our own files whose kernels it needs, e.g. ['fields']; knows: its attributes, written as in KNOWS;
+ *   read(el, piece): what else goes to the painter with the piece (plain data): attributes that are not numbers, spare: how far beyond the element
+ *       it paints or reads, in units of the picture, follows: true when it watches the cursor. An error thrown here is a hint for the author.
+ * It may also come when the pictures are already there: those that use it are built again.
+ */
+export function addEffect(name, { file, uses = [], knows = '', read }) {
+    files[name] = [...uses, file];
+    KNOWS[name] = knows;
+    readers[name] = read;
+    EFFECTS.push(name);
+    for (const [svg, s] of scenes) if (svg.querySelector(`[data-move~="${name}"]`)) s.build(true);
+}
 const label = () => { for (const b of document.querySelectorAll('[data-motion-toggle]')) b.setAttribute('aria-pressed', String(paused)); };
 export function pause(on = !paused) { chosen = on; hold(on); }
 function hold(on) {

@@ -795,7 +795,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                 if (data.pixels) commands.warm(data);
                 try {
                     const files = await Promise.all(data.extras.map(url => import(url)));
-                    data.families = files.filter(file => file.KERNEL);
+                    data.families = files.filter(file => file.KERNEL || file.createEffects);
                     for (const name of ['unfold', 'reshape']) data[name] = files.find(file => file[name])?.[name];
                 } catch (error) {
                     if (!stale()) problem(id, String(error), 'scene');
@@ -989,7 +989,7 @@ const families = {
     snowflake: ['fields', 'snowflake'],
 };
 export const EFFECTS = Object.keys(families);
-const files = { ...families, draw: 'draw', shape: 'morph' }; // data-draw, and shape: in data-keys
+export const files = { ...families, draw: 'draw', shape: 'morph' }; // data-draw, and shape: in data-keys; addEffect in motion.js adds more, with whole addresses
 /** The files for what a picture uses: names of effects, draw and shape. Other names are left out. */
 export const extras = names => [...new Set(names.flatMap(name => files[name] || []))];
 

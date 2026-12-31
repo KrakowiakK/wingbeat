@@ -124,15 +124,9 @@ export function createScreen(canvas, card, lost) {
 
 export async function createPixels(data) {
     const memory = new WebAssembly.Memory({ initial: 4 });
-    const start = async file => (await WebAssembly.instantiate(await compile(file), { env: { memory } })).exports;
-    // All kernels see the same image and the clip set by target and clip.
-    const files = data.families || [];
-    const [K, ...more] = await Promise.all([{ KERNEL, LOOSE }, ...files].map(start));
-    const every = Object.assign({}, K, ...more); // the functions of all kernels
-    const { target, clip } = K;
     const { w: W, h: H, pieces, nodes, view, dots } = data;
 
-    let top = 73728; // below: the constants and stacks of the kernels, see kernel/build.sh
+    let top = 73728; // below: the constants and stacks of our own kernels, see kernel/build.sh
     const alloc = (bytes) => {
         const at = top;
         top += (bytes + 79) & ~15; // spare room for reading a vector past the end
@@ -140,6 +134,16 @@ export async function createPixels(data) {
         if (missing > 0) memory.grow(ceil(missing / 65536));
         return at;
     };
+    /** The kernel of an add-on has no fixed place: ROOM bytes of the scene's memory hold its constants and, above them, its stack. */
+    const start = async (file) => {
+        const module = file.KERNEL && await compile(file), base = alloc(file.ROOM || 0);
+        return module && (await WebAssembly.instantiate(module, { env: { memory, __memory_base: base, __table_base: 0, __stack_pointer: new WebAssembly.Global({ value: 'i32', mutable: true }, base + (file.ROOM || 0)) } })).exports;
+    };
+    // All kernels see the same image and the clip set by target and clip.
+    const files = data.families || [];
+    const [K, ...more] = await Promise.all([{ KERNEL, LOOSE }, ...files].map(start));
+    const every = Object.assign({}, K, ...more); // the functions of all kernels
+    const { target, clip } = K;
     const floats = (list) => { const at = alloc(list.length * 4); new Float32Array(memory.buffer, at, list.length).set(list); return at; };
     /** Data needed only for a moment: its place will be taken by the next, which count on zeroed memory. */
     const brief = (work) => { const from = top; work(); new Uint8Array(memory.buffer, from, top - from).fill(0); top = from; };
@@ -631,7 +635,7 @@ export async function createPixels(data) {
     }
 
     // ---------- layers ----------
-    // Water reflects what lies under it, so it starts a new layer. The rest fits into one.
+    // An effect that reads what lies under it (reads: water, a lens) starts a new layer, so it never reads itself. The rest fits into one.
     const stages = [];
     const open = (extra) => { const s = { items: [], ...extra }; stages.push(s); return s; };
     let stage = open();
@@ -677,12 +681,13 @@ export async function createPixels(data) {
         // A swarm flies out beyond its shape, so it paints on a larger field.
         if (p.fx === 'swarm') { const m = min(p.area[2] - p.area[0], p.area[3] - p.area[1]) * .3; p.area = [p.area[0] - m, p.area[1] - m, p.area[2] + m, p.area[3] + m]; p.grown = m; }
         p.box = box(p);
-        if (p.fx === 'water' && stage.items.length) { if (p.node < 0 && !p.glass) stage.hidden = p.box; stage = open({ mirror: p }); } else if (p.fx === 'water') stage.mirror = p;
+        const make = effects[p.fx];
+        if (make.reads && stage.items.length) { if (make.hides && p.node < 0 && !p.glass) stage.hidden = p.box; stage = open(); }
         const last = i === pieces.length - 1;
         const from = top;
-        const made = effects[p.fx](p, nodes[p.node], seat(p));
+        const made = make(p, nodes[p.node], seat(p));
         p.bytes = top - from;
-        for (const item of made) { item.piece = p; item.delay = p.delay || 0; item.fx = true; item.rides = p.node >= 0 && /^(globe|relief|snowflake)$/.test(p.fx); }
+        for (const item of made) { item.piece = p; item.delay = p.delay || 0; item.fx ??= true; item.rides = p.node >= 0 && /^(globe|relief|snowflake)$/.test(p.fx); }
         if (p.fx === 'swarm') { add(p, made[0]); stage.dots = made[1]; if (p.glass) Object.assign(made[1], { glass: p.glass, kept: alloc(W * H * 4) }); if (!last) stage = open(); } else for (const item of made) add(p, item);
     });
     let back = 0;
@@ -690,7 +695,7 @@ export async function createPixels(data) {
         // Under water that spans the full width down to the bottom of the scene, nobody paints or reads anything: the layer ends at its edge.
         const [x0, y0, x1, y1] = s.hidden || [];
         const tall = x0 === 0 && x1 === W && y1 === H ? clamp(ceil(y0 / TH) * TH, TH, H) : H; // at least one row, because the reflection is taken from it
-        if (!i) { back = alloc(W * tall * 4); new Uint8Array(memory.buffer, back, W * tall * 4).set(data.back.data.subarray(0, W * tall * 4)); }
+        if (!i) { const size = W * (s.items[0]?.reads ? H : tall) * 4; back = alloc(size); new Uint8Array(memory.buffer, back, size).set(data.back.data.subarray(0, size)); } // glass that reaches over the edge of water shows the background from further down
         s.under = i ? stages[i - 1].at : back;
         if (i < stages.length - 1) s.at = alloc(W * tall * 4);
         [s.mask, s.clean, s.wait, s.rubbed] = [alloc(tiles), alloc(tiles), alloc(tiles), alloc(tiles)]; // changed in this frame, painted, waiting
@@ -707,6 +712,7 @@ export async function createPixels(data) {
     const debt = new Uint8Array(memory.buffer, owed, tiles);
     for (const s of stages) {
         [s.flags, s.done, s.todo] = [s.mask, s.clean, s.wait].map(at => new Uint8Array(memory.buffer, at, tiles));
+        s.stirred = s.flags; // what has changed under the block that is being marked, also when it marks its own changes on another list
         s.solid = s.items.map((item, k) => (item.map ? k : -1)).filter(k => k >= 0).reverse();
         s.lines = Array.from({ length: rows }, () => []);
         s.items.forEach((item, i) => { item.order = i; item.field?.stagger(); });
@@ -791,13 +797,8 @@ export async function createPixels(data) {
             // Water on the screen also needs what it reflects, even when that has already left the window.
             for (let i = stages.length - 1; i >= 0; i -= 1) {
                 stages[i].need = need;
-                const p = stages[i].mirror;
-                if (p && need[1] * TH > p.box[1] && need[0] < need[1]) {
-                    const [near, far] = [max(0, need[0] * TH - p.box[1]), min(p.box[3], need[1] * TH) - p.box[1]];
-                    const spare = 60 * dots + (p.by ?? 3) * dots * 7;
-                    const [a, b] = [p.box[1] - far * (p.squash || 1) - spare, p.box[1] - near * (p.squash || 1)];
-                    need = [min(need[0], clamp(floor(a / TH), 0, rows)), max(need[1], clamp(ceil(b / TH), 0, rows))];
-                }
+                const more = need[0] < need[1] && stages[i].items[0]?.reads?.(need[0] * TH, need[1] * TH, dt);
+                if (more) need = [min(need[0], clamp(floor(more[0] / TH), 0, rows)), max(need[1], clamp(ceil(more[1] / TH), 0, rows))];
             }
             let below = null;
             for (const s of stages) {

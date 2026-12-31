@@ -25,7 +25,7 @@ try {
 
 /** What the build should give: address -> content. */
 export const files = new Map([[new URL('style.js', src), style], [new URL('motion.css', dist), css]]);
-for (const file of readdirSync(src).filter(f => f.endsWith('.js')).concat('style.js')) {
+for (const file of readdirSync(src, { recursive: true }).filter(f => f.endsWith('.js')).concat('style.js')) {
     const code = file === 'style.js' ? style : read(file);
     const short = slim(code);
     if (short === code) throw new Error(`${file}: unclear code, comments cannot be removed`);
@@ -35,7 +35,7 @@ for (const file of readdirSync(src).filter(f => f.endsWith('.js')).concat('style
 
 const same = (url, text) => { try { return readFileSync(url, 'utf8') === text; } catch { return false; } };
 const wanted = new Set([...files.keys()].map(String));
-const extra = () => { try { return readdirSync(dist).map(f => new URL(f, dist)).filter(url => !wanted.has(String(url))); } catch { return []; } };
+const extra = () => { try { return readdirSync(dist, { recursive: true }).filter(f => /\.\w+$/.test(f)).map(f => new URL(f, dist)).filter(url => !wanted.has(String(url))); } catch { return []; } };
 export const stale = () => [...[...files].filter(([url, text]) => !same(url, text)).map(([url]) => url), ...extra()].map(url => url.pathname.split('/').slice(-2).join('/'));
 
 if (process.argv[1]?.endsWith('build.mjs')) {
@@ -44,7 +44,7 @@ if (process.argv[1]?.endsWith('build.mjs')) {
         console.log('dist is up to date');
     } else {
         const old = stale();
-        mkdirSync(dist, { recursive: true });
+        for (const url of files.keys()) mkdirSync(new URL('./', url), { recursive: true });
         for (const url of extra()) rmSync(url);
         for (const [url, text] of files) if (!same(url, text)) writeFileSync(url, text);
         console.log(old.length ? `written: ${old.join(', ')}` : 'nothing changed');

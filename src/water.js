@@ -4,7 +4,7 @@ export const LOOSE = [2224,24,135,17];
 
 export function createEffects(the) {
     const { K, alloc, floats, tiles, dots, pointer, covering, fill, hash, f32, light_, seal } = the;
-    return {
+    const make = {
         water(p, n, stage) {
             const [x0, y0, x1, y1] = p.box;
             const cell = dots >= 1.5 ? 8 : 4; // the same as the spacing of the wave's points in the kernel
@@ -46,8 +46,16 @@ export function createEffects(the) {
                 },
                 map: n ? 0 : map, // water in a group may disappear, so it covers nothing for good
                 cover,
+                /** The rows it reflects when rows from..to of the image are on the screen. */
+                reads(from, to) {
+                    if (to <= y0) return null;
+                    const squash = p.squash || 1;
+                    return [y0 - (Math.min(y1, to) - y0) * squash - (60 + (p.by ?? 3) * 7) * dots, y0 - Math.max(0, from - y0) * squash];
+                },
                 draw() { if (seen) K.water(x0, y0, x1, y1, time * 5 / p.every % 100, dots, p.by ?? 3, p.squash || 1, tint, .72, now, busy, gw, gh, cell, p.shine ?? 1); },
             }];
         },
     };
+    Object.assign(make.water, { reads: true, hides: true }); // it reads the layer below, and nobody sees or reads what it covers
+    return make;
 }

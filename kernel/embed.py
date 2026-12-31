@@ -8,6 +8,7 @@ So instead of a separate kernel it is enough to swap two bytes at a time when th
 the original.
 
 python3 embed.py kernel.wasm pixels.js 8192
+python3 embed.py kernel.wasm ui/lens-paint.js 2048 addon    a kernel without a fixed place; 2048: its stack
 """
 import re
 import sys
@@ -93,6 +94,16 @@ def spots(w, limit):
     return found
 
 
+def room(w, stack):
+    """How much memory the constants and the stack of a relocatable kernel take. wasm-ld says it in its first section, dylink.0."""
+    size, i = leb(w, 9)
+    name, i = leb(w, i)
+    assert w[8] == 0 and w[i:i + name] == b'dylink.0', 'not a relocatable kernel'
+    i += name
+    assert w[i] == 1, 'the size of the memory has to come first'
+    return (leb(w, leb(w, i + 1)[1])[0] + stack + 15) & ~15
+
+
 def quote(w):
     """A byte = one character of the string. Base64 breaks up repetitions, so after gzip such a kernel weighed a third more."""
     plain = {0: r'\x00', 10: r'\n', 13: r'\r', 39: r'\x27', 92: r'\\'}
@@ -105,7 +116,10 @@ if __name__ == '__main__':
     where = spots(wasm, int(sys.argv[3]))
     text = open(sys.argv[2], encoding='utf-8', newline='').read()
     steps = ','.join(str(b - a) for a, b in zip([0] + where, where))
-    for name, value in (("KERNEL = '[^']*'", "KERNEL = '%s'" % quote(wasm)), (r'LOOSE = \[[^\]]*\]', 'LOOSE = [%s]' % steps)):
+    values = [("KERNEL = '[^']*'", "KERNEL = '%s'" % quote(wasm)), (r'LOOSE = \[[^\]]*\]', 'LOOSE = [%s]' % steps)]
+    if len(sys.argv) > 4:
+        values.append((r'ROOM = \d+', 'ROOM = %d' % room(wasm, int(sys.argv[3]))))
+    for name, value in values:
         text, n = re.subn('const %s;' % name, lambda _: 'const %s;' % value, text)
         assert n == 1, 'no place for %s in %s' % (name, sys.argv[2])
     open(sys.argv[2], 'w', encoding='utf-8', newline='').write(text)
