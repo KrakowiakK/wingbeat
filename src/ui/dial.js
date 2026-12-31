@@ -80,8 +80,8 @@ export default (box, options, { signal, engine, calm }) => {
             const wheel = (x, digit, least) => (live ? signs.map((text_, k) => (k < least ? '' : sign(x, k, text_))).join('') : sign(x, 0, digit < least ? '' : signs[digit]));
             const tens = Math.floor(control.value / 10);
             return (live ? `<defs><path id="${id}-brush" stroke-width="44" d="${arc(92, 1, thin / 2)}"/>
-<linearGradient id="${id}-fade" x2="0" y2="1"><stop/><stop offset=".2" stop-color="#fff"/><stop offset=".8" stop-color="#fff"/><stop offset="1"/></linearGradient>
-<mask id="${id}-soft" maskUnits="userSpaceOnUse" x="50" y="88" width="140" height="65"><path fill="url(#${id}-fade)" d="M50 88H190V153H50z"/></mask></defs>` : '')
+<linearGradient id="${id}-fade" x2="0" y2="1"><stop/><stop offset=".2" stop-color="#fff"/><stop offset=".84" stop-color="#fff"/><stop offset="1"/></linearGradient>
+<mask id="${id}-soft" maskUnits="userSpaceOnUse" x="50" y="88" width="140" height="62"><path fill="url(#${id}-fade)" d="M50 88H190V150H50z"/></mask></defs>` : '')
                 // The round start of the ring is a dot of its own: data-draw would cut it out of a closed ring like stairs.
                 + led('value', '0 alpha:0; 1; 100', at === 0 ? '' : `<path class="wing-ring wing-root" stroke="url(#${id})" d="${arc(80, 1e-4)}"/>`)
                 // One pen draws the ring and the scale, so they are one bitmap.
