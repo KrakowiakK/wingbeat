@@ -1,12 +1,125 @@
-:where([data-ui="copy"]) {
-    display: inline-flex;
-    align-items: center;
-    gap: .5em;
+/*
+ * One grid: slack, the icon with a gap, the text, slack. The longest text decides about the width from the start, in any language and without a script:
+ * the texts that do not show lie in a second row without a height, across all the columns, so whatever they need beyond the shorter one is slack.
+ * The rules have the weight of one attribute: they win over "button { … }" of the page and lose to a class.
+ */
+[data-ui="copy"] {
+    --wing-done: "Copied";
+    --wing-fail: "Not copied";
+    display: inline-grid;
+    grid-template: auto 0 / 1fr 1.75em auto 1fr;
+    align-content: center;
+    align-items: baseline;
+    box-sizing: border-box;
+    max-inline-size: 100%;
     min-block-size: var(--ui-size);
+    padding: .5em 1.1em;
+    border: 0;
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: start;
+    color: var(--wing-on-cap);
+    background: none;
+    isolation: isolate;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
 }
 
-[data-ui="copy"] > .wing-own {
-    order: -1;
-    flex: none;
+[data-ui="copy"][data-done] {
+    --wing-done: attr(data-done);
+}
+
+[data-ui="copy"][data-fail] {
+    --wing-fail: attr(data-fail);
+}
+
+/* The body: one lamp in the upper left, a lit edge and a soft shadow. With data-shrink it is a node of its own, because it draws in and the box stays. */
+[data-ui="copy"]:not(.is-ui[data-shrink]),
+.wing-body {
+    --wing-light: rgb(255 255 255 / calc(.12 * var(--ui-lift)));
+    --wing-shade: rgb(0 0 0 / calc(.3 * var(--ui-lift)));
+    border-radius: var(--ui-round);
+    background: linear-gradient(165deg, var(--wing-light), transparent 60%) var(--wing-cap);
+    box-shadow: inset 0 1px var(--wing-light), 0 1px 2px var(--wing-shade), 0 6px 14px -6px var(--wing-shade);
+}
+
+[data-ui="copy"] > .wing-body {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+}
+
+/* The place of the icon before the script comes, also beside a label that is a bare text. */
+[data-ui="copy"]::before {
+    content: "";
+    grid-area: 1 / 1 / 2 / 3;
+    align-self: center;
+}
+
+[data-ui="copy"] > .wing-icon {
+    --wing-mark: color-mix(in oklab, var(--ui-accent) 66%, var(--wing-on-cap));
+    grid-area: 1 / 2;
+    align-self: center;
+    position: relative;
     inline-size: 1.25em;
+    block-size: 1.25em;
+}
+
+[data-ui="copy"] > :not(.wing-icon, .wing-body) {
+    grid-area: 1 / 3;
+    transition: opacity .18s .07s;
+}
+
+[data-ui="copy"]::after,
+[data-ui="copy"]:not(.is-said) > .wing-word,
+[data-ui="copy"]:is(.is-said, .is-small) > :not(.wing-own) {
+    grid-area: 2 / 1 / 3 / 5;
+    block-size: 0;
+    margin-block-start: -1.25em;
+    padding-inline-end: 1.75em;
+    opacity: 0;
+    transition: opacity .09s;
+}
+
+[data-ui="copy"]::after {
+    content: var(--wing-done) "\A" var(--wing-fail);
+    overflow: hidden;
+    white-space: pre;
+}
+
+[data-ui="copy"][data-state="busy"]:not(.is-small) > :not(.wing-own) {
+    opacity: .55;
+}
+
+[data-ui="copy"].is-small {
+    grid-template-columns: 1fr 1.25em auto 1fr;
+}
+
+[data-ui="copy"].is-small > .wing-body {
+    inset-inline: calc(50% - var(--ui-size) / 2);
+    border-radius: calc(var(--ui-size) / 2);
+}
+
+/* Only an icon: a square, and its name is in aria-label. */
+[data-ui="copy"][aria-label]:not(:has(> :not(.wing-own))) {
+    grid-template-columns: 1fr 1.25em 0 1fr;
+    inline-size: var(--ui-size);
+    padding: 0;
+}
+
+[data-ui="copy"][aria-label]:not(:has(> :not(.wing-own)))::after {
+    content: none;
+}
+
+[data-state="busy"] > .wing-icon > svg:not([data-motion]) > circle + path {
+    transform-origin: 50% 50%;
+    animation: wing-turn .9s linear infinite;
+}
+
+@keyframes wing-turn {
+    to {
+        rotate: 1turn;
+    }
 }

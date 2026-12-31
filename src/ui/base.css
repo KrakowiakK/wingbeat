@@ -34,6 +34,33 @@
     display: block;
 }
 
+/* The small icons, see icon.js: the scene shows on its canvas, and until there is one the plain SVG does. They change places in one frame. */
+.wing-icon {
+    position: relative;
+}
+
+.wing-icon > svg {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+}
+
+.wing-icon > svg[data-motion] {
+    opacity: 0;
+}
+
+.wing-icon:not(.is-scene) > canvas {
+    opacity: .01 !important;
+}
+
+@media screen {
+    .is-scene > svg {
+        opacity: 0;
+    }
+}
+
 /* The region with announcements: for screen readers only. */
 .wing-status {
     position: fixed;
