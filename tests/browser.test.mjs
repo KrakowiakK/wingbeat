@@ -2823,6 +2823,20 @@ const TESTS = {
             quiet(b);
         } finally { slow.delete('/motion/draw.js'); }
     },
+    async 'a failure of an earlier build does not stop the one that repairs it'(b) {
+        await b.before(BREAKS); broken.add('/gone/effect.js');
+        // The file of the effect is missing, so the painter gives the first build up. The news of it comes in the middle of the second one, or before it begins.
+        for (const when of ['window.count=0;window.inBreak=()=>{if((count+=1)===5)report.splice(0).forEach(f=>f())}', 'report.splice(0).forEach(f=>f())']) {
+            await start(b, ''); await b.run("(()=>{window.report=[];const W=Worker;window.Worker=class extends W{set onmessage(f){super.onmessage=e=>{if(e.data.problem)report.push(()=>f(e));else f(e)}}}})()");
+            await load(b);
+            await b.run(`(api.addEffect('gone',{file:location.origin+'/gone/effect.js'}),show(${JSON.stringify(dark(`${FLOAT}<rect data-move="gone" x="200" y="100" width="100" height="100" fill="#e00"/>`))}),api.scan(),1)`);
+            for (let i = 0; i < 60 && !await b.run('report.length'); i += 1) await sleep(50);
+            await b.run(`(()=>{const svg=document.querySelector('svg');svg.lastElementChild.remove();api.refresh(svg);${when}})()`);
+            await staged(b); await sleep(300);
+            await expect(b, 'the second build', [90, 90, YELLOW], [375, 225, NIGHT]);
+            if (await b.run('report.length')) fail('the news of the failure has not come');
+        }
+    },
     async 'stats() counts ordinary canvases too, also the smallest'(b) {
         const icon = '<svg data-motion viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M4 13l5 5L20 6" fill="none" stroke="#123" stroke-width="2" data-move="float" data-by="2"/></svg>';
         const total = async (n) => { await start(b, `<div class="box">${icon.repeat(n)}</div>`); await load(b); await staged(b, n); return (await b.run('api.stats()')).megabytes; };

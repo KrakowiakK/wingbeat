@@ -193,9 +193,10 @@ const onShown = (id, job, bytes) => byId(id)?.reveal(job, bytes);
 const onProblem = (id, text, lost) => {
     console.warn('wingbeat:', text);
     const s = byId(id);
-    if (lost === 'scene') { s?.fail(); return; }
+    // When the next picture is already being built, what was wrong with the previous one says nothing about it: it only starts once more.
+    if (lost === 'scene' && !(s?.job > s?.since)) { s?.fail(); return; }
     if (lost === 'again') { s?.build(true); return; }
-    if (lost === 'memory') { if (s) s.plain = true; } else if (lost) card = glue = false; else pixelsUrl = null;
+    if (lost === 'memory') { if (s) s.plain = true; } else if (lost === true) card = glue = false; else if (!lost) pixelsUrl = null;
     if (s) { s.clear(lost === true); s.build(true); }
 };
 // Questions to the painter that we are waiting on: number -> { done, bad, tell }. A worker that died will not answer.
