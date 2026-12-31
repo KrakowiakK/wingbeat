@@ -678,7 +678,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         // A fast screen: light scenes go at full frequency, heavier ones every second (fourth) tick, never below 60.
         const step = every(now);
         if (step > 1 && now - last < (step - .5) * beat) return;
-        const dt = last ? Math.min(.1, (now - last) / 1000) : 1 / 60;
+        const dt = last ? Math.max(0, Math.min(.1, (now - last) / 1000)) : 1 / 60; // the time of a tick may be older than the message that ended the nap
         last = now;
         pace.frames += 1;
         if (hush) return;

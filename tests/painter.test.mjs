@@ -1473,6 +1473,23 @@ const TESTS = {
             if (more.length && steps.some(d => d < 0 || d > 2)) fail(`${what}: uneven steps of the other motion: ${steps}`);
         }
     },
+    async 'the first frame after a sleep never steps back, although the time of its tick is older than the message that woke the painter'() {
+        for (const pixels of [undefined, null]) for (const older of [4, 14]) {
+            clean();
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) })], pixels === null ? { pixels } : {}));
+            run(30); // it is asleep, and the message comes between two ticks
+            clock += 500;
+            s.tell('lead', { to: { n: 1 }, time: .5 });
+            const way = Array.from({ length: 60 }, () => {
+                const now = [...ticks.values()];
+                ticks.clear();
+                for (const { f } of now) f(clock - older);
+                clock += 1000 / 60;
+                return pixels === null ? s.px[9] : spot(s.px, 400, red).x - 10;
+            });
+            if (way.some((x, i) => x < (way[i - 1] ?? 0)) || way.at(-1) !== 300) fail(`${pixels === null ? 'a plain canvas' : 'pixels'}, ${older} ms: ${way.slice(0, 9)}`);
+        }
+    },
     async 'a scene taken over from another painter: every frame as if it had never been given up, also after cues that came in the meantime'() {
         // Two independent motions on a cue, and sparks. The cue comes before the scene is given up, right after the scene (the page held it while
         // waiting for the old painter), during the build, or to a painter that is about to give the scene up itself.
