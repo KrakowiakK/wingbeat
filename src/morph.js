@@ -95,10 +95,11 @@ function sort(parts, even) {
     // so many that a thin bar does not slip through between them where it crosses another one
     const n = list.length > 50 ? 10 : 64;
     for (const p of list) p.spots = times(n, k => seek(p.rows, 2, (k + .5) / n));
+    for (const p of list) p.under = list.filter(q => p === q || lies(p, q) > (even ? .5 : 0));
+    const top = (p) => { const t = p.under.reduce((a, b) => (abs(b.area) > abs(a.area) ? b : a)); return even || t === p ? p : top(t); };
     return list.map((p) => {
-        const under = list.filter(q => p === q || lies(p, q) > (even ? .5 : 0));
-        const top = even ? p : under.reduce((a, b) => (abs(b.area) > abs(a.area) ? b : a)); // of two equal ones the first, so both choose the same
-        return { ...(top.area < 0 ? turned(p) : p), free: even || !list[1], hole: p.closed && (even ? under.length % 2 < 1 : p.area * top.area < 0) + 1 };
+        const { under } = p, high = top(p);
+        return { ...(high.area < 0 ? turned(p) : p), free: even || !list[1], hole: p.closed && (even ? under.length % 2 < 1 : p.area * high.area < 0) + 1 };
     });
 }
 /** Which subpath turns into which: pairs, without the first or the second when a subpath is left over. */
@@ -292,6 +293,8 @@ const collapses = ([closed, , a, b]) => {
         ? (c[2 * i] - c[0]) * (c[2 * i + 3] - c[1]) - (c[2 * i + 2] - c[0]) * (c[2 * i + 1] - c[1])
         : sqrt(apart(c, c, 2 * i, 2 * i + 2))))); // an open line has no area, so its length counts
     const [p, q, m] = [f, g, half].map(list => list.reduce((sum, v) => sum + v, 0));
+    // An open line in an upright or a level mirror: every step keeps one of its directions and turns the other one round
+    if (!closed && [0, 1].some(k => a.every((v, i) => i < 2 || abs((v - a[i - 2]) / p - (i % 2 === k ? -1 : 1) * (b[i] - b[i - 2]) / q) < .02))) return false;
     return p * q < 0 ? f.some((v, i) => abs(v / p - g[i] / q) > .02) : abs(m) < (closed ? 1.6 : 1.26) * min(abs(p), abs(q)); // the half is twice as large here
 };
 /**
@@ -302,7 +305,10 @@ const collapses = ([closed, , a, b]) => {
 export function match(a, b, rule) {
     // The same letters go point by point, but an arc of another length may have come in as another number of curves
     const same = a.kin === b.kin && a.parts.every((p, i) => p.curves.length === b.parts[i]?.curves.length);
-    let list = same && a.parts.map(({ closed, curves }, i) => [closed, 0, curves, b.parts[i].curves]).filter(v => v[2].length);
+    let list = same && a.parts.map(({ closed, curves }, i) => {
+        const shut = closed || b.parts[i].closed; // M20 50z came in as a tiny open line; on the way to a closed outline it is a closed point
+        return [shut, 0, ...[curves, b.parts[i].curves].map(c => (shut ? [...c.slice(0, -2), ...c.slice(0, 2)] : c))];
+    }).filter(v => v[2].length);
     if (!same || (a !== b && list.some(collapses))) {
         const other = pair(a, b, rule === 'evenodd');
         const part = same ? travel(other) / travel(list) : .5;

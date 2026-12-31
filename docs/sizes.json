@@ -22,8 +22,8 @@
       "gzip": 2859
     },
     "morph.js": {
-      "bytes": 29719,
-      "gzip": 13485
+      "bytes": 30018,
+      "gzip": 13610
     },
     "motion.css": {
       "bytes": 974,
@@ -46,8 +46,8 @@
       "gzip": 5453
     },
     "shape.js": {
-      "bytes": 5565,
-      "gzip": 2653
+      "bytes": 5697,
+      "gzip": 2736
     },
     "snowflake.js": {
       "bytes": 12644,
@@ -105,7 +105,7 @@
         "shape.js",
         "morph.js"
       ],
-      "gzip": 84833
+      "gzip": 85041
     },
     {
       "name": "… and `water`",
@@ -152,7 +152,7 @@
         "water.js",
         "wingbeat.js"
       ],
-      "gzip": 122502
+      "gzip": 122710
     },
     {
       "name": "Motions, when every picture has `data-motion=\"canvas\"`",

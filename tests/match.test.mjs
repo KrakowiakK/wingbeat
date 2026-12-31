@@ -159,6 +159,14 @@ test('shapes of the same kin are left as they are', () => {
     assert.deepEqual([...m.from], a.parts.flatMap(p => p.curves).map(Math.fround));
     assert.deepEqual([...m.to], b.parts.flatMap(p => p.curves).map(Math.fround));
     assert.deepEqual(m.parts, [{ at: 0, count: 3, closed: true, lone: 0 }, { at: 3, count: 1, closed: false, lone: 0 }]);
+    // A closed point comes in as a tiny open line. On the way to a closed outline it is closed too, otherwise a corner would be missing there
+    const seed = { kin: 'MLLLZ', parts: [{ closed: false, curves: [...list(30, i => (i % 2 ? 9 : 8)), 8.01, 9] }] };
+    const grown = { ...shape(box(3, 3, 12, 12)), kin: 'MLLLZ' };
+    for (const pair of [[seed, grown], [grown, seed]]) {
+        const { from, to, parts } = match(...pair);
+        assert.deepEqual([from.length, to.length, parts], [32, 32, [{ at: 0, count: 4, closed: true, lone: 0 }]]);
+        for (const c of [from, to]) assert.deepEqual([...c.slice(-2)], [...c.slice(0, 2)], 'a closed point does not close');
+    }
     // An arc may come in as another number of curves though the letters are the same
     const [short, long] = [1, 3].map(n => ({ kin: 'MA', parts: [{ closed: false, curves: shape(circle()).parts[0].curves.slice(0, n * 8) }] }));
     sound(short, long, match(short, long), 'arcs');
@@ -189,6 +197,9 @@ test('the same commands: another way only when an outline would collapse', () =>
         ['menu and cross', 'M4 6L20 6M4 12L20 12M4 18L20 18', 'M5 5L19 19M12 12L12 12M5 19L19 5', 'evenodd'],
         ['a chart upside down', wave(7), wave(-7), 'evenodd'],
         ['an angle in a mirror', 'M9 5L16 12L9 19', 'M15 5L8 12L15 19', 'evenodd'],
+        ['a deep angle in a mirror', 'M18 6L6 12L18 18', 'M6 6L18 12L6 18', 'evenodd'],
+        ['a deep angle in a mirror, larger', 'M8 20L12 4L16 20', 'M6 2L12 26L18 2', 'evenodd'],
+        ['a sharp wave in a mirror', 'M2 12L6 2L10 22L14 2L18 22L22 12', 'M2 12L6 22L10 2L14 22L18 2L22 12', 'evenodd'],
         ['a smile and a frown', 'M4 10Q12 20 20 10', 'M4 16Q12 6 20 16', 'evenodd'],
         ['a card that turns over', poly(corners), poly(flip(corners))],
         ['an arrow a quarter turn on', poly(right), poly(turn(right, Math.PI / 2))],
@@ -311,6 +322,10 @@ test('a hole goes with a hole and stays in the body', () => {
         const m = match(a, b, 'nonzero');
         assert.ok(m.parts.length === 2 && [m.from, m.to].every(c => area(trace(part(c, m.parts[0]), 4)) * area(trace(part(c, m.parts[1]), 4)) < 0), `bars ${wide} wide: the crossing gets filled`);
     }
+    // Three in a chain: the largest runs the other way, and the third lies only on the second. Where those two meet there was no hole, so none may open
+    const chain = match(shape(`M70 40L10 40L10 80L70 80Z${box(60, 45, 30, 30)}${box(82, 50, 20, 20)}`), shape(box(20, 20, 80, 80)));
+    const [, second, third] = chain.parts.map(p => area(trace(part(chain.from, p), 4)));
+    assert.ok(second * third > 0, 'a hole opens where the second and the third meet');
     // A disc in the very place of the hole is still no partner for it: the hole closes and the disc grows
     const two = match(S.ring, shape(circle(12, 12, 5) + box(24, 2, 20, 20)));
     assert.deepEqual(two.parts.map(p => p.lone), [0, -1, 1]);

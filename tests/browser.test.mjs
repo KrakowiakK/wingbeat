@@ -1583,7 +1583,7 @@ const TESTS = {
         await near(b, plain, await b.shot(), .1, .002, 'a scaled target');
     },
     async 'shape: per cent from CSS, a radius of zero or an enormous one, any transform of the target, an outline closed by hand'(b) {
-        const css = '<style>.round{cx:12.5%;cy:16.6667%;r:10%}.box{x:5%;y:10%;width:15%;rx:5%}.turned{transform:rotate(45deg);transform-origin:50px 50px}</style>';
+        const css = '<style>.round{cx:12.5%;cy:16.6667%;r:10%}.box{x:5%;y:10%;width:15%;rx:5%}.turned{transform:rotate(45deg);transform-origin:50px 50px}.sum{x:calc(10% - 20px);y:calc(5px + 5%);width:calc(5% + 40px);height:calc(20% - 10px)}</style>';
         const look = 'fill="#fd0" stroke="#e00" stroke-width="2%"';
         const BOX = 'd="M20 20H80V80H20z"';
         const list = [ // the element, its target, and what is seen at the start and at the end
@@ -1595,6 +1595,7 @@ const TESTS = {
             [`path ${BOX}`, 'rect class="turned" x="30" y="30" width="40" height="40"', `path ${BOX}`, 'rect x="30" y="30" width="40" height="40" transform="rotate(45 50 50)"'],
             [`path ${BOX}`, 'path d="M20 80A1e8 1e8 0 0 1 80 80L50 20z"', `path ${BOX}`, 'path d="M20 80L80 80L50 20z"'], // an arc that is all but straight
             [`path ${BOX}`, 'line x1="5%" y1="10%" x2="20%" y2="25%"', `path ${BOX}`, 'line x1="20" y1="30" x2="80" y2="75"'],
+            [`path ${BOX}`, 'rect class="sum"', `path ${BOX}`, 'rect x="20" y="20" width="60" height="50"'],
         ];
         const page = (draw, defs = '') => css + dark(`${defs}${list.map((names, i) => cell(i, draw(names, i))).join('')}`);
         const ends = [];

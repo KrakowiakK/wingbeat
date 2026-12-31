@@ -10,11 +10,13 @@ export const createForge = ({ find, hint, curvesOf, bbox, attrMatrix, make }) =>
     const carry = (list, m) => list.map((v, i) => (i % 2 ? m[1] * list[i - 1] + m[3] * v + m[5] : m[0] * v + m[2] * list[i + 1] + m[4]));
     /**
      * A length from the rules or the attributes, null for auto. all: what 100% is. The element itself would know it too, but Safari refuses to say it
-     * inside a <symbol>.
+     * inside a <symbol>. What calc() cannot join the rules give back as a sum: calc(20% - 5px).
      */
     const length = (el, css, key, all) => {
         const v = css[key] ?? el[key]?.baseVal.valueAsString; // the ends of a line are not in the rules
-        return v === 'auto' ? null : /%$/.test(v) && all ? parseFloat(v) * all / 100 : /px$/.test(v) ? parseFloat(v) : el[key]?.baseVal.value || 0;
+        if (v === 'auto') return null;
+        const sum = !/[mn]/.test(v) && (all || !/%/.test(v)) && v.replace(/([-+]) /g, '$1').match(/[-+]?[\d.]+(e-?\d+)?(%|px)/g); // not min(), 3em, 5mm
+        return sum ? sum.reduce((far, part) => far + parseFloat(part) * (/%/.test(part) ? all / 100 : 1), 0) : el[key]?.baseVal.value || 0;
     };
     /** The width, the height and the mean of the two that percentages are counted from. */
     const whole = (el) => { const { width: w, height: h } = el.ownerSVGElement?.viewBox.baseVal || {}; return [w, h, Math.hypot(w, h) / Math.SQRT2]; };
