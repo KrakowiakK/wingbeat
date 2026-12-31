@@ -519,6 +519,31 @@ tests({
         const far = apart(right, await t.shot('dial-hidden', { of: box, spare: 0 }));
         if (far > 20) t.fail(`${far} levels apart`);
     },
+    async 'a font that comes long after the start is noticed'(t) {
+        await open(t, dial(9));
+        await t.run("(async()=>{for(let i=0;i<60;i+=1){window.junk=Array.from({length:3e5},(_, k)=>({k}));await new Promise(r=>setTimeout(r,5))}window.junk=null})()"); // the browser cleans up its memory
+        await t.run("(window.grip=document.querySelector('.wing-grip'),document.querySelector('[data-ui]').style.fontFamily='Courier New, monospace',document.fonts.dispatchEvent(new Event('loadingdone')))");
+        await t.sleep(200);
+        if (await t.run('grip.isConnected')) t.fail('the digits keep the places of the old font');
+    },
+    async 'numbers that are a hair beside a whole one, as computers get them'(t) {
+        await open(t, dial(3));
+        await t.run(set('.07*100')); // 7.000000000000001
+        await t.sleep(1200);
+        if (await shown(t) !== '7%' || await heard(t) !== '7%' || !await t.run("!!document.querySelector('svg.is-motion g[mask]')")) t.fail(`${await shown(t)}, ${await heard(t)}, or the digits do not roll any more`);
+        await open(t, '<div data-ui="dial"><progress max="100" value="3" aria-label="Load"></progress></div>');
+        await t.run("document.querySelector('progress').value=.07*100");
+        await t.sleep(1200);
+        if (await shown(t) !== '7' || !await t.run("!!document.querySelector('svg.is-motion g[mask]')")) t.fail(`progress: ${await shown(t)}, or the digits do not roll any more`);
+        await open(t, dial(-20).replace('min="0" max="100"', 'min="-50" max="50"'));
+        await t.run(NOTE);
+        for (const a of [0, 30, 0, -40, 0]) {
+            await turn(t, a - 5, a, 60);
+            await t.sleep(30);
+            if (!/^-?\d+$/.test(await value(t)) || await shown(t) !== `${await value(t)}%`) t.fail(`at ${a} degrees: ${await value(t)}, shown ${await shown(t)}`);
+        }
+        if (await t.run("log.some(e=>!/^[a-z]+-?\\d+$/.test(e))")) t.fail(await t.run('log.join()'));
+    },
     async 'a language that is written wrong does not stop it'(t) {
         await open(t, dial(1234).replace('max="100"', 'max="9999"'), { lang: 'en_US' });
         if (await shown(t) !== '1,234%') t.fail(await shown(t));

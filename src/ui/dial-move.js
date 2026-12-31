@@ -98,8 +98,9 @@ export function turning(own, control, signal, scale, show) {
         hold.last = angle;
         hold.part = Math.max(0, Math.min(1, hold.turn / by));
         const was = control.value;
-        // Through the setter of the browser: React replaces the one of the element, and would take our change for its own.
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(control, low + hold.part * (high - low));
+        // Through the setter of the browser: React replaces the one of the element, and would take our change for its own. Rounded, because Firefox
+        // keeps a hair beside a step as it is: -3e-17.
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(control, low + Number((hold.part * (high - low)).toPrecision(9)));
         if (control.value !== was) tell('input');
         show();
     };

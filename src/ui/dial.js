@@ -17,6 +17,7 @@
 const BASE = 139.5; // the line the digits stand on
 /** What a screen reader hears, and a note that it is ours, which a copy of the page has too: another text is the author's, and stays. */
 const SAID = ['aria-valuetext', 'data-wing-said'];
+const { fonts } = document; // held here, because Safari throws the listeners away together with an object that no script has
 let count = 0;
 let moves; // the promise of the file for the finger and the digits; one for all the dials, see mount() in ui.js
 const whole = v => Number.isInteger(v) && v >= 0 && v <= 100;
@@ -44,7 +45,6 @@ export default (box, options, { signal, engine, calm }) => {
         look = shape();
         digits?.stop();
         digits = undefined;
-        value = Number(control.value);
         // As the browser reads them: '' is an end that is not there, a word none at all, and when they stand upside down, the lower one is both.
         low = Number(control.min) || 0;
         high = Math.max(low, control.max === '' || Number.isNaN(Number(control.max)) ? 100 : control.max);
@@ -160,7 +160,7 @@ export default (box, options, { signal, engine, calm }) => {
     function update(time = .6) {
         if (signal.aborted) return; // by a listener of the page, in the middle of a drag
         const finger = held?.();
-        value = Number(control.value);
+        value = Number(Number(control.value).toPrecision(15)); // .07 * 100 is meant to be 7
         if (!finger && (look !== shape() || (rolls && !whole(value)))) { build(); return; }
         let at = part();
         if (finger) [at, time] = finger;
@@ -175,9 +175,9 @@ export default (box, options, { signal, engine, calm }) => {
     control.addEventListener('input', () => { update(.3); }, { signal });
     const watch = new MutationObserver(() => { update(); }); // <meter> and <progress> write their value into the attribute
     watch.observe(control, { attributes: true, attributeFilter: ['value', 'min', 'max', 'step'] });
-    build();
+    update();
     // The font of the page may come later, with digits of another width.
-    document.fonts.addEventListener('loadingdone', () => { if (width() !== wide) look = ''; update(); }, { signal });
+    fonts.addEventListener('loadingdone', () => { if (width() !== wide) look = ''; update(); }, { signal });
     return {
         update,
         release() { watch.disconnect(); clearTimeout(later); digits?.stop(); speak(''); },
