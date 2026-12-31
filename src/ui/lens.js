@@ -17,26 +17,11 @@ function corners(el, { width, height }) {
 
 addEffect('lens', {
     file: new URL('./lens-paint.js', import.meta.url).href,
-    knows: 'by zoom rim split blur shine shadow light colors* lead*',
+    knows: 'by zoom rim split blur shine shadow light colors*',
     read(el, { zone: [x0, , x1], blur = 0 }) {
-        const { lead } = el.dataset;
-        if (lead && lead !== 'cursor') throw new Error(`data-lead="${lead}": expected cursor`);
         const box = el.getBBox();
         const scale = (x1 - x0) / box.width;
-        // The canvas covers only what the pieces can reach: the shadow, also when a group enlarges the lens, and with a cursor the whole picture.
-        const svg = el.closest('svg[data-motion]');
-        const [seen, view] = [svg.getBoundingClientRect(), svg.viewBox.baseVal];
-        const spare = lead ? Math.max(view?.width || seen.width, view?.height || seen.height) : Math.min(box.width, box.height) * scale * .2 + 6;
-        return { round: corners(el, box) * scale, blur: blur * scale, follows: !!lead, spare };
+        // The canvas covers only what the pieces can reach, so with the shadow, also when a group enlarges the lens.
+        return { round: corners(el, box) * scale, blur: blur * scale, spare: Math.min(box.width, box.height) * scale * .2 + 6 };
     },
 });
-
-/**
- * The engine follows a mouse and leaves fingers to scrolling. On a picture whose lens is led by the cursor a finger leads it too, sideways at once and
- * in any direction with touch-action: none in the styles of the page.
- */
-const tell = (x, y) => window.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse' }));
-for (const name of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) addEventListener(name, (e) => {
-    if (e.pointerType !== 'touch' || !e.target.closest?.('svg[data-motion]')?.querySelector('[data-move~="lens"][data-lead]')) return;
-    if (name === 'pointerup' || name === 'pointercancel') tell(-1e5, -1e5); else tell(e.clientX, e.clientY);
-}, { passive: true });

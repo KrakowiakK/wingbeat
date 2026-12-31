@@ -39,7 +39,7 @@ function profile(at, { calm, outer, unit, size, by, split, shine, k }) {
 }
 
 export function createEffects(the) {
-    const { K, memory, alloc, clamp, W, H, TW, TH, cols, rows, dots, NUDGE, pointer, fill, light_, move } = the;
+    const { K, memory, alloc, clamp, W, H, TW, TH, cols, rows, dots, NUDGE, fill, light_, move } = the;
     const colour = ([r, g, b]) => (255 << 24 | Math.round(b * 255) << 16 | Math.round(g * 255) << 8 | Math.round(r * 255)) >>> 0;
     const make = {
         lens(p, n, stage) {
@@ -60,26 +60,13 @@ export function createEffects(the) {
             const mist = blur ? alloc(room[0] * room[1] * 4) : 0;
             const line = alloc((Math.max(W, blur && room[0]) + 16) * 4);
             const drawn = { x: NaN, y: 0, wide: 0, high: 0, k: 0 };
-            const lead = { x: 0, y: 0, dx: 0, dy: 0, on: false }; // where the cursor holds it, and how much of the way there is left
             let far = 0; // the longest way that light goes sideways
             let made = ''; // for what the profile in memory was made
             let views = null; // see survey; made only when it stands and something moves under it
             let dirty = false;
-            const still = () => Math.hypot(lead.dx, lead.dy) < .05;
-            if (p.follows) Object.defineProperty(p, 'idle', { get: () => still() && (!pointer.to || (pointer.to[0] === pointer.x && pointer.to[1] === pointer.y)) }); else p.idle = true;
-            /** The cursor takes it at once wherever it goes, and only the distance from before that melts away. */
-            const follow = (dt, shift) => {
-                const now = pointer.inside;
-                const [x, y] = now ? [pointer.x - home.x, pointer.y - home.y] : shift;
-                if (now !== lead.on) Object.assign(lead, { on: now, dx: lead.x + lead.dx - x, dy: lead.y + lead.dy - y });
-                const left = Math.exp(-dt * (now ? 11 : 5));
-                Object.assign(lead, { x, y, dx: lead.dx * left, dy: lead.dy * left });
-                if (still()) lead.dx = lead.dy = 0;
-                return [x + lead.dx, y + lead.dy];
-            };
-            const place = (dt) => {
-                const shift = move(n, p);
-                const [dx, dy] = p.follows ? follow(dt, shift) : shift;
+            p.idle = true; // it moves only with its group, and shows only what moves beneath
+            const place = () => {
+                const [dx, dy] = move(n, p);
                 const [a, b, c, d] = n ? n.matrix : [1, 0, 0, 1];
                 const [sx, sy] = [Math.hypot(a, b), Math.hypot(c, d)].map(v => clamp(v, .01, LIMIT));
                 return { x: home.x + dx, y: home.y + dy, wide: home.wide * sx, high: home.high * sy, round: home.round * Math.min(sx, sy), k: light_(n) };
@@ -121,10 +108,10 @@ export function createEffects(the) {
             };
             const left = []; // the places it has just left, still to be repainted
             let [ready, moved] = [false, false]; // whether it knows its place in this frame, and whether the place is new
-            const advance = (dt) => {
-                const now = place(dt);
+            const advance = () => {
+                const now = place();
                 const by = Math.max(...['x', 'y', 'wide', 'high'].map(name => Math.abs(now[name] - drawn[name])), 40 * Math.abs(now.k - drawn.k));
-                if (by < (p.follows && still() ? .001 : NUDGE) * the.ease) return; // held or put down, it lies exactly where it should
+                if (by < NUDGE * the.ease) return;
                 if (drawn.k) left.push(self.box);
                 moved = true;
                 set(now);
@@ -140,8 +127,8 @@ export function createEffects(the) {
             const self = {
                 box: [0, 0, 0, 0],
                 fx: false, // like a sprite: in every frame, also on weak hardware, because it has to follow whatever moves under it
-                mark(t, dt) {
-                    if (!ready) advance(dt);
+                mark() {
+                    if (!ready) advance();
                     ready = false;
                     if (moved) {
                         for (const box of left.splice(0)) fill(stage, box);
@@ -165,8 +152,8 @@ export function createEffects(the) {
                     dirty ||= seen.length > 0;
                 },
                 /** The rows of the picture that show through the visible rows of the glass. It is the first question of a frame, so the lens moves here. */
-                reads(from, to, dt) {
-                    advance(dt);
+                reads(from, to) {
+                    advance();
                     ready = true;
                     const [, b, , d] = self.box;
                     if (!drawn.k || to <= b || from >= d) return null;

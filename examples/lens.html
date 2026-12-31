@@ -12,10 +12,10 @@
 <main>
     <nav><a href="./">All examples</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
     <h1>A glass lens</h1>
-    <p>Clear glass that refracts whatever lies under it in the same picture: the hills, the sun, the boat that sails past. Move the cursor over the evening, or put a finger on it. The lens is an add-on, <code>dist/ui/lens.js</code>; pages without it download nothing more.</p>
+    <p>Clear glass that refracts whatever lies under it in the same picture: the hills, the sun, the boat that sails past. Move the cursor over the evening, or draw a finger sideways across it: the lens lies in two groups that two numbers lead, and <code>lead()</code> gives them the place of the cursor. The lens is an add-on, <code>dist/ui/lens.js</code>; pages without it download nothing more.</p>
     <div class="picture">
-        <svg id="evening" data-motion viewBox="0 0 960 540" role="img" aria-label="An evening over a lake among hills. A round lens of glass wanders over it and enlarges what it passes">
-            <defs><path id="way1" d="M-60 150C160 60 330 220 520 120S860 40 1030 130"/><path id="way2" d="M-120 190C130 110 300 250 500 150S880 90 1070 170"/><path id="way3" d="M250 408C420 402 600 414 720 408"/><path id="way4" d="M330 300C390 260 520 200 610 196S750 280 630 340S270 360 330 300"/></defs>
+        <svg id="evening" data-motion viewBox="0 0 960 540" role="img" aria-label="An evening over a lake among hills. A round lens of glass follows the cursor and enlarges what it passes">
+            <defs><path id="way1" d="M-60 150C160 60 330 220 520 120S860 40 1030 130"/><path id="way2" d="M-120 190C130 110 300 250 500 150S880 90 1070 170"/><path id="way3" d="M250 408C420 402 600 414 720 408"/></defs>
             <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#27304f"/><stop offset=".45" stop-color="#8f5d77"/><stop offset=".72" stop-color="#ee9a6d"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient>
             <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#e79a76"/><stop offset=".35" stop-color="#7a5c7c"/><stop offset="1" stop-color="#232b4a"/></linearGradient>
             <radialGradient id="halo"><stop stop-color="#ffe9bd" stop-opacity=".75"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/></radialGradient></defs>
@@ -31,7 +31,7 @@
             <path d="M-40 560V392C60 372 150 398 214 432S330 500 380 560zM1000 560V414c-70-22-150-8-210 26S690 520 660 560z" fill="#1b2340"/>
             <path d="M34 320L38.7 341.3L36.1 337.3L43.4 360.5L38.2 356.5L48.1 379.8L40.4 375.8L52.9 399.1L36 397.9V408h-4V397.9L15.1 399.1L27.6 375.8L19.9 379.8L29.8 356.5L24.6 360.5L31.9 337.3L29.3 341.3zM66 288L72.3 315.9L68.8 311.9L78.7 341.7L71.7 337.7L85 367.6L74.5 363.6L91.3 393.4L68 392.5V404h-4V392.5L40.7 393.4L57.5 363.6L47 367.6L60.3 337.7L53.4 341.7L63.2 311.9L59.7 315.9zM98 332L102 350.5L99.8 346.5L106.1 366.9L101.6 362.9L110.1 383.4L103.4 379.4L114.1 399.8L100 398.5V408h-4V398.5L81.9 399.8L92.6 379.4L85.9 383.4L94.4 362.9L90 366.9L96.2 346.5L94 350.5zM808 336L813.3 359.6L810.4 355.6L818.6 381.2L812.8 377.2L823.9 402.9L815.1 398.9L829.2 424.5L810 423.4V434h-4V423.4L786.8 424.5L800.9 398.9L792.1 402.9L803.2 377.2L797.4 381.2L805.6 355.6L802.7 359.6zM844 294L851.4 326.1L847.3 322.1L858.7 356.2L850.6 352.2L866.1 386.2L853.9 382.2L873.4 416.3L846 415.6V428h-4V415.6L814.6 416.3L834.1 382.2L821.9 386.2L837.4 352.2L829.3 356.2L840.7 322.1L836.6 326.1zM884 330L889.1 352.7L886.3 348.7L894.1 373.4L888.6 369.4L899.2 394L890.8 390L904.2 414.7L886 413.6V424h-4V413.6L863.8 414.7L877.2 390L868.8 394L879.4 369.4L873.9 373.4L881.7 348.7L878.9 352.7zM922 306L928.4 334.3L924.9 330.3L934.9 360.6L927.8 356.6L941.3 387L930.7 383L947.8 413.3L924 412.4V424h-4V412.4L896.2 413.3L913.3 383L902.7 387L916.2 356.6L909.1 360.6L919.1 330.3L915.6 334.3z" fill="#141b34"/>
             <path d="M128 404h54v26h-54z" fill="#2c2f50"/><path d="M120 406l35-24 35 24z" fill="#10162c"/><path d="M147 411h14v12h-14z" fill="#ffc65c"/>
-            <g data-move="path" data-along="#way4" data-every="28"><circle data-move="lens" data-lead="cursor" cx="330" cy="300" r="96" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-opacity=".7"/></g>
+            <g data-move="keys" data-lead="x" data-keys="0 x:-480; 100 x:480"><g data-move="keys" data-lead="y" data-keys="0 y:-270; 100 y:270"><circle data-move="lens" cx="480" cy="270" r="96" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-opacity=".7"/></g></g>
         </svg>
     </div>
     <h2>Pills, cards and frost</h2>
@@ -55,6 +55,22 @@
     <style>
         #evening { touch-action: pan-y }
     </style>
+    <script type="module">
+        import { lead } from '../dist/wingbeat.js';
+
+        const evening = document.querySelector('#evening');
+        const HOME = { x: .62, y: .5 }; // over the shore and the light on the water, where the boat and the birds pass
+        lead(evening, HOME);
+        let since = null; // when the cursor came; the lens catches up with it in 0.3 s and from then on lies exactly under it
+        const hold = (e) => {
+            since ??= e.timeStamp;
+            const box = evening.getBoundingClientRect();
+            lead(evening, { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height }, { time: Math.max(0, .3 - (e.timeStamp - since) / 1000) });
+        };
+        evening.addEventListener('onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove', hold);
+        evening.addEventListener('pointerdown', hold); // a finger does not move before it comes
+        for (const name of ['pointerleave', 'pointercancel']) evening.addEventListener(name, () => { since = null; lead(evening, HOME, { time: 1 }); });
+    </script>
 </main>
 </body>
 </html>

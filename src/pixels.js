@@ -683,7 +683,7 @@ export async function createPixels(data) {
         p.box = box(p);
         const make = effects[p.fx];
         // Pieces of glass that stand beside one another see the same picture, so they share a layer, and with it a copy of the whole image.
-        const lone = make.reads && !make.hides && p.node < 0 && !p.follows && p.box.map((v, k) => v + (k < 2 ? -1 : 1) * (p.spare || 0) * view[0]);
+        const lone = make.reads && !make.hides && p.node < 0 && p.box.map((v, k) => v + (k < 2 ? -1 : 1) * (p.spare || 0) * view[0]);
         const beside = ({ lone: o }) => o && lone && (o[2] < lone[0] || lone[2] < o[0] || o[3] < lone[1] || lone[3] < o[1]);
         if (make.reads && !stage.items.every(beside)) { if (make.hides && p.node < 0 && !p.glass) stage.hidden = p.box; stage = open(); }
         const last = i === pieces.length - 1;
@@ -802,7 +802,7 @@ export async function createPixels(data) {
                 stages[i].need = need;
                 const [from, to] = need;
                 if (from < to) for (const item of stages[i].items) {
-                    const more = item.reads?.(from * TH, to * TH, dt);
+                    const more = item.reads?.(from * TH, to * TH);
                     if (more) need = [min(need[0], clamp(floor(more[0] / TH), 0, rows)), max(need[1], clamp(ceil(more[1] / TH), 0, rows))];
                 }
             }

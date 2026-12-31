@@ -91,7 +91,7 @@ for (const s of snippets.filter(({ kind }) => kind === 'html')) TESTS[`snippet $
     const own = s.code.includes('<script'); // a snippet with its own way of loading the engine
     const to = page('/snippet.html', html(`<style>svg{display:block;width:min(100%,900px)}</style>${WITH(s) ? s.code : `${s.code}${PICTURE}`}`, own ? '' : HEAD));
     threaded(b, await check(b, to));
-    if (s.code.includes('data-lead')) await b.run("(setInterval(()=>{const i=document.querySelector('input');i.value=Math.random();i.dispatchEvent(new Event('input'))},50),1)"); // it stands still until somebody moves the slider
+    if (s.code.includes('<input')) await b.run("(setInterval(()=>{const i=document.querySelector('input');i.value=Math.random();i.dispatchEvent(new Event('input'))},50),1)"); // it stands still until somebody moves the slider
     if (!/data-cue="view"|data-move="scroll"/.test(s.code)) await moves(b);
 };
 for (const s of snippets.filter(({ kind }) => kind === 'js')) TESTS[`snippet ${s.file}:${s.line}`] = async (b) => {
@@ -152,9 +152,15 @@ TESTS['loading: a page without a picture downloads neither the pixel painter nor
     if (got !== 'motion.css motion.js painter.js style.js wingbeat.js') fail(`downloaded ${got}`);
 };
 // ---------- add-ons: an effect in files of its own (addEffect) ----------
-const GLASS = '<svg data-motion viewBox="0 0 400 300" style="width:400px;display:block"><rect width="400" height="300" fill="#246"/><path d="M0 0L400 300M0 300L400 0M200 0V300" stroke="#fc3" stroke-width="9"/><circle data-move="lens" data-lead="cursor" cx="200" cy="150" r="60" fill="none"/></svg>';
+const GLASS = '<svg data-motion viewBox="0 0 400 300" style="width:400px;display:block"><rect width="400" height="300" fill="#246"/><path d="M0 0L400 300M0 300L400 0M200 0V300" stroke="#fc3" stroke-width="9"/><circle data-move="lens" cx="200" cy="150" r="60" fill="none"/></svg>';
+const HELD = GLASS.replace(/<circle.*?\/>/, '<g data-move="keys" data-lead="x" data-keys="0 x:-200; 100 x:200"><g data-move="keys" data-lead="y" data-keys="0 y:-150; 100 y:150">$&</g></g>'); // two numbers carry it
 /** Two screenshots a moment apart are the same, so nothing is moving any more. */
 const still = async (b) => { let last; await sleep(400); await until('a picture that stands still', async () => { const now = await b.shot(); const same = now === last; last = now; return same || sleep(150); }); return last; };
+/** How many bytes of two screenshots lie further than 12 apart: equal pictures may differ by a rounding. */
+const apart = async (b, ...shots) => {
+    await b.go(page('/plain.html', html('')));
+    return b.run(`(async()=>{const [a,z]=await Promise.all(${JSON.stringify(shots)}.map(async d=>{const i=new Image();i.src='data:image/png;base64,'+d;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,i.width,i.height).data}));let far=0;for(let k=0;k<a.length;k++)far+=Math.abs(a[k]-z[k])>12;return far})()`);
+};
 TESTS['add-on: the painter of a lens is downloaded only when a picture has one, also when it registers late'] = async (b) => {
     const at = fresh();
     const head = HEAD.replaceAll('/wingbeat/', at);
@@ -177,7 +183,7 @@ TESTS['add-on: the lens looks the same painted in a worker, on the main thread a
     const map = `<script type="importmap">${JSON.stringify({ imports: Object.fromEntries(Object.entries(names).map(([from, to]) => [`/wingbeat/${from}.js`, `/wingbeat/${to}.js`])) })}</script>`;
     for (const [name, worker, head] of [
         ['a worker', true, ''],
-['the main thread', false, '<script>window.Worker=class{constructor(){throw new Error()}}</script>'], // as on a page that takes the engine from another domain
+        ['the main thread', false, '<script>window.Worker=class{constructor(){throw new Error()}}</script>'], // as on a page that takes the engine from another domain
         ['an import map', true, map],
     ]) {
         const stats = await check(b, page('/ways.html', html(GLASS, `${head}<script type="module" src="/wingbeat/ui/lens.js"></script>`)));
@@ -186,18 +192,12 @@ TESTS['add-on: the lens looks the same painted in a worker, on the main thread a
     }
     for (const [name, shot] of seen) if (shot !== seen[0][1]) fail(`it looks different: ${name}`);
 };
-TESTS['add-on: a lens led by the cursor goes with a mouse and with a finger, and then back'] = async (b) => {
-    await check(b, page('/lead.html', html(GLASS, '<script type="module" src="/wingbeat/ui/lens.js"></script>')));
-    const rest = await still(b);
-    const point = (kind, type, x, y) => b.run(`(document.elementFromPoint(${x},${y}).dispatchEvent(new PointerEvent('${kind}',{pointerType:'${type}',clientX:${x},clientY:${y},bubbles:true,composed:true})),1)`);
-    await point('pointermove', 'mouse', 100, 90);
-    const mouse = await still(b);
-    if (mouse === rest) fail('a mouse does not lead it');
-    await point('pointermove', 'mouse', 300, 200); await still(b);
-    await point('pointerdown', 'touch', 150, 120); await point('pointermove', 'touch', 100, 90);
-    if (await still(b) !== mouse) fail('under a finger it is somewhere else than under the cursor');
-    await point('pointerup', 'touch', 100, 90);
-    if (await still(b) !== rest) fail('it did not go back');
+TESTS['add-on: a lens in groups led by two numbers lies where a script puts it, at once and softly'] = async (b) => {
+    const shoot = async (picture, to) => { await check(b, page('/lead.html', html(picture, '<script type="module" src="/wingbeat/ui/lens.js"></script>'))); if (to) await b.run(`import('/wingbeat/wingbeat.js').then(m=>{m.lead(document.querySelector('svg'),${to})})`); return still(b); };
+    const [held, plain, moved] = [await shoot(HELD, '{x:.5,y:.5},{time:0}'), await shoot(GLASS), await shoot(GLASS.replace('cx="200" cy="150"', 'cx="100" cy="90"'))];
+    if (await apart(b, held, plain)) fail('in the middle it differs from a lens that stands there');
+    // Softly it stops within a tenth of a pixel, because the painter skips smaller steps, and that shows only on the steepest edges.
+    for (const [way, how, spare] of [['at once', '{x:.25,y:.3},{time:0}', 0], ['softly', '{x:.25,y:.3}', 300]]) { const off = await apart(b, await shoot(HELD, how), moved); if (off > spare) fail(`${way}: it is not where the numbers say, ${off} bytes differ`); }
 };
 TESTS['the sizes in the README: a page downloads exactly the files counted there'] = async (b) => {
     const paper = '<rect width="400" height="300" fill="#123"/>';
@@ -241,11 +241,7 @@ TESTS['the Content-Security-Policy from the guide, with no inline styles allowed
         if (blocked || !effects || style !== was) fail(blocked || `the pixel painter ${effects}, the style ${style} instead of ${was}`);
         seen[name] = await b.shot();
     }
-    const same = seen.with === seen.without || await (async () => { // the pictures may differ by a rounding, so count
-        await b.go(page('/plain.html', html('')));
-        return await b.run(`(async()=>{const [a,z]=await Promise.all(${JSON.stringify([seen.with, seen.without])}.map(async d=>{const i=new Image();i.src='data:image/png;base64,'+d;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,i.width,i.height).data}));let far=0;for(let k=0;k<a.length;k++)far+=Math.abs(a[k]-z[k])>12;return far})()`) < 200;
-    })();
-    if (!same) fail('the picture looks different under the policy');
+    if (seen.with !== seen.without && await apart(b, seen.with, seen.without) >= 200) fail('the picture looks different under the policy');
 };
 
 const kinds = process.argv[2] ? [process.argv[2]] : available();

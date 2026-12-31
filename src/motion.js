@@ -2221,7 +2221,7 @@ class Scene {
             if (bed !== this.bed) this.measure(bed);
             this.area = area;
             this.entry = nodes.some(n => n.cue === 'view') && signals.get(svg)?.view === undefined;
-            this.follows = nodes.some(n => n.kind === 'follow' || gazing(n.move)) || pieces.some(p => p.follows || ['water', 'swarm', 'fluid', 'relief'].includes(p.fx));
+            this.follows = nodes.some(n => n.kind === 'follow' || gazing(n.move)) || pieces.some(p => ['water', 'swarm', 'fluid', 'relief'].includes(p.fx));
             this.outside = !inside(edges(area), edges(full));
             if (this.outside) for (const w of this.sights) w.observe(this.canvas);
             if (this.near) this.slide(true); else this.paintable(false);
@@ -2528,13 +2528,13 @@ export const addMove = (name, make) => { custom[name] = make; };
  * import nothing itself.
  *   file: its whole address, new URL('./lens-paint.js', import.meta.url).href; it goes through the import map of the page. The file exports
  *       createEffects(the) => { name(piece, node, stage) => [blocks] } and, when it has a kernel, KERNEL, LOOSE and ROOM, see docs/internals.md.
- *   uses: names of our own files whose kernels it needs, e.g. ['fields']; knows: its attributes, written as in KNOWS;
- *   read(el, piece): what else goes to the painter with the piece (plain data): attributes that are not numbers, spare: how far beyond the element
- *       it paints or reads, in units of the picture, follows: true when it watches the cursor. An error thrown here is a hint for the author.
+ *   knows: its attributes, written as in KNOWS;
+ *   read(el, piece): what else goes to the painter with the piece (plain data): attributes that are not numbers, and spare: how far beyond the
+ *       element it paints or reads, in units of the picture. An error thrown here is a hint for the author.
  * It may also come when the pictures are already there: those that use it are built again.
  */
-export function addEffect(name, { file, uses = [], knows = '', read }) {
-    files[name] = [...uses, file];
+export function addEffect(name, { file, knows = '', read }) {
+    files[name] = file;
     KNOWS[name] = knows;
     readers[name] = read;
     EFFECTS.push(name);

@@ -2077,22 +2077,23 @@ const TESTS = {
         const across = big.slice(160 * 320, 161 * 320).filter(v => (v & 255) > 128).length;
         if (Math.abs(across - 80) > 2) fail(`data-zoom="2": 40 pixels became ${across}`);
     },
-    async 'lens: the cursor holds it, and when the cursor leaves, it goes back and falls asleep'() {
-        const s = await show(scene(400, 300, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, { fx: 'lens', zone: [150, 100, 250, 200], round: 50, follows: true, by: 1 }], [], {}));
-        const middle = () => { const { x, n } = spot(s.px, 400, () => false); return [x, n]; };
-        middle();
-        run(5);
-        const calm = s.px;
-        const at = async (x, y) => (await show(scene(400, 300, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, { fx: 'lens', zone: [x - 50, y - 50, x + 50, y + 50], round: 50, by: 1 }]))).exact();
-        s.tell('look', { x: 0, y: 0, px: 120, py: 90 });
-        run(90); // the distance from before melts away
-        for (const [x, y] of [[121, 90], [160, 130], [300, 210]]) { s.tell('look', { x: 0, y: 0, px: x, py: y }); run(1); same(s.px, await at(x, y), 3, 0, `the cursor at ${x}, ${y}`, 400); }
+    async 'lens: two numbers carry it: under a finger it lies exactly there, softly it arrives, and then it sleeps'() {
+        const nodes = () => [led('x', 'keys', { keys: keys([0, {}], [1, { x: 400 }]) }), led('y', 'keys', { parent: 0, keys: keys([0, {}], [1, { y: 300 }]) })];
+        const s = await show(scene(400, 300, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, { fx: 'lens', zone: [-50, -50, 50, 50], round: 50, by: 1, spare: 24, node: 1 }], nodes(), { leads: { x: .5, y: .5 } }));
+        const at = async (x, y) => (await show(scene(400, 300, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, { fx: 'lens', zone: [x - 50, y - 50, x + 50, y + 50], round: 50, by: 1, spare: 24 }]))).exact();
+        run(3);
+        same(s.px, await at(200, 150), 1, 0, 'the numbers from before the start', 400);
+        for (const [x, y] of [[121, 90], [160, 130], [300, 210]]) { s.tell('lead', { to: { x: x / 400, y: y / 300 }, time: 0 }); run(1); same(s.px, await at(x, y), 3, 0, `the finger at ${x}, ${y}`, 400); }
         const before = s.drawn;
         run(60);
-        if (s.drawn - before > 2) fail(`the cursor stands and the lens was painted ${s.drawn - before} times`);
-        s.tell('look', { x: 0, y: 0, px: -1e5, py: -1e5 });
-        run(200);
-        same(s.px, calm, 12, .001, 'after the cursor has left', 400);
+        if (s.drawn - before > 1) fail(`the finger stands and the lens was painted ${s.drawn - before} times`);
+        s.tell('lead', { to: { x: .5, y: .5 }, time: .3 });
+        run(8);
+        const [here, there] = [await at(300, 210), await at(200, 150)];
+        const away = px => s.px.reduce((n, v, i) => n + (far(v, px[i]) > 20), 0);
+        if (!away(here) || !away(there)) fail('it jumped instead of going softly');
+        run(60);
+        same(s.px, there, 12, .001, 'after the way back', 400);
         const rest = s.drawn;
         run(60);
         if (s.drawn - rest > 1) fail('it does not fall asleep');

@@ -181,8 +181,22 @@ Icons that answer a click, a loop, a chart and a landscape that turns into a tow
     <rect width="800" height="300" fill="#14213d"/>
     <path d="M0 220C150 120 260 260 420 180S690 90 800 170V300H0z" fill="#2a9d8f"/>
     <text x="70" y="140" font-size="64" fill="#fff">Look closer</text>
-    <circle data-move="lens" data-lead="cursor" cx="560" cy="150" r="80" fill="#fff" fill-opacity=".15"/>
+    <circle data-move="float" data-by="20" cx="600" cy="90" r="34" fill="#ffd166"/>
+    <g data-move="keys" data-lead="x" data-keys="0 x:-400; 100 x:400">
+        <g data-move="keys" data-lead="y" data-keys="0 y:-150; 100 y:150">
+            <circle data-move="lens" cx="400" cy="150" r="80" fill="#fff" fill-opacity=".15"/>
+        </g>
+    </g>
 </svg>
+<script type="module">
+    import { lead } from '/wingbeat/wingbeat.js';
+    const svg = document.querySelector('svg');
+    lead(svg, { x: .7, y: .5 });
+    svg.addEventListener('onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove', (e) => {
+        const box = svg.getBoundingClientRect();
+        lead(svg, { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height }, { time: 0 });
+    });
+</script>
 ```
 
 | Attribute | What it does |
@@ -195,13 +209,12 @@ Icons that answer a click, a loop, a chart and a landscape that turns into a tow
 | `data-shine="1"`, `data-shadow=".3"` | how strong the light on the glass and its shadow are |
 | `data-light="-35"` | where the light comes from: degrees on a clock face, 0 = from the top |
 | `data-colors="#0d1429 #fffaf0"` | the tint of the inner shadow and the colour of the light |
-| `data-lead="cursor"` | the cursor, or a finger, holds the lens by its middle; when it leaves, the lens goes back |
 
-- **Any motion can carry it:** put the lens into a group with `path`, `float`, `keys` or `cue`. It takes the shift, the scale (up to 1.5) and the opacity of the group; it does not turn. While the opacity grows, the glass grows out of nothing: first a slight bend, then the whole lens.
+- **Any motion can carry it:** put the lens into a group with `path`, `float`, `keys` or `cue`. For the cursor, a finger or a slider use two groups, one inside the other, each [led by a number](#led-by-a-number-data-lead) of its own, as above. The lens takes the shift, the scale (up to 1.5) and the opacity of the group; it does not turn. While the opacity grows, the glass grows out of nothing: first a slight bend, then the whole lens.
 - **What is drawn after the lens lies on the glass** and stays sharp: a label, or a translucent `<rect>` that makes text on frosted glass easier to read.
 - **What it costs.** Only while something moves: a lens at rest over a still picture lets the scene sleep. A lens takes one more copy of the image in memory; those that stand still, so far apart that not even their shadows meet, share one.
 - **Without WebAssembly** the plain shape stays, so give it a faint fill or a stroke.
-- **A finger:** with `touch-action: pan-y` on the picture it can lead the lens sideways while the page still scrolls; `none` gives it both directions.
+- **A finger** scrolls the page. With `touch-action: pan-y` on the picture it can lead the lens sideways while the page still scrolls; `none` gives it both directions.
 
 ## Signals, entrances, states
 
