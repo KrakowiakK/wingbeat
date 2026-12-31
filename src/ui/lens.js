@@ -97,6 +97,7 @@ export default (box, options, { signal }) => {
     });
 
     function make() {
+        if (signal.aborted) return;
         if (photo.localName === 'img') {
             const [w, h] = [photo.clientWidth, photo.clientHeight];
             const css = getComputedStyle(photo);
@@ -127,7 +128,7 @@ export default (box, options, { signal }) => {
     }
     if (photo.localName !== 'img') make(); // the engine itself waits with the scene until somebody comes near
 
-    const size = new ResizeObserver(() => { if (field && measure()) { go(home = inside(home), 0); settle(); } else if (svg) make(); });
+    const size = new ResizeObserver(() => { if (field && measure()) { go(home = inside(home), 0); settle(); } else if (svg) requestAnimationFrame(make); });
     size.observe(photo);
 
     /** Under the pointer at once, unless the glass is still on its way to it. Beyond the frame it goes a third of the way, and then less and less. */
@@ -166,7 +167,7 @@ export default (box, options, { signal }) => {
     return {
         update() { if (field && held === null) make(); },
         release() { size.disconnect(); if (svg === photo) svg.querySelector('.wing-own')?.remove(); },
-        async near(close) { if (close && !svg) { await photo.decode(); if (!signal.aborted) make(); } },
+        async near(close) { if (close && !svg) { await photo.decode(); make(); } },
         colours() { if (field) refresh(svg); },
     };
 };
