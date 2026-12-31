@@ -23,7 +23,7 @@ const spoken = (seconds, lang) => {
 };
 
 /** The interface of an element is described at the top of ui.js. */
-export default (box, options, { signal, calm, find }) => {
+export default (box, options, { signal, calm, find, warn }) => {
     const input = box.querySelector('input[type="range"]');
     if (!input) throw new Error('data-ui="wave" needs an <input type="range"> inside');
     box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"><svg><path/></svg><svg><path/></svg><i></i></div>');
@@ -55,7 +55,8 @@ export default (box, options, { signal, calm, find }) => {
     };
     const say = () => {
         const time = box.dataset.format === 'time';
-        if (time) input.setAttribute('aria-valuetext', spoken(input.valueAsNumber, box.closest('[lang]')?.lang || undefined)); else if (spelt) input.removeAttribute('aria-valuetext');
+        const text = lang => { input.setAttribute('aria-valuetext', spoken(input.valueAsNumber, lang)); };
+        if (time) try { text(box.closest('[lang]')?.lang || undefined); } catch { text(); } else if (spelt) input.removeAttribute('aria-valuetext'); // en_US is not a language
         spelt = time;
     };
     /**
@@ -87,7 +88,7 @@ export default (box, options, { signal, calm, find }) => {
         if (name && !sound) throw new Error(`data-for="${name}" of a wave leads to no <audio> or <video>`);
         if (!sound) return false;
         deaf = new AbortController();
-        on(sound, 'play playing pause ended ratechange seeked durationchange', () => { show(); }, deaf.signal);
+        on(sound, 'play playing pause ended ratechange seeked durationchange', again, deaf.signal);
         return true;
     };
     /** What is true now: the sound says it, or the input, when nothing is known about the sound yet or when a script may have set the value (mine). */
@@ -99,6 +100,9 @@ export default (box, options, { signal, calm, find }) => {
         if (mine || !sound?.duration) { draw(input.valueAsNumber); say(); } else hear();
         follow();
     };
+
+    /** show() when nobody listens for its mistakes: data-for leads nowhere any more. */
+    const again = () => { if (!signal.aborted) try { show(); } catch (problem) { warn(problem); } };
 
     /** The marks: 2 px wide, 3 px apart, on whole pixels; each one as high as the loudest moment it stands for. */
     const mark = () => {
@@ -121,10 +125,11 @@ export default (box, options, { signal, calm, find }) => {
     size.observe(own.firstElementChild);
 
     on(input, 'pointerdown', (e) => { if (e.isPrimary && !e.button) { held = e.pointerId; fresh = true; } });
+    on(input, 'pointermove', (e) => { if (e.isPrimary && e.buttons & 1) held ??= e.pointerId; }); // made in the middle of a drag, because a patch has thrown our node out
     on(window, 'pointerup pointercancel', (e) => {
         if (e.pointerId !== held) return;
         held = null;
-        setTimeout(show); // what has changed in the meantime; the change event, which sets the sound, comes before that
+        setTimeout(again); // what has changed in the meantime; the change event, which sets the sound, comes before that
     });
     on(input, 'input', () => {
         draw(input.valueAsNumber);
@@ -132,7 +137,7 @@ export default (box, options, { signal, calm, find }) => {
         if (sound?.videoWidth) sound.currentTime = input.value;
     });
     on(input, 'change', () => { if (sound) sound.currentTime = input.value; });
-    on(input, 'focus', () => { show(); });
+    on(input, 'focus', again);
     tune(); // on its own, because the first sound takes nothing from the value that the author has written
     show();
     return {

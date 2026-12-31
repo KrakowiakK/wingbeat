@@ -101,6 +101,33 @@ tests({
         if (Math.abs(time - 15.4) > .4 || max !== '40' || Math.abs(shown - time) > .3) t.fail(`let go: the sound at ${time}, the picture at ${shown} of ${max}`);
         await t.run('(song.pause(),1)');
     },
+    async 'held, and data-for is changed to a name that leads nowhere: one warning, and the slider works on'(t) {
+        for (const name of ['#none', '#']) { // the second one is no selector at all
+            await t.open(`${SOUND}${wave('data-for="#song"', 'value="0"')}`, { css: CSS });
+            await t.until('the length of the sound', "document.querySelector('input').max==='20'");
+            await t.press([24 + 106, 50]); await t.move([24 + 206, 50]);
+            await t.run(update(`box.dataset.for='${name}'`));
+            await t.lift([24 + 206, 50]); await t.sleep(150);
+            await t.run("(song.dispatchEvent(new Event('pause')),document.querySelector('input').blur(),document.querySelector('input').focus(),1)");
+            const lines = t.logs();
+            if (lines.length !== 1 || !lines[0].startsWith('wingbeat ui:')) t.fail(`${name}: the console: ${lines}`);
+            await t.press([24 + 306, 50]); await t.lift([24 + 306, 50]); await t.sleep(400);
+            if (Math.abs(await t.run(value) - 15) > .5 || Math.abs(20 * await t.run(drawn) - 15) > .5) t.fail(`${name}: a press at three quarters gives ${await t.run(value)}, drawn at ${20 * await t.run(drawn)}`);
+            t.logs();
+        }
+    },
+    async 'made again while somebody holds it: the sound does not take the handle away'(t) {
+        await t.open(`${SOUND}${wave('data-for="#song"', 'value="0"')}`, { css: CSS });
+        await t.until('the length of the sound', "document.querySelector('input').max==='20'");
+        await t.click([700, 500]); await t.run('(song.play(),1)');
+        await t.press([24 + 106, 50]); await t.move([24 + 206, 50]);
+        await t.run("(document.querySelector('.wing-own').remove(),1)"); await t.sleep(50);
+        await t.move([24 + 306, 50]); await t.sleep(1300);
+        if (Math.abs(await t.run(value) - 15) > .5 || Math.abs(20 * await t.run(drawn) - 15) > .5) t.fail(`held at three quarters: ${await t.run(value)}, drawn at ${20 * await t.run(drawn)}`);
+        await t.lift([24 + 306, 50]); await t.sleep(300);
+        if (Math.abs(await t.run('song.currentTime') - 15.2) > .6) t.fail(`the sound goes on at ${await t.run('song.currentTime')}`);
+        await t.run('(song.pause(),1)');
+    },
     async 'update(): another data-for, another sound under the same name; the old one is let go'(t) {
         await t.open(`${tone('song', 20)}${tone('other', 8)}${wave('data-for="#song" data-format="time"', 'value="0"')}`, { css: CSS });
         await t.until('the length of the sound', "document.querySelector('input').max==='20'&&other.duration===8");
@@ -166,6 +193,8 @@ tests({
             const said = (await t.run("document.querySelector('input').getAttribute('aria-valuetext')")).replace(/\s/g, ' ');
             if (said.replace(/,| und| et/g, '') !== text.replace(/,/g, '')) t.fail(`${lang}: ${said}`);
         }
+        await t.open(wave('data-format="time"', 'max="200" value="83"'), { lang: 'en_US' }); // written wrong
+        if (!/^1 \D+23 \D+$/.test(await t.run("document.querySelector('input').getAttribute('aria-valuetext')"))) t.fail(`en_US: ${await t.run("document.querySelector('input').getAttribute('aria-valuetext')")}`);
     },
     async 'reduced motion: a click takes it there at once'(t) {
         if (t.kind === 'firefox') return; // no media() there

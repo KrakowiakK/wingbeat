@@ -121,5 +121,7 @@ export function turning(own, control, signal, scale, show) {
     // Also the end: the page has disabled the control, or the mouse was let go where the browser did not see it (over its own menu).
     hear(RAW, (e) => { if (e.pointerId === hold?.id) if (!e.buttons || control.matches(':disabled')) end(); else follow(e); });
     hear('lostpointercapture', (e) => { if (e.pointerId === hold?.id) end(); }); // after pointerup and pointercancel too
+    // Made again in the middle of a drag, because a patch has thrown our node out: the control is still there, and its page hears the end.
+    signal.addEventListener('abort', () => { if (hold && control.isConnected) end(); });
     return () => hold && [hold.part, Math.max(0, hold.till - performance.now()) / 1000];
 }

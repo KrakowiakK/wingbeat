@@ -94,6 +94,9 @@ export default (box, options, { signal, engine }) => {
         if (el.value !== old) el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     });
 
+    /** The end of a drag, for the page. */
+    const tell = () => { ranges.forEach((el, i) => { if (was && was[i] !== el.value && el.isConnected) el.dispatchEvent(new Event('change', { bubbles: true })); }); };
+
     /** Only what is really painted can be held: without WebAssembly the engine shows the picture without the glass. */
     const check = async () => {
         const mine = lens;
@@ -207,7 +210,7 @@ export default (box, options, { signal, engine }) => {
             rest(read(), .3); // where the steps of the ranges allow it
         }
         if (!carried) lift(REST, .3);
-        ranges.forEach((el, i) => { if (was && was[i] !== el.value) el.dispatchEvent(new Event('change', { bubbles: true })); });
+        tell();
         fit(); // what has changed in the meantime
     });
     for (const el of ranges) on(el, 'input', () => { if (field && held === null) rest(read(), .3); });
@@ -223,7 +226,14 @@ export default (box, options, { signal, engine }) => {
     });
     return {
         update: fit,
-        release() { size.disconnect(); clearTimeout(later); clearTimeout(doubt); if (svg === photo) svg.querySelector('.wing-own')?.remove(); },
+        release() {
+            size.disconnect();
+            clearTimeout(later);
+            clearTimeout(doubt);
+            if (svg === photo) svg.querySelector('.wing-own')?.remove();
+            // A patch has thrown our node out in the middle of a drag: the ranges are still there.
+            if (held !== null) { held = null; tell(); }
+        },
         async near(close) {
             if (close && lens && grip.hidden) check(); // it went away before the glass was there
             if (!close || wanted) return;
