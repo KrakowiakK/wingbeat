@@ -3036,6 +3036,49 @@ const TESTS = {
         await b.run("(api.lead(document.querySelector('svg'),{volume:'much',digit:0}),api.lead(null,{volume:1}),1)");
         if (b.logs.filter(l => /lead: "volume" is not a number/.test(l)).length !== 1) fail(`no warning about a number that is not one: ${b.logs}`);
     },
+    async 'what a clock cannot count with stops at the border of the page: the times and numbers of lead and seek, and the markup'(b) {
+        const square = (at, more, fill = '#fd0') => `<rect x="20" y="${at}" width="40" height="40" fill="${fill}" ${more}/>`;
+        const at = (x, y, color) => [Math.round(x * 1.5), Math.round(y * 1.5), color];
+        const where = (x) => [20, 170, 320].map(left => at(left + 20, 30, left === x ? YELLOW : NIGHT)); // where the first square is
+        const svg = "document.querySelector('svg')";
+        await start(b, dark(square(10, 'data-move="keys" data-lead="n" data-keys="0; 100 x:300"')));
+        await load(b); await staged(b); await sleep(300);
+        // Such a time means at once. The next call comes before any frame and is slow, so whoever did not go at once is still at the start.
+        for (const time of ['-1', 'NaN', 'Infinity', '-Infinity', "'soon'", 'null', '1e-310']) {
+            await b.run(`(api.lead(${svg},{n:0},{time:0}),1)`); await sleep(120);
+            await b.run(`(api.lead(${svg},{n:.5},{time:${time}}),api.lead(${svg},{n:.5},{time:60}),1)`); await sleep(120);
+            await expect(b, `the time ${time}`, ...where(170));
+        }
+        // A finite one, however long, is a way, and an hour at most.
+        const longest = await b.run(`(()=>{const P=Worker.prototype.postMessage;const seen=[];Worker.prototype.postMessage=function(m,...x){if(m.do==='lead')seen.push(m.time);P.call(this,m,...x)};
+            try{api.lead(${svg},{n:1},{time:1e308});api.lead(${svg},{n:1},{time:'2'})}finally{Worker.prototype.postMessage=P}return seen.join()})()`);
+        if (longest !== '3600,2') fail(`the times that went to the painter: ${longest}`);
+        await sleep(300); await b.run(`(api.lead(${svg},{n:1e308},{time:0}),1)`); await sleep(200); await expect(b, 'a huge number', ...where(320));
+        quiet(b);
+        // A second that is not a number changes nothing, and the clock goes on being one: with nothing to do the painter sleeps.
+        await b.run(`(api.lead(${svg},{n:.5},{time:0}),1)`);
+        for (const time of ['NaN', 'Infinity', "'soon'", "'4.2'", '1e308']) {
+            await b.run(`(api.seek(${svg},${time}),api.seek(${svg},false),1)`); await sleep(300);
+            if (await pace(b)) fail(`after seek(${time}) the painter does not sleep`);
+            await expect(b, `after seek(${time})`, ...where(170));
+        }
+        const warned = b.logs.filter(l => /seek: "(NaN|Infinity|soon)" is not a number/.test(l)).length;
+        if (warned !== 3 || b.logs.filter(l => /wingbeat:/.test(l)).length !== 3) fail(`warnings: ${b.logs.join(' | ')}`);
+        // In the markup: a delay, a period, a gust, a step of data-each and a still pose. Everything stays in the picture, and what moves moves.
+        await start(b, dark(`${square(10, 'data-move="keys" data-lead="n loop" data-delay="1e308" data-keys="0; 100 x:300"')}${square(60, 'data-move="keys" data-every="1e-310" data-keys="0; 50 x:9; 100"')}
+            ${square(110, 'data-move="sway" data-by="0" data-origin="0 0"')}<g data-move="keys" data-each="1e308" data-keys="0; 50 x:9; 100">${square(160, '')}${square(210, '')}</g>
+            <rect x="200" y="164" width="40" height="80" fill="#e00" data-move="spin" data-delay="-1e308" data-every="2" data-origin="240 204"/>`).replace('data-motion', 'data-motion data-still="Infinity" data-gust="1e-310"'));
+        await b.run("(()=>{const P=Worker.prototype.postMessage;window.sent=[];Worker.prototype.postMessage=function(m,...x){if(m.do==='scene')sent.push(m.data);P.call(this,m,...x)}})()");
+        await load(b); await staged(b); await b.run(`(api.lead(${svg},{n:1e308},{time:0}),1)`); await sleep(300);
+        await expect(b, 'the markup', ...where(20), ...[60, 110, 160, 210].map(y => at(40, y + 20, YELLOW)));
+        const numbers = await b.run('sent.flatMap(d=>[d.still,...d.nodes.flatMap(n=>[n.delay,n.every,n.gust??0])]).map(String).join()');
+        if (!numbers || /NaN|Infinity/.test(numbers)) fail(`what the painter got: ${numbers}`);
+        if (!await pace(b)) fail('stands still after a huge delay');
+        const sides = new Set(); // of a half turning round, one or the other covers this place for a second
+        for (let i = 0; i < 40 && sides.size < 2; i += 1) { const [c] = await colors(b, [at(220, 204)]); sides.add(alike(c, RED)); await sleep(130); }
+        if (sides.size < 2) fail('what turns after a huge delay does not turn');
+        quiet(b);
+    },
     async 'a state changed when paused and while building'(b) {
         const tall = '<div class="box"><svg data-motion data-state="a" viewBox="0 0 400 2400" style="width:400px;height:2400px"><rect x="-9" y="-9" width="420" height="2420" fill="#0a1020"/><g data-when="a"><rect y="20" width="60" height="2300" fill="#e00"/></g><g data-when="b"><rect y="20" width="60" height="2300" fill="#00e"/></g><circle cx="200" cy="60" r="30" fill="#fd0" data-move="float"/></svg></div>';
         await start(b, tall); await load(b); await staged(b); await sleep(200); await expect(b, 'state a', [20, 100, RED]);

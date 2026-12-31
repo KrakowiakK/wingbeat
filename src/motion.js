@@ -32,6 +32,12 @@ const masked = GECKO && (() => {
     return [204, 136, 0, 255].some((v, i) => Math.abs(seen[i] - v) > 9); // milder protection changes only single shades and does no harm
 })();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+/**
+ * A number of the page that a clock is counted with: a second, a period, a delay, what lead() gives. At most ten million million, where a clock still
+ * notices a frame, and nearer to 0 than a thousand millionth is 0. Beyond that a sum or a quotient overflows, and what comes of it stays in the
+ * painter for good. NaN stays NaN.
+ */
+const tame = v => (Math.abs(v) > 1e-9 ? Math.max(-1e13, Math.min(1e13, v)) : 0 * v);
 const scenes = new Map(); // svg -> scene
 const custom = { __proto__: null }; // the page's own motions; without a prototype, because data-move="constructor" is not one of them
 const grounds = new WeakMap(); // svg -> function that paints what lies under it on the page
@@ -757,12 +763,12 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
     if (!custom[kind]) for (const name of Object.keys(dataset)) if (!names.includes(name) && !/[A-Z]|^(name|controller|action|testid)$/.test(name)) hint(el, `data-${name} means nothing with data-move="${kind}" (known: ${list(names)}; name your own data with a hyphen, e.g. data-my-${name})`);
     const p = { kind, every: 0, delay: 0 }; // first what everyone has: with fields in the same order the painter is faster
     for (const name of knows) if (!name.endsWith('*') && number(name) !== undefined) p[name] = number(name);
-    Object.assign(p, { part, parts, el: custom[kind] && el, every: number('every') || PERIOD[kind] || 6, delay: (number('delay') || 0) + (kind === 'cue' || kind === 'burst' ? late : -late) });
+    Object.assign(p, { part, parts, el: custom[kind] && el, every: tame(number('every')) || PERIOD[kind] || 6, delay: (tame(number('delay')) || 0) + (kind === 'cue' || kind === 'burst' ? late : -late) });
     if (dataset.lead !== undefined && (custom[kind] || names.includes('lead'))) {
         const [, name, loop] = dataset.lead.match(/^\s*(\S+)(\s+loop)?\s*$/) || bad('lead', 'the name of a number, optionally followed by loop');
         Object.assign(p, { lead: name, ends: !loop, every: 1 }); // a period is 1, so data-delay and data-each count in the number too
     }
-    if (kind === 'blink') p.seed ??= number('delay') || 0; // shared by the children of data-each: they blink alike, only later
+    if (kind === 'blink') p.seed ??= tame(number('delay')) || 0; // shared by the children of data-each: they blink alike, only later
     const numbers = (name, n) => { const v = dataset[name].trim().split(/[ ,]+/).map(Number); return v.length === n && v.every(Number.isFinite) ? v : bad(name, `${n} numbers separated by spaces`); };
     const one = (name, ...words) => (!dataset[name] || words.includes(dataset[name]) ? dataset[name] : bad(name, list(words)));
     /** The element an attribute points to. */
@@ -772,7 +778,7 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
     if (dataset.each !== undefined && (custom[kind] || names.includes('each'))) {
         const [step, ...how] = dataset.each.trim().split(/\s+/);
         if (!step || !Number.isFinite(Number(step)) || how.some(word => word !== 'random' && word !== 'words')) bad('each', 'a number of seconds, optionally followed by random and words');
-        p.each = { step: Number(step), random: how.includes('random'), words: how.includes('words') };
+        p.each = { step: tame(step), random: how.includes('random'), words: how.includes('words') };
     }
     if (dataset.draw !== undefined && (custom[kind] || names.includes('draw'))) p.draw = dataset.draw.trim();
     if (names.includes('keys') && !custom[kind] && (kind !== 'path' || dataset.keys !== undefined || p.lead)) {
@@ -1138,7 +1144,7 @@ async function dissect(svg, effects, pen) {
         if (p.anchor >= 0) first = Math.min(first, p.anchor);
     }
     for (const n of nodes) delete n.behind;
-    const gust = Number(svg.dataset.gust);
+    const gust = tame(svg.dataset.gust);
     const { x: left, width: wide } = svg.viewBox.baseVal;
     if (gust) for (const n of nodes) if (/^(sway|wave)$/.test(n.kind) && !custom[n.kind] && !n.lead) Object.assign(n, { gust, far: Math.max(0, Math.min(1, ((n.box ? n.box[0] + n.box[2] / 2 : n.rest[0] * n.origin[0] + n.rest[2] * n.origin[1] + n.rest[4]) - left) / wide)) });
     // Whatever lies under the first motion never changes. A background in a window with a sharp edge can be drawn into it straight away, but behind a
@@ -2275,7 +2281,7 @@ class Scene {
             this.pin = this.scrolls && pinned(svg);
             this.scrolled = this.scrolls ? this.progress() : 0;
             const grown = pieces.find(p => p.fx === 'snowflake')?.every * 99 || 0; // what may not move from the start shows a finished crystal
-            const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.flatMap(p => [p.fx, p.draw && 'draw', p.morph && 'shape'])), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, leads: { ...numbers.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still ?? grown), past };
+            const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.flatMap(p => [p.fx, p.draw && 'draw', p.morph && 'shape'])), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, leads: { ...numbers.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: tame(svg.dataset.still ?? grown), past };
             // The news of the first frame may be about an earlier build. It counts when that one has the same place and the same files, so there is
             // nothing to wait for: a page that reports a change in every frame is always one build ahead of the news.
             const { kit } = this;
@@ -2492,16 +2498,16 @@ export const play = (svg, name, { back = false } = {}) => {
 };
 /**
  * Sets the numbers that lead the motions with data-lead: lead(svg, { volume: .4 }). The picture gets there softly in time seconds, from where it is
- * and with the speed it has; 0 = at once, for what a finger drags. Like a signal, a number is never lost: a scene built later has it in its first
- * frame.
+ * and with the speed it has; 0 = at once, for what a finger drags. So is a time that is negative, endless or not a number, and the longest one is an
+ * hour. Like a signal, a number is never lost: a scene built later has it in its first frame.
  */
 export const lead = (svg, to = {}, { time = .3 } = {}) => {
     if (!svg) return;
     const all = { __proto__: null };
-    for (const name in to) if (Number.isFinite(Number(to[name]))) all[name] = Number(to[name]); else hint(svg, `lead: "${name}" is not a number`);
-    numbers.set(svg, Object.assign(numbers.get(svg) || {}, all));
+    for (const name in to) if (Number.isFinite(Number(to[name]))) all[name] = tame(Number(to[name])); else hint(svg, `lead: "${name}" is not a number`);
+    numbers.set(svg, Object.assign(numbers.get(svg) || { __proto__: null }, all));
     const s = scenes.get(svg);
-    s?.tell?.({ do: 'lead', id: s.id, to: all, time: reduced.matches ? 0 : time }); // a paused painter goes at once by itself
+    s?.tell?.({ do: 'lead', id: s.id, to: all, time: reduced.matches || !(time > .001 && time < Infinity) ? 0 : Math.min(time, 3600) }); // a paused painter goes at once by itself
 };
 /**
  * The ground of a scene without a background of its own. Without a card a transparent canvas is expensive, so the page paints into it what lies under
@@ -2646,6 +2652,8 @@ function hold(on) {
 /** Stops the picture at the given second, also when it leaves the screen and returns; seek(svg, false) lets it go on. */
 export const seek = (svg, time = null) => {
     if (!svg) return;
+    if (!Number.isFinite(Number(time))) { hint(svg, `seek: "${time}" is not a number`); return; }
+    if (time !== null && time !== false) time = tame(time);
     const s = scenes.get(svg);
     holds.set(svg, time === false ? undefined : time); // also for a scene that is yet to be built
     if (s?.tell) s.freeze(time);

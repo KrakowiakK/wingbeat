@@ -1356,7 +1356,7 @@ const TESTS = {
         past.tell('play', { name: 'go' }); run(30);
         past.tell('lead', { to: { n: 1.5 }, time: 0 }); run(2);
         if (!red(...[0, 8, 16].map(bit => past.px[65 * 300 + 20] >>> bit & 255))) fail('floats on past its end');
-        past.tell('lead', { to: { n: .25 }, time: -1 }); run(2); // a mistake in counting the time left: at once
+        past.tell('lead', { to: { n: .25 }, time: 0 }); run(2);
         if (spot(past.px, 300, green).x !== 85) fail(`after a gain of time at ${spot(past.px, 300, green).x} instead of 85`);
     },
     async 'a number is never lost: before the build, during it, and with a new painter'() {
@@ -1421,18 +1421,28 @@ const TESTS = {
             if (at(s) !== 150) fail(`in a hidden group: at ${at(s)} instead of 150`);
         }
     },
-    async 'a number: what cannot be counted lands, a finger followed by a soft target starts from the finger, and a stalled clock does not jump'() {
+    async 'a number: the largest and the slowest arrive, a finger followed by a soft target starts from the finger, and a stalled clock does not jump'() {
         const make = (rest) => scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) })], rest);
         const at = s => spot(s.px, 400, red).x - 10;
         const is = (s, what, want, slack = 0) => { const x = at(s); if (Math.abs(x - want) > slack) fail(`${what}: at ${x} instead of ${want}`); };
         const lead = (s, n, time) => s.tell('lead', { to: { n }, time });
-        for (const [what, n, time, want] of [['a huge target', 1e308, .3, 300], ['a huge negative one', -1e308, .3, 0], ['no time at all', 1, 1e-310, 300], ['endless time', 1, Infinity, 300], ['time that is not a number', 1, NaN, 300], ['negative time', 1, -.3, 300]]) {
+        // The furthest that lead() lets through, see tame in motion.js. Every way ends, and then the painter sleeps.
+        for (const [what, n, time, want] of [['the largest target', 1e13, .3, 300], ['the largest negative one', -1e13, .3, 0], ['the shortest time', 1, .0011, 300]]) {
             clean();
             const s = await show(make()); run(3);
             lead(s, n, time); run(2); is(s, what, want);
-            if (Math.abs(n) > 1) { lead(s, n / 2, .3); run(2); is(s, `${what}, then another`, want); }
-            const { puts } = s.canvas; run(60); if (s.canvas.puts !== puts) fail(`${what}: does not sleep afterwards`);
-            lead(s, .5, .3); run(40); is(s, `${what}, then an ordinary one`, 150);
+            run(240); const { puts, drawn } = { puts: s.canvas.puts, drawn: s.drawn }; run(60); if (s.canvas.puts !== puts || s.drawn !== drawn) fail(`${what}: does not sleep afterwards`);
+            lead(s, .5, .3); run(240); is(s, `${what}, then an ordinary one`, 150);
+        }
+        for (const [what, from, to, time, minutes] of [['an hour', 0, 1, 3600, 200], ['an hour, in seconds since 1970', 18e8, 18e8 + 1, 3600, 200], ['in milliseconds since 1970', 18e11, 18e11 + 1.25, .3, 1]]) {
+            clean();
+            const n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }, true);
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [n], { leads: { n: from } })); run(3);
+            lead(s, to, time); run(1);
+            if (time > 1 && Math.abs(n.led.at - from) > .01) fail(`${what}: does not go softly, but to ${n.led.at - from} in the first frame`);
+            run(minutes * 600, 100); // ten frames a second
+            const { drawn } = s; run(100);
+            if (s.drawn !== drawn || n.led.at !== to) fail(`${what}: after ${minutes} minutes still on its way, at ${n.led.at - from}`);
         }
         clean();
         const s = await show(make()); run(3);
@@ -1469,6 +1479,8 @@ const TESTS = {
         const film = Array.from({ length: 90 }, () => { run(); return at(quick); });
         if (Math.max(...film) > 180) fail(`asked for 180 at most, at ${Math.max(...film)}: ${film.slice(0, 12)}`);
         if (film.at(-1)) fail(`and back it is at ${film.at(-1)}`);
+        const steps = film.slice(1).map((x, i) => film[i] - x);
+        if (Math.max(...steps) > 5) fail(`it turns, and then goes back harder than from rest: ${steps.slice(0, 12)}`);
         // The same target, only slower: no further than the target, and not there at once either.
         const [slower] = await make();
         lead(slower, .8, .3); run(6); lead(slower, .8, 1);
@@ -1539,13 +1551,13 @@ const TESTS = {
     },
     async 'numbers that nobody listens to are kept, but a frame does not count them'() {
         const make = (names, rest) => scene(400, 60, NIGHT, names.map((_, i) => ({ x: 10, y: 10 + 20 * i, w: 20, h: 20, fill: [RED, GREEN][i], node: i })), names.map(name => led(name, 'keys', { keys: keys([0], [1, { x: 300 }]) })), rest);
-        const work = (s) => { const { exp } = Math; let n = 0; Math.exp = (x) => { n += 1; return exp(x); }; try { s.tell('lead', { to: { n: 0 }, time: .5 }); run(3); } finally { Math.exp = exp; } return n; };
+        const work = (s) => { const { assign } = Object; let n = 0; Object.assign = (...all) => { n += 1; return assign(...all); }; try { s.tell('lead', { to: { n: 0 }, time: .5 }); run(3); } finally { Object.assign = assign; } return n; };
         const s = await show(make(['n'], { leads: { n: 1 } })); run(3);
         const alone = work(s);
         s.tell('lead', { to: Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`other${i}`, .5])), time: .3 });
         s.tell('lead', { to: { n: 1 }, time: 0 }); run(2);
         const among = work(s);
-        if (among !== alone) fail(`${alone} exponentials in three frames, and ${among} with 250 numbers that lead nothing`);
+        if (among !== alone) fail(`${alone} times something was written in three frames, and ${among} with 250 numbers that lead nothing`);
         // Kept: whoever starts to listen finds the last one, also when the number had a listener before and lost it halfway.
         const two = await show(make(['n', 'm'], { leads: { n: 0, m: 0 } })); run(3);
         two.tell('lead', { to: { m: .8 }, time: .5 }); run(3);

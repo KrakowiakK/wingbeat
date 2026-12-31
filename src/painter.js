@@ -295,28 +295,25 @@ function advance(n, dt) {
 /**
  * A number set by the page (data-lead) goes to its target like a spring that does not swing: q.time seconds to 99% of the way, 0 = at once. When the
  * target changes on the way, it goes on with the speed it has, so nothing jerks. It is counted from the formula and not step by step, so it is the
- * same motion at 20 and at 144 frames.
+ * same motion at 20 and at 144 frames. lead() in motion.js lets no other times through than 0 and those from a thousandth of a second to an hour.
  * Asked on the way to be slower, it may have more speed than the slower spring can lose before the end. That is why there are two rates, the solution
  * of x'' + (w + brake)·x' + w·brake·x = 0: the way is covered at the rate w of the new time, and the speed is still lost at the rate it was gained
  * with. Then the speed never exceeds brake times the distance to the furthest target there has been, so the number cannot pass it. From the first
  * frame in which w alone is enough, both rates are the same again.
  */
 const spring = (q, dt) => {
+    const { far, speed } = q; // far: how much is left, kept beside the place, because in a huge number the last steps would be lost in rounding
     const w = 6.6 / q.time;
-    const far = q.at - q.to;
-    const lean = q.speed + w * far; // of the same sign as the speed: away from the target, or so fast that it would run past it
-    const brake = q.brake = lean * q.speed > 0 ? Math.max(w, q.brake) : w;
+    if (!(Math.abs(far) + Math.abs(speed / w) > 1e-4)) { land(q); return; }
+    const lean = speed + w * far; // of the same sign as the speed: away from the target, or so fast that it would run past it
+    const brake = lean * speed > 0 ? Math.max(w, q.brake) : w;
     const more = (w - brake) * dt;
     const fade = Math.exp(-w * dt);
     const left = (far + lean * dt * (Math.expm1(more) / more || 1)) * fade; // 0 / 0: one rate
-    const speed = lean * fade * Math.exp(more) - w * left;
-    // No time, endless time and what cannot be counted land at once: a comparison with NaN is never true.
-    q.still = !(w > 0 && Math.abs(left) < 1e99 && Math.abs(far) + Math.abs(q.speed / w) > 1e-4);
-    Object.assign(q, { at: q.to + left, speed });
-    if (q.still) land(q);
+    Object.assign(q, { at: q.to + left, far: left, speed: lean * fade * Math.exp(more) - w * left, brake });
 };
 /** Straight to the target, to rest there. */
-const land = q => Object.assign(q, { at: q.to, speed: 0, time: 0 });
+const land = q => Object.assign(q, { at: q.to, far: 0, speed: 0, time: 0 });
 /** The gaze and the scrolling chase their target; over the last fraction of the way, which cannot be seen anyway, they stop. */
 const chase = (from, to, k) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * k);
 
@@ -351,7 +348,7 @@ function paint(scene, dt = 0, exact = false, half = false) {
         // Until when nothing is certain to change here. In an invisible group the motion cannot be seen, but a signal has to run to its end, and a
         // number to its target. Whoever watches the cursor does not sleep until the gaze has caught up with it. The pose may belong to the page (its
         // own motion), so nothing is written into it.
-        n.until = Math.min(up ? up.until : Infinity, up?.alpha === 0 && !n.run && !n.was && led?.still !== false ? Infinity : t + (look.still || !(n.move?.length > 1) ? (led ? led.still && Infinity : p.still) || 0 : 0));
+        n.until = Math.min(up ? up.until : Infinity, up?.alpha === 0 && !n.run && !n.was && !led?.time ? Infinity : t + (look.still || !(n.move?.length > 1) ? (led ? (led.time ? 0 : Infinity) : p.still || 0) : 0));
     }
     scene.stirred = false;
     // An effect in a hidden group stops being computed once it has had time to vanish from the image: the glow of a swarm and a fluid are a few
@@ -758,7 +755,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     const steer = (s, to, time) => {
         for (const name in to) {
             const q = number(s, name);
-            q.to = to[name];
+            q.far = q.at - (q.to = to[name]);
             q.time = time ?? q.time;
             if (!(q.time && awake(s) && s.heard?.has(q))) land(q);
         }
