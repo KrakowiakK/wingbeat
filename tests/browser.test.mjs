@@ -1501,6 +1501,14 @@ const TESTS = {
             quiet(b);
         }
     },
+    async 'the bitmap of the moving parts is only as wide as they are'(b) {
+        await start(b, dark('<path data-move="float" d="M20 60H380V70H20Z" fill="#fd0"/><circle data-move="float" cx="200" cy="200" r="20" fill="#0a5"/>'));
+        await b.run('(()=>{window.sheets=[];const make=createImageBitmap;window.createImageBitmap=async(...a)=>{const map=await make(...a);sheets.push([map.width,map.height]);return map}})()');
+        await load(b); await staged(b);
+        const sheets = (await b.run('sheets')).filter(([, h]) => h < 200); // the higher one is the background
+        if (sheets.length !== 1 || sheets[0][0] > 640) fail(`a line of 540 and a disc of 60 lie on ${JSON.stringify(sheets)}`);
+        await expect(b, 'the picture', [300, 98, YELLOW], [300, 300, GREEN]);
+    },
     async 'data-draw: draws on a signal and goes back, and without motion the whole shows'(b) {
         const inner = '<path data-move="cue" data-cue="draw" data-every=".3" data-draw d="M40 60H360" stroke="#fd0" stroke-width="20"/><path data-move="scroll" data-draw="left" d="M40 120H360" stroke="#0a5" stroke-width="20"/><path data-move="keys" data-every="3" data-keys="0 draw:0; 50 draw:100; 100 wipe:100" data-draw d="M40 180H360" stroke="#00e" stroke-width="20"/>';
         const ends = (row, color) => [[80, row * 1.5, color], [520, row * 1.5, color]];

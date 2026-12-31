@@ -1510,16 +1510,16 @@ async function atlas(pieces, view, svg, pen, fine) {
     for (const c of keen) cells.push({ ...c, to: c.to.fine = {}, w: 2 * c.w, h: 2 * c.h, content: c.content.map(e => e.cloneNode(true)) });
     // Roughly a square: tall, narrow elements one under another exceeded the largest canvas height.
     const width = Math.ceil(Math.max(0, Math.sqrt(area(cells)), ...cells.map(c => 1.6 * c.w))) + 4;
-    let [x, y, row] = [0, 0, 0];
+    let [x, y, row, used] = [0, 0, 0, 0];
     for (const c of cells.sort((a, b) => b.h - a.h)) {
         const { to, w, h } = c;
         if (x + w > width) { x = 0; y += row + 1; row = 0; }
         Object.assign(c, { x, y });
         Object.assign(to, { sx: x, sy: y, sw: w, sh: h });
         x += w + 1;
-        row = Math.max(row, h);
+        [row, used] = [Math.max(row, h), Math.max(used, x)];
     }
-    return raster(cells, width, y + row, svg, pen);
+    return raster(cells, used, y + row, svg, pen); // only as wide as needed: beside one long line a third of the bitmap would stay empty
 }
 
 // A planet's map and the shapes of a swarm: a <symbol id="…" viewBox="…"> drawn separately.
