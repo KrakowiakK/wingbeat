@@ -1,13 +1,95 @@
 // The waveform in a browser: node tests/ui/wave.test.mjs [browser] [part of a name]. The tools are described in kit.mjs.
 import { tests } from './kit.mjs';
 
-const WAVE = '<div data-ui="wave" data-peaks="12 30 55 80 60 42 33 70 95"><input type="range" min="0" max="100" value="20" aria-label="Position in the song"></div>';
+const PEAKS = '18 39 54 62 60 52 41 29 20 19 19 26 35 43 47 44 34 18 39 60 76 86 85 75 55 30 32 55 70 77 75 64 49 32 18 28 30 27 20 23 29 29 23 25 41 57 70 77';
+const wave = (attrs = '', input = 'max="200" value="50"') => `<div data-ui="wave" data-peaks="${PEAKS}" ${attrs}><input type="range" ${input} aria-label="Position"></div>`;
+const SOUND = "<audio id=\"song\"></audio><script>{const n=8000*20,v=new DataView(new ArrayBuffer(44+n)),w=(at,text)=>{[...text].forEach((c,i)=>v.setUint8(at+i,c.charCodeAt(0)))};w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i+=1)v.setUint8(44+i,128+4*Math.sin(i/6));song.src=URL.createObjectURL(new Blob([v.buffer],{type:'audio/wav'}))}</script>";
+const CSS = '[data-ui]{width:412px}';
+/** The middle of the painted handle, and how wide the marks are, in px from the left edge of the box. */
+const HANDLE = "(()=>{const own=document.querySelector('.wing-own'),box=own.parentNode.getBoundingClientRect(),i=own.lastElementChild.getBoundingClientRect(),rtl=getComputedStyle(own).direction==='rtl';return (rtl?i.right:i.left)-box.left})()";
+const MARKS = "document.querySelector('path').getAttribute('d')";
+const value = "+document.querySelector('input').value";
+const drawn = "+document.querySelector('.wing-own').style.getPropertyValue('--wing-at')";
 tests({
-    async 'the slider moves under the mouse, without the engine'(t) {
-        await t.open(WAVE);
-        await t.drag(t.at('input', .2), t.at('input', .8), 200);
-        const value = Number(await t.run("document.querySelector('input').value"));
-        if (Math.abs(value - 80) > 3) t.fail(`the value is ${value}`);
+    async 'the painted handle stands on the thumb of the browser, in both directions'(t) {
+        for (const dir of ['ltr', 'rtl']) for (const at of [0, 1, 50, 137, 200]) {
+            await t.open(wave('', `max="200" value="${at}"`), { css: CSS, dir }); await t.sleep(40);
+            const place = await t.run(HANDLE);
+            const should = 6 + 400 * at / 200;
+            if (Math.abs((dir === 'ltr' ? place : 412 - place) - should) > .51) t.fail(`${dir}, ${at}: the handle at ${place}, the thumb at ${should}`);
+        }
+        // and where a press takes the thumb, the handle goes too
+        await t.open(wave(), { css: CSS });
+        await t.drag([24 + 106, 50], [24 + 306, 50], 200); await t.sleep(400);
+        const [v, place] = [await t.run(value), await t.run(HANDLE)];
+        if (v !== 150 || Math.abs(place - 306) > 1) t.fail(`after a drag of 200 px the value is ${v} and the handle at ${place}`);
         if (await t.loaded()) t.fail('it asked for the engine');
+    },
+    async 'under the pointer without a delay; to a place further away it travels'(t) {
+        await t.open(wave(), { css: CSS });
+        await t.film('wave-click', () => t.click([24 + 356, 50]), { of: '[data-ui]', tail: 500 });
+        const place = () => t.run(HANDLE);
+        if (Math.abs(await place() - 356) > 2) t.fail(`after a click at 356 it stands at ${await place()}`);
+        await t.press([24 + 56, 50]);
+        const near = await place();
+        await t.sleep(450);
+        const there = await place();
+        if (near < 80 || Math.abs(there - 56) > 2) t.fail(`pressed at 56: first ${near}, then ${there}`);
+        for (let x = 60; x < 300; x += 40) {
+            await t.move([24 + x, 50]);
+            const now = await t.run(`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(${HANDLE}))))`);
+            if (Math.abs(now - x) > 2.5) t.fail(`the pointer at ${x}, the handle at ${now}`);
+        }
+        await t.lift([24 + 260, 50]);
+    },
+    async 'keys, right to left, and a narrow one has fewer marks of the same width'(t) {
+        await t.open(`<div style="width:200px">${wave('style="width:auto"')}</div>${wave()}`, { css: CSS });
+        await t.until('the marks', MARKS);
+        const marks = await t.run("[...document.querySelectorAll('svg:first-child>path')].map(p=>p.getAttribute('d').split('M').length-1)");
+        if (marks[1] !== 80 || marks[0] !== 38) t.fail(`marks: ${marks}`);
+        await t.run("(document.querySelector('input').focus(),1)");
+        for (const key of ['ArrowRight', 'ArrowRight', 'End']) await t.key(key);
+        if (await t.run(value) !== 200) t.fail(`the keys lead to ${await t.run(value)}`);
+        await t.key('ArrowLeft'); await t.sleep(400);
+        if (Math.abs(await t.run(drawn) - .995) > .001) t.fail(`the picture shows ${await t.run(drawn)}`);
+    },
+    async 'with a sound: it goes along, few paints, a value once a second, a press sets the sound'(t) {
+        await t.open(`${SOUND}${wave('data-for="#song" data-format="time"', 'value="0"')}`, { css: CSS });
+        await t.until('the length of the sound', "document.querySelector('input').max==='20'");
+        await t.click([700, 500]); // a page may play only after somebody has touched it
+        await t.run("(window.writes=0,new MutationObserver(list=>{writes+=list.length}).observe(document.querySelector('.wing-own'),{attributes:true}),song.play(),1)");
+        await t.sleep(2600);
+        const [time, shown, v, writes] = await t.run(`[song.currentTime,20*${drawn},${value},writes]`);
+        if (Math.abs(time - shown) > .15 || Math.abs(v - time) > 1.4 || v < 1) t.fail(`the sound is at ${time}, the picture at ${shown}, the value at ${v}`);
+        if (writes > 2 * 62 * 2.6 + 20) t.fail(`${writes} changes in 2.6 s`);
+        await t.press([24 + 206, 50]);
+        await t.sleep(900);
+        const held = await t.run(`20*${drawn}`);
+        if (Math.abs(held - 10) > .3) t.fail(`held in the middle, it went to ${held} with the sound`);
+        await t.lift([24 + 206, 50]); await t.sleep(300);
+        const after = await t.run('song.currentTime');
+        if (after < 9.8 || after > 11.5) t.fail(`let go in the middle, the sound is at ${after}`);
+        await t.run('(song.pause(),1)'); await t.sleep(400);
+        await t.run('(writes=0,1)'); await t.sleep(700);
+        if (await t.run('writes')) t.fail('it paints at rest');
+        await t.run('(song.currentTime=5,1)'); await t.sleep(600);
+        if (Math.abs(await t.run(drawn) - .25) > .01) t.fail(`a script sets the sound to 5 of 20, the picture shows ${await t.run(drawn)}`);
+        if (await t.run("document.querySelector('input').getAttribute('aria-valuetext')") !== '5 seconds') t.fail('the text says something else');
+    },
+    async 'times in the language of the page'(t) {
+        for (const [lang, text] of [['en', '1 minute, 23 seconds'], ['de', '1 Minute, 23 Sekunden'], ['fr', '1 minute 23 secondes']]) {
+            await t.open(wave('data-format="time"', 'max="200" value="83"'), { lang });
+            const said = (await t.run("document.querySelector('input').getAttribute('aria-valuetext')")).replace(/\s/g, ' ');
+            if (said.replace(/,| und| et/g, '') !== text.replace(/,/g, '')) t.fail(`${lang}: ${said}`);
+        }
+    },
+    async 'reduced motion: a click takes it there at once'(t) {
+        if (t.kind === 'firefox') return; // no media() there
+        await t.media({ calm: true });
+        await t.open(wave(), { css: CSS });
+        await t.press([24 + 356, 50]);
+        const now = await t.run(HANDLE);
+        await t.lift([24 + 356, 50]); await t.media({});
+        if (Math.abs(now - 356) > 2) t.fail(`it is at ${now}`);
     },
 });
