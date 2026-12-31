@@ -61,49 +61,61 @@
       "bytes": 14239,
       "gzip": 5121
     },
+    "ui/copy-scene.js": {
+      "bytes": 5213,
+      "gzip": 2395
+    },
     "ui/copy.js": {
-      "bytes": 718,
-      "gzip": 481
+      "bytes": 4730,
+      "gzip": 2293
+    },
+    "ui/dial-move.js": {
+      "bytes": 3278,
+      "gzip": 1533
     },
     "ui/dial.js": {
-      "bytes": 944,
-      "gzip": 571
+      "bytes": 6810,
+      "gzip": 3046
     },
     "ui/heart.js": {
-      "bytes": 46,
-      "gzip": 61
+      "bytes": 3134,
+      "gzip": 1599
     },
     "ui/icon.js": {
-      "bytes": 1509,
-      "gzip": 762
+      "bytes": 4066,
+      "gzip": 1780
+    },
+    "ui/lens-box.js": {
+      "bytes": 5816,
+      "gzip": 2678
     },
     "ui/lens-paint.js": {
-      "bytes": 17782,
-      "gzip": 7297
+      "bytes": 18627,
+      "gzip": 7663
     },
     "ui/lens.js": {
-      "bytes": 702,
-      "gzip": 457
+      "bytes": 657,
+      "gzip": 432
     },
     "ui/pill.js": {
-      "bytes": 46,
-      "gzip": 61
+      "bytes": 3865,
+      "gzip": 1837
     },
     "ui/play.js": {
-      "bytes": 46,
-      "gzip": 61
+      "bytes": 984,
+      "gzip": 530
     },
     "ui/ui.css": {
-      "bytes": 1643,
-      "gzip": 593
+      "bytes": 18691,
+      "gzip": 4431
     },
     "ui/ui.js": {
-      "bytes": 3450,
-      "gzip": 1603
+      "bytes": 4423,
+      "gzip": 2008
     },
     "ui/wave.js": {
-      "bytes": 46,
-      "gzip": 61
+      "bytes": 3819,
+      "gzip": 1766
     },
     "water.js": {
       "bytes": 7967,
@@ -187,7 +199,7 @@
         "ui/lens.js",
         "ui/lens-paint.js"
       ],
-      "gzip": 77990
+      "gzip": 78331
     },
     {
       "name": "Everything",
@@ -220,6 +232,118 @@
         "painter.js"
       ],
       "gzip": 51428
+    }
+  ],
+  "elements": [
+    {
+      "name": "copy",
+      "page": [
+        "ui/ui.css",
+        "ui/ui.js",
+        "ui/copy.js",
+        "ui/icon.js"
+      ],
+      "near": [
+        "wingbeat.js",
+        "style.js",
+        "motion.js",
+        "painter.js",
+        "ui/copy-scene.js"
+      ],
+      "use": [
+        "shape.js",
+        "morph.js"
+      ],
+      "gzip": 80681
+    },
+    {
+      "name": "dial",
+      "page": [
+        "ui/ui.css",
+        "ui/ui.js",
+        "ui/dial.js",
+        "ui/dial-move.js"
+      ],
+      "near": [
+        "wingbeat.js",
+        "style.js",
+        "motion.js",
+        "painter.js",
+        "draw.js"
+      ],
+      "use": [],
+      "gzip": 65060
+    },
+    {
+      "name": "lens",
+      "page": [
+        "ui/ui.css",
+        "ui/ui.js",
+        "ui/lens-box.js"
+      ],
+      "near": [
+        "wingbeat.js",
+        "style.js",
+        "motion.js",
+        "painter.js",
+        "pixels.js",
+        "ui/lens.js",
+        "ui/lens-paint.js"
+      ],
+      "use": [],
+      "gzip": 87448
+    },
+    {
+      "name": "heart",
+      "page": [
+        "ui/ui.css",
+        "ui/ui.js",
+        "ui/heart.js",
+        "ui/icon.js"
+      ],
+      "near": [
+        "wingbeat.js",
+        "style.js",
+        "motion.js",
+        "painter.js"
+      ],
+      "use": [
+        "draw.js"
+      ],
+      "gzip": 63860
+    },
+    {
+      "name": "pill",
+      "page": [
+        "ui/ui.css",
+        "ui/ui.js",
+        "ui/pill.js"
+      ],
+      "near": [],
+      "use": [],
+      "gzip": 8276
+    },
+    {
+      "name": "play",
+      "page": [
+        "ui/ui.css",
+        "ui/ui.js",
+        "ui/play.js"
+      ],
+      "near": [],
+      "use": [],
+      "gzip": 6969
+    },
+    {
+      "name": "wave",
+      "page": [
+        "ui/ui.css",
+        "ui/ui.js",
+        "ui/wave.js"
+      ],
+      "near": [],
+      "use": [],
+      "gzip": 8205
     }
   ]
 }

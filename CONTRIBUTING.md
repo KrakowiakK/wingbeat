@@ -18,7 +18,7 @@ You need Node 22 or newer. There is nothing to install.
 ```bash
 npm test               # the kernel, the painter, the rhythm, the build, the documentation: under a minute
 npm run build          # after a change in src: writes dist and src/style.js
-npm run numbers        # after a build: the sizes in the README and docs/internals.md
+npm run numbers        # after a build: the sizes in the README, docs/internals.md and docs/ui.md
 npm run serve          # http://localhost:8080/examples/
 ```
 
@@ -31,6 +31,7 @@ npm run serve          # http://localhost:8080/examples/
 - **Speed is measured, not guessed**: CPU instructions in real frames, the old and the new version in turns.
 - **A change that users will notice** gets a line under "Unreleased" in the [changelog](CHANGELOG.md).
 - **Plain SVG first.** Whatever you add, the picture has to look right without JS and with reduced motion.
+- **In Wingbeat UI the native control comes first.** An element keeps the value, the name, the focus and the keys of the `<button>` or `<input>` in it. How one is made: [an element of your own](docs/internals.md#an-element-of-your-own).
 
 ### Browser tests
 
@@ -44,6 +45,7 @@ They start browsers without a window, in disposable profiles, and take a few min
 
 - Chrome and Firefox are taken from their usual places; `CHROME=/path` and `FIREFOX=/path` point elsewhere.
 - WebKit comes from Playwright: `npm install -g playwright && npx playwright install webkit`, or `PLAYWRIGHT=/path/to/playwright`.
+- The tests of Wingbeat UI alone: `node tests/run.mjs chrome ui/`, one element: `node tests/ui/dial.test.mjs chrome`.
 - Some tests measure time, so close other heavy programs, and repeat a failed test alone: `node tests/browser.test.mjs chrome "part of its name"`.
 
 ### The kernel

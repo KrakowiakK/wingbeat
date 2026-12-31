@@ -8,7 +8,8 @@ What happens inside, what it costs, and how to change it. How to use the engine:
 - [Fallbacks](#fallbacks)
 - [Download size](#download-size)
 - [Measuring your own page](#measuring-your-own-page)
-- [Changing the engine](#changing-the-engine)
+- [Changing the engine](#changing-the-engine) and [an effect of your own](#an-effect-of-your-own)
+- [Wingbeat UI inside](#wingbeat-ui-inside) and [an element of your own](#an-element-of-your-own)
 
 ## From an SVG to the screen
 
@@ -83,24 +84,27 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `snowflake.js` | 12,644 | 6,285 |
 | `style.js` | 1,260 | 550 |
 | `swarm.js` | 14,239 | 5,121 |
-| `ui/copy.js` | 718 | 481 |
-| `ui/dial.js` | 944 | 571 |
-| `ui/heart.js` | 46 | 61 |
-| `ui/icon.js` | 1,509 | 762 |
-| `ui/lens-paint.js` | 17,782 | 7,297 |
-| `ui/lens.js` | 702 | 457 |
-| `ui/pill.js` | 46 | 61 |
-| `ui/play.js` | 46 | 61 |
-| `ui/ui.css` | 1,643 | 593 |
-| `ui/ui.js` | 3,450 | 1,603 |
-| `ui/wave.js` | 46 | 61 |
+| `ui/copy-scene.js` | 5,213 | 2,395 |
+| `ui/copy.js` | 4,730 | 2,293 |
+| `ui/dial-move.js` | 3,278 | 1,533 |
+| `ui/dial.js` | 6,810 | 3,046 |
+| `ui/heart.js` | 3,134 | 1,599 |
+| `ui/icon.js` | 4,066 | 1,780 |
+| `ui/lens-box.js` | 5,816 | 2,678 |
+| `ui/lens-paint.js` | 18,627 | 7,663 |
+| `ui/lens.js` | 657 | 432 |
+| `ui/pill.js` | 3,865 | 1,837 |
+| `ui/play.js` | 984 | 530 |
+| `ui/ui.css` | 18,691 | 4,431 |
+| `ui/ui.js` | 4,423 | 2,008 |
+| `ui/wave.js` | 3,819 | 1,766 |
 | `water.js` | 7,967 | 3,455 |
 | `wingbeat.js` | 247 | 208 |
 
 Measured on `dist` by `npm run numbers`, each file compressed separately. `motion.css` holds the same styles as `style.js`, for a `<link>` in the page.
 <!-- /numbers:files -->
 
-`draw.js`, `shape.js` with `morph.js`, and the effects are loaded only when a picture on the page uses them, each file once per page. `ui/` holds add-ons: a page loads them itself.
+`draw.js`, `shape.js` with `morph.js`, and the effects are loaded only when a picture on the page uses them, each file once per page. `ui/` holds the add-ons, the glass lens and Wingbeat UI: a page loads them itself. What each element of Wingbeat UI downloads: [ui.md](ui.md#what-a-page-downloads).
 
 ## Measuring your own page
 
@@ -172,3 +176,98 @@ kernel/build.sh                                            # after a change in k
 - The browser that knows them gets the "relaxed" instructions (`LOOSE`). Arguments have to stay in range, then the image is the same to the bit.
 - Measure CPU instructions in real frames, the old and the new version in turns. Milliseconds on a busy computer jump by 20%.
 - Tried and rejected: a map of covered tiles under every changing shape (it pays only above an effect), copying short rows of pixels by hand and leaving out the background under the lowest opaque sprite (330 B, and no gain above the noise in thirteen scenes in Chrome, Firefox and WebKit), `swizzle` for small rotations, a loop without branches for every sprite, a canvas cut into strips, smoothing of timestamps.
+
+## Wingbeat UI inside
+
+How to use it: [ui.md](ui.md). `src/ui/ui.js` is the frame: it finds the boxes with `data-ui` and looks after them. Every element is a file of its own that knows nothing about the others. The add-on uses only the public functions of `wingbeat.js`, and the engine does not know that there is an add-on; `tests/package.test.mjs` checks both.
+
+- **Finding.** First every `[data-ui]` on the page, then a `MutationObserver` on the whole document. A box that has left the page is released, a box moved within it keeps its element, and a box whose own node of ours a patch has thrown out is made again. The attributes of the boxes are not watched: that is what `update()` and `mount()` are for.
+- **One file per element,** listed in `FILES` as whole `import()` addresses, so that bundlers and import maps see them. Each is asked for once: Safari gives the second of two `import()` of one file before that file has run.
+- **Near the screen.** One `IntersectionObserver` with a margin of half a window calls `near(true)` and `near(false)`. An element that needs the engine asks for it there and not sooner.
+- **Colours.** `look(box)` is one text with everything that decides about them: the media queries, `color-scheme` and the `--ui-*` colours of the box. When an attribute of `<html>` or `<body>` or one of the media queries changes, the texts are compared before the next frame, and only the boxes that really look different get `colours()`. A scene holds bitmaps, so it has to be made again; what is drawn by CSS needs nothing.
+- **Mistakes.** An error in an element, also in a promise it gives, is one warning for its box. The box is not tried again, and the native control works on without the picture.
+- **Announcements.** `say(text)` writes into one `role="status"` for the page. The region lies in the last open modal dialog, because everything outside that is silent. It has to be empty for a quarter of a second before a text comes, or a screen reader may miss it. New words of a box replace its older ones that nobody has heard yet; words of different boxes come one after another, 0.6 s apart. After 4 s the text goes, so that the same one can be said again.
+
+**When a scene is awake.** The dial and the lens build theirs when the box comes near the screen, and keep it. The small icons, `copy` and `heart`, share `icon.js`: at rest they are plain SVGs, because fifty of them on a page would be fifty canvases.
+
+- An icon wakes when the pointer has rested on it for 0.1 s, and at once when it is pressed or focused. The scene is built out of sight, gets the state the control has at that moment, and then the plain SVG and the scene change places in one frame. Six seconds after its last use it is taken down.
+- **At most four are awake,** those being built too. A new one takes the place of the one idle for longest. When all four are at work, it stays a plain SVG and moves with CSS.
+- **A scene is handed over.** One that nobody needs at the moment goes, with its canvas, to the next icon that has the same picture, the same colours and the same size. A mouse going slowly down a list builds one scene and not one for every button, and that matters: a scene that was built leaves about 2 MB behind until the browser cleans up. It is why the plain SVG has to say the whole state: two that are the same stand for scenes that show the same.
+
+### An element of your own
+
+The file exports one function. It gets the box and gives back an object:
+
+```js
+// src/ui/level.js, for <div data-ui="level"><meter max="100" value="40" aria-label="Battery">40%</meter></div>
+export default (box, options, { signal, engine }) => {
+    const meter = box.querySelector('meter');
+    if (!meter) throw new Error('data-ui="level" needs a <meter>');
+    box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"></div>');
+    const own = box.lastElementChild;
+    let [core, svg] = [];
+    const show = (time) => { core?.lead(svg, { level: (meter.value - meter.min) / (meter.max - meter.min) }, { time }); };
+    const watch = new MutationObserver(() => { show(.4); }); // a <meter> writes its value into the attribute
+    watch.observe(meter, { attributes: true });
+    return {
+        update() { show(.4); },
+        release() { watch.disconnect(); },
+        async near(on) {
+            if (!on || svg) return;
+            core = await engine();
+            if (signal.aborted || svg) return; // the box has left the page in the meantime, or was asked twice
+            own.innerHTML = `<svg data-motion viewBox="0 0 100 10"><rect width="100" height="10" fill="var(--ui-line)"/>
+                <path data-move="keys" data-lead="level" data-keys="0 x:-100; 100" d="M0 0H100V10H0z" fill="var(--ui-accent)"/></svg>`;
+            svg = own.firstElementChild;
+            show(0); // before scan(), so that the first frame already has it
+            core.scan();
+        },
+        colours() { core?.refresh(svg); },
+    };
+};
+```
+
+```css
+/* src/ui/level.css: the <meter> shows until the scene does, and on paper. It has the proportions of the viewBox. */
+[data-ui="level"] { inline-size: 200px }
+[data-ui="level"] > meter { display: block; inline-size: 100%; block-size: 20px }
+[data-ui="level"] > .wing-own { position: absolute; inset: 0 }
+[data-ui="level"] > .wing-own > svg { inline-size: 100%; block-size: 100% }
+[data-ui="level"] > .wing-own > svg:not(.is-motion) { opacity: 0 }
+@media screen { [data-ui="level"]:has(.is-motion) > meter { opacity: 0 } }
+@media print { [data-ui="level"] > .wing-own { display: none } }
+```
+
+| It gets | |
+|---|---|
+| `box` | the author's element; the native control is the box itself or lies in it |
+| `options` | what the page gave to `mount()`; `{}` when the box was found by itself |
+| `signal` | an `AbortSignal` for `addEventListener` and for everything that waits: it ends with the element |
+| `say(text)` | one announcement for screen readers |
+| `engine()` | a promise of the engine, downloaded once for the page |
+| `calm()` | whether nothing may move now: reduced motion, the stop button of the page, a computer that cannot keep up |
+| `look(box)` | the text about its colours, see above |
+
+| It gives | When it is called |
+|---|---|
+| `update()` | the page has changed something that the browser does not announce, or a form was reset: show what is true now. Not at the start |
+| `release()` | the box has left the page, or is about to be made again: stop the timers and the observers |
+| `near(on)` | the box has come near the screen, or has gone far away |
+| `colours()` | its `--ui-*` colours are different now |
+| `calm(on)` | the answer of `calm()` has changed. Scenes stop by themselves, so only a motion in CSS or in a script needs it |
+
+The first two are needed, the others are there for those who need them. A few rules:
+
+- **The native control stays** and keeps its value, name, focus and events. The author's nodes are never moved, wrapped or emptied, because a framework may be holding them. Everything of yours goes into one node at the end of the box, with the class `wing-own` and `aria-hidden="true"`. Add it at once and not later: that is how the frame notices when a patch has thrown it out. It also removes the node.
+- **The right state comes from HTML and CSS.** The scene only shows how it gets there. Try it without the engine, with reduced motion, in forced colours, in print and from right to left.
+- **After every `await`** ask `signal.aborted`.
+- **An `<input type="range">` without `min` and `max`** gives `''` for them, not 0 and 100.
+- **An icon** that moves only when somebody uses it takes `icon()` from `icon.js` instead of a scene of its own; how, is written at the top of that file. The smallest elements to copy are `play.js`, without the engine, and `heart.js`, with it.
+
+Where a new element has to be named, besides its `.js` and `.css` in `src/ui`:
+
+- a line in `FILES` in `src/ui/ui.js`; its events, if it has any, in `src/ui/ui.d.ts`,
+- `examples/ui/<name>.html` and a line in `examples/ui/index.html`,
+- `tests/ui/<name>.test.mjs`; `tests/ui/kit.mjs` gives a browser, a hand and a film as a contact sheet,
+- the names of the elements and a size limit for every file (`ADDON`) in `tests/package.test.mjs`,
+- a section in `docs/ui.md`, and a line with what it downloads in `elements` in `tools/numbers.mjs`.

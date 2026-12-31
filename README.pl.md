@@ -2,7 +2,7 @@
 
 **Płynne animacje SVG bez karty graficznej.** Rysujesz zwykłe SVG i dopisujesz `data-motion` i `data-move`. Silnik tnie rysunek na bitmapy, worker miesza kafle pikseli jądrem WebAssembly SIMD, a na ekran trafia tylko to, co się zmieniło. Bez zależności i bez budowania.
 
-[Strona z pokazem na żywo](https://wingbeat.krakowiak.eu) · [Przewodnik (po angielsku)](docs/guide.md) · [Jak to działa (po angielsku)](docs/internals.md) · [Przykłady](examples/) · [English](README.md)
+[Strona z pokazem na żywo](https://wingbeat.krakowiak.eu) · [Przewodnik (po angielsku)](docs/guide.md) · [Wingbeat UI (po angielsku)](docs/ui.md) · [Jak to działa (po angielsku)](docs/internals.md) · [Przykłady](examples/) · [English](README.md)
 
 ![Łódź z powiewającą flagą na morzu w świetle księżyca: jeden z przykładów](docs/preview.png)
 
@@ -38,10 +38,29 @@ Gdy coś się rusza w SVG, przeglądarka co klatkę rysuje to miejsce od nowa, r
 - **Własne klatki kluczowe** w pętli, na sygnał albo prowadzone przewijaniem: `data-keys="0 y:40 alpha:0 back; 100"`.
 - **Linie, które rysują się same**, napisy wchodzące litera po literze, wejścia, gdy rysunek pojawia się na ekranie, stany.
 - **Kształty, które przechodzą jeden w drugi:** `shape:#star` w klatce kluczowej, także gdy oba kontury mają różne polecenia.
+- **Ruch prowadzony liczbą** ze skryptu: `data-lead="volume"` i `lead(svg, { volume: .4 })`, od razu pod palcem albo miękko. Do suwaków, wskaźników i liczników.
+- **Szklana soczewka**, która wygina obraz pod sobą, także to, co się tam rusza. Dodatek w osobnym pliku.
 - **Efekty specjalne**, wszystkie na procesorze: płynący gradient, woda z odbiciem, zorza, mgła, obracająca się planeta, rój punktów, płyn mieszany kursorem, oświetlony relief, płatek śniegu, który rośnie komórka po komórce.
-- **Małe API:** `play`, `pause`, `seek`, `refresh`, `addMove` i kilka innych.
+- **Małe API:** `play`, `pause`, `seek`, `lead`, `refresh`, `addMove` i kilka innych.
 
 [Przewodnik](docs/guide.md) opisuje każdy atrybut i funkcję i ma przepisy gotowe do wklejenia.
+
+## Wingbeat UI
+
+Siedem gotowych elementów na stronę: przycisk „kopiuj”, pokrętło, soczewka na zdjęciu, serduszko, rząd linków z wędrującym znacznikiem, przycisk odtwarzania i suwak w kształcie fali dźwiękowej.
+
+```html
+<link rel="stylesheet" href="/wingbeat/ui/ui.css">
+<script type="module" src="/wingbeat/ui/ui.js"></script>
+
+<button type="button" data-ui="copy" data-text="npm run build"><span>Kopiuj polecenie</span></button>
+```
+
+- **To osobny dodatek.** Leży w `dist/ui`, a strona, która go nie wczytuje, nic więcej nie pobiera. Kto go wczyta, pobiera pliki tych elementów, które ma na stronie, i silnik, jeśli któryś z nich go potrzebuje: [ile to jest](docs/ui.md#what-a-page-downloads).
+- **Pod spodem zostaje prawdziwa kontrolka**: `<button>`, `<input>` albo link, ze swoją wartością, nazwą, fokusem, obsługą klawiatury i zdarzeniami. W formularzu działa tak jak zawsze, a czytnik ekranu trafia na nią, nie na nasz rysunek.
+- **Trzy z nich nie używają silnika.** Znacznik, przycisk odtwarzania i suwak dźwięku zbudowaliśmy na oba sposoby i zmierzyliśmy: zwykły CSS potrzebował mniej pracy albo mniej pamięci, więc są zrobione w CSS. Przełącznika w zestawie nie ma wcale, bo wystarczy na niego siedem linii CSS: [są w dokumentacji](docs/ui.md#what-is-not-in-the-set).
+
+Teksty elementów zmieniasz atrybutami, na przykład `data-done="Skopiowano" data-fail="Nie udało się"`. [Opis całej siódemki](docs/ui.md) jest po angielsku. Żeby zobaczyć je w ruchu, puść `npm run serve` i otwórz [examples/ui](examples/ui/).
 
 ## Instalacja
 
@@ -74,12 +93,12 @@ Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 | … i `shape:` | 86,6 kB |
 | … i `water` | 73,7 kB |
 | … i `mesh` | 79,4 kB |
-| … i soczewka `lens` | 78,0 kB |
+| … i soczewka `lens` | 78,3 kB |
 | Wszystko | 124,4 kB |
 | Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 51,4 kB |
 <!-- /numbers:size-pl -->
 
-Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na poziomie 9. Komentarze są usunięte, nazwy nie są skracane.
+Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na poziomie 9. Komentarze są usunięte, nazwy nie są skracane. Wingbeat UI ma [własną tabelę](docs/ui.md#what-a-page-downloads).
 
 ## Porównanie wydajności
 

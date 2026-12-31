@@ -4,7 +4,7 @@ You draw a plain SVG and add attributes. The engine turns the picture into bitma
 
 - [Setting up](#setting-up)
 - [First animation](#first-animation)
-- [Motions](#motions): [keyframes](#keyframes-data-keys), [one after another](#one-after-another-data-each), [drawing itself](#drawing-itself-data-draw), [turning into another shape](#turning-into-another-shape-shape)
+- [Motions](#motions): [keyframes](#keyframes-data-keys), [one after another](#one-after-another-data-each), [drawing itself](#drawing-itself-data-draw), [led by a number](#led-by-a-number-data-lead), [turning into another shape](#turning-into-another-shape-shape), [a glass lens](#a-glass-lens)
 - [Signals, entrances, states](#signals-entrances-states) and the [JavaScript API](#javascript-api)
 - [Text and photos](#text-and-photos)
 - [Windows, light and shade](#windows-light-and-shade)
@@ -19,7 +19,7 @@ You draw a plain SVG and add attributes. The engine turns the picture into bitma
 - [Pages without a graphics card](#pages-without-a-graphics-card)
 - [Limitations](#limitations)
 
-How it works inside, memory, quality levels and measuring: [internals.md](internals.md).
+**Ready-made controls** (a Copy button, a dial, a lens over a photo, a heart and three more) are an add-on: [ui.md](ui.md). How the engine works inside, memory, quality levels and measuring: [internals.md](internals.md).
 
 Costs given here in milliseconds and per cent were measured on one fast computer (Apple M4 Max). Take them as proportions: a weaker one needs more time.
 
@@ -129,7 +129,7 @@ There is no build step and nothing to configure. The engine finds every `<svg da
 - **It stops at 0 and 1**, whatever number you give. With `loop` it goes round instead, the same for every motion: 1, 2 and −1 look like 0, and −.25 like .75. (`wave` and `particles` are not where they started after one round, so with `loop` they jump there.) A strip with ten digits and the first one again under them turns from 9 to 0 and on with `data-lead="units loop" data-keys="0; 100 y:-400"` and `lead(svg, { units: n / 10 })`, where `n` keeps growing. A needle: `data-move="spin" data-by="270"`, or a clock hand with `loop`.
 - **Softly:** the picture reaches the number in 0.3 s, or `{ time: 1 }`. When the number changes on the way, the motion goes on from where it is, with its speed. `{ time: 0 }` is for what a finger holds. One number has one speed at a time; what should come later, like the tail of a drop, gets a second number.
 - **A number is never lost:** you may set it before the scene is built, and the first frame already has it. When paused, off screen, in a hidden tab, stopped with `seek` or with reduced motion the picture goes to the number at once, so nobody comes back to a motion halfway.
-- **Over a real control:** put an `<input type="range">` with `opacity: 0` over the picture, so the keys and screen readers work: `examples/numbers.html` in the repository.
+- **Over a real control:** put an `<input type="range">` with `opacity: 0` over the picture, so the keys and screen readers work: `examples/numbers.html` in the repository. A dial with rolling digits over such an input is ready-made: [`dial`](ui.md#dial) of Wingbeat UI.
 - **Level with the finger.** In Chrome `pointermove` comes just after the painter has begun its frame, so the picture is one frame behind an HTML element moved in the same event. On `pointerrawupdate` it is not.
 
 ### Drawing itself: `data-draw`
@@ -207,20 +207,26 @@ Icons that answer a click, a loop, a chart and a landscape that turns into a tow
 </script>
 ```
 
-| Attribute | What it does |
-|---|---|
-| `data-by="1"` | how thick the glass is, that is how strongly the rim bends; 0 = flat glass |
-| `data-zoom="1.05"` | how much the calm middle enlarges |
-| `data-rim=".52"` | how wide the bent rim is, as a part of half of the shorter side; it never goes deeper than the rounding of the corners |
-| `data-split=".18"` | how far the colours part at the rim, 0 = not at all |
-| `data-blur="4"` | frosted glass; a number like in `blur(4px)`, in units of the picture |
-| `data-shine="1"`, `data-shadow=".3"` | how strong the light on the glass and its shadow are |
-| `data-light="-35"` | where the light comes from: degrees on a clock face, 0 = from the top |
-| `data-colors="#0d1429 #fffaf0"` | the tint of the inner shadow and the colour of the light |
+| Attribute | What it does | Within |
+|---|---|---|
+| `data-by="1"` | how thick the glass is, that is how strongly the rim bends; 0 = flat glass, below 0 = a hollow one | −4 to 4 |
+| `data-zoom="1.05"` | how much the calm middle enlarges | .5 to 8 |
+| `data-rim=".52"` | how wide the bent rim is, as a part of half of the shorter side; it never goes deeper than the rounding of the corners | 0 to 1 |
+| `data-split=".18"` | how far the colours part at the rim, 0 = not at all | 0 to 4 |
+| `data-blur="4"` | frosted glass; a number like in `blur(4px)`, in units of the picture | |
+| `data-shine="1"`, `data-shadow=".3"` | how strong the light on the glass and its shadow are | 0 to 3, 0 to 1 |
+| `data-light="-35"` | where the light comes from: degrees on a clock face, 0 = from the top | |
+| `data-colors="#0d1429 #fffaf0"` | the tint of the inner shadow and the colour of the light | |
 
-- **Any motion can carry it:** put the lens into a group with `path`, `float`, `keys` or `cue`. For the cursor, a finger or a slider use two groups, one inside the other, each [led by a number](#led-by-a-number-data-lead) of its own, as above. The lens takes the shift, the scale (up to 1.5) and the opacity of the group; it does not turn. While the opacity grows, the glass grows out of nothing: first a slight bend, then the whole lens.
+A number beyond its limit counts as the limit.
+
+- **A lens for a mouse, a finger and the keys, over a photo or a picture of yours, is ready-made:** the element [`lens`](ui.md#lens) of Wingbeat UI. What follows is for building your own.
+- **The first element of the picture has to be opaque** and cover all of it, for example a `<rect>` for the sky, as for every special effect.
+- **Any motion can carry it:** put the lens into a group with `path`, `float`, `keys` or `cue`. For the cursor, a finger or a slider use two groups, one inside the other, each [led by a number](#led-by-a-number-data-lead) of its own, as above. The lens takes the shift, the scale and the opacity of the group; it does not turn.
+- **To lift the glass,** let its group grow (`s`, up to 1.5): the shadow goes further away by itself.
+- **To make it come or go,** change the opacity of its group. The glass grows out of nothing, first a slight bend, then the whole lens, and at 0 it is gone without a trace. Frosted glass keeps its frost until the last step, so let it grow smaller at the same time.
 - **What is drawn after the lens lies on the glass** and stays sharp: a label, or a translucent `<rect>` that makes text on frosted glass easier to read.
-- **What it costs.** Only while something moves: a lens at rest over a still picture lets the scene sleep. Every lens takes one more copy of the image in memory: 5.3 MB in a picture of 960×360 on a dense screen. A lens so large that its picture would need more than 1 GB stays a plain shape.
+- **What it costs.** Only while something moves: a lens at rest over a still picture lets the scene sleep. Every lens takes one more copy of the image in memory: 5.3 MB in a picture of 960×360 on a dense screen. Frost takes one more at most.
 - **Without WebAssembly** the plain shape stays, so give it a faint fill or a stroke.
 - **A finger** scrolls the page. With `touch-action: pan-y` on the picture it can lead the lens sideways while the page still scrolls; `none` gives it both directions.
 
@@ -577,6 +583,7 @@ scan();
 - The page and the bundle then use the same copy, because a browser runs a module from one address only once.
 - **File names with hashes** work through an import map, because the engine asks `import.meta.resolve` for every address. Map all the files, also the ones the engine loads later.
 - **React, Vue, Svelte and the like:** call `scan()` after the SVG gets to the page and `refresh(svg)` after its content changes. The engine puts its layers right after the SVG, in the same parent, so give the picture an element of its own: then the framework finds no foreign nodes among its children.
+- **Wingbeat UI** has the same rule about the folder and a few of its own: [frameworks and server patches](ui.md#frameworks-and-server-patches).
 - **Turbo** needs nothing: the engine listens to `turbo:load`, `turbo:frame-load` and `turbo:before-cache`. After Turbo Streams call `scan()`.
 
 ## Pages without a graphics card

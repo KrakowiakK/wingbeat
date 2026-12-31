@@ -1,5 +1,5 @@
 /*
- * Fills in the numbers in README.md, README.pl.md and docs/internals.md, between <!-- numbers:name --> and <!-- /numbers:name -->.
+ * Fills in the numbers in README.md, README.pl.md, docs/internals.md and docs/ui.md, between <!-- numbers:name --> and <!-- /numbers:name -->.
  *   node tools/numbers.mjs            measures dist, writes docs/sizes.json and the tables
  *   node tools/numbers.mjs --check    writes nothing, fails when they are out of date
  * Sizes: every file of dist separately, gzip level 9, 1 kB = 1000 B. Results of races with other libraries come from docs/benchmarks.json:
@@ -39,6 +39,20 @@ const pages = [
     ['Everything', 'Wszystko', Object.keys(files).filter(f => f.endsWith('.js') && !f.startsWith('ui/'))], // without the add-on
     ['Motions, when every picture has `data-motion="canvas"`', 'Ruchy, gdy każdy rysunek ma `data-motion="canvas"`', START],
 ].map(([name, pl, list]) => ({ name, pl, files: list, gzip: sum(list) }));
+/**
+ * What a page with one element of Wingbeat UI downloads: with the page, when the box comes near the screen, and when somebody uses it for the first
+ * time. Looked up in Chrome, element by element; after a change of an import() in src/ui look again.
+ */
+const FRAME = ['ui/ui.css', 'ui/ui.js'];
+const elements = [
+    ['copy', ['ui/copy.js', 'ui/icon.js'], [...START, 'ui/copy-scene.js'], ['shape.js', ...js(extras(['shape']))]],
+    ['dial', ['ui/dial.js', 'ui/dial-move.js'], [...START, ...js(extras(['draw']))]],
+    ['lens', ['ui/lens-box.js'], [...START, 'pixels.js', 'ui/lens.js', 'ui/lens-paint.js']],
+    ['heart', ['ui/heart.js', 'ui/icon.js'], START, js(extras(['draw']))],
+    ['pill', ['ui/pill.js']],
+    ['play', ['ui/play.js']],
+    ['wave', ['ui/wave.js']],
+].map(([name, page, near = [], use = []]) => ({ name, page: [...FRAME, ...page], near, use, gzip: sum([...FRAME, ...page, ...near, ...use]) }));
 const kB = n => (n / 1000).toFixed(1);
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map((h, i) => (i ? '---:' : '---')).join('|')}|`, ...rows.map(r => `| ${r.join(' | ')} |`)].join('\n');
 
@@ -79,9 +93,10 @@ const BLOCKS = {
     'size-pl': ['README.pl.md', () => table(['Czego używają rysunki na stronie', 'Do pobrania, gzip'], pages.map(p => [p.pl, `${kB(p.gzip).replace('.', ',')} kB`]))],
     benchmarks: ['README.md', () => benchmarks(EN)],
     'benchmarks-pl': ['README.pl.md', () => benchmarks(PL)],
+    elements: ['docs/ui.md', () => table(['`data-ui`', 'With the page', 'Near the screen', 'At the first use', 'Together'], elements.map(e => [`[\`${e.name}\`](#${e.name})`, ...[e.page, e.near, e.use].map(list => (list.length ? `${kB(sum(list))} kB` : '–')), `${kB(e.gzip)} kB`]))],
     files: ['docs/internals.md', () => `${table(['File', 'Bytes', 'gzip −9'], Object.entries(files).map(([f, n]) => [`\`${f}\``, n.bytes.toLocaleString('en'), n.gzip.toLocaleString('en')]))}\n\nMeasured on \`dist\` by \`npm run numbers\`, each file compressed separately. \`motion.css\` holds the same styles as \`style.js\`, for a \`<link>\` in the page.`],
 };
-const out = new Map([['docs/sizes.json', `${JSON.stringify({ unit: 'bytes, each file compressed separately with gzip level 9', files, pages: pages.map(({ pl, ...p }) => p) }, null, 2)}\n`]]);
+const out = new Map([['docs/sizes.json', `${JSON.stringify({ unit: 'bytes, each file compressed separately with gzip level 9', files, pages: pages.map(({ pl, ...p }) => p), elements }, null, 2)}\n`]]);
 for (const [name, [path, make]] of Object.entries(BLOCKS)) {
     const [from, to] = [`<!-- numbers:${name} -->`, `<!-- /numbers:${name} -->`];
     const now = out.get(path) ?? text(path);
