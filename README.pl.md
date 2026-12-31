@@ -71,7 +71,7 @@ Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 |---|---:|
 | Ruchy | 69,3 kB |
 | … i `data-draw` | 71,9 kB |
-| … i `shape:` | 84,4 kB |
+| … i `shape:` | 84,5 kB |
 | … i `water` | 72,6 kB |
 | … i `mesh` | 78,4 kB |
 | Wszystko | 122,1 kB |

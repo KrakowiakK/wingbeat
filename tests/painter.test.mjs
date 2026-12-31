@@ -1732,6 +1732,21 @@ const TESTS = {
             if (idle(60) < 40) fail('does not grow anew after a seek');
         }
     },
+    async 'snowflake: finished, it is where its group is also when effects are computed every other frame'() {
+        // The last frame before the scene falls asleep may be the one that leaves the effects out.
+        for (const extra of [0, 1]) for (const by of [0, 1]) {
+            clean();
+            const s = await show(scene(320, 300, NIGHT, [{ fx: 'snowflake', zone: [10, 0, 310, 300], every: .2, by, node: 0 }], [node('when', { when: ['a'] })], { state: 'a' }));
+            s.tell('slow', { to: 2 });
+            run(90 + extra);
+            const whole = spot(s.px, 320, (r, g, b) => b > 150).n;
+            if (whole < 9000) fail(`${whole} pixels of ice`);
+            s.tell('state', { to: 'b' });
+            run(40);
+            const left = spot(s.px, 320, (r, g, b) => b > 40).n;
+            if (left) fail(`${left} pixels are left of a hidden crystal`);
+        }
+    },
     async 'snowflake: symmetrical, in four kinds and in any size'() {
         const shot = async (rest, size = 300) => { clean(); return (await show(scene(size, size, NIGHT, [{ fx: 'snowflake', zone: [0, 0, size, size], every: 2, by: 0, ...rest }]))).exact(3); };
         const ice = (px) => px.map(v => +(v !== rgba(NIGHT)));

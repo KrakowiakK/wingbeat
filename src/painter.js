@@ -333,9 +333,9 @@ function paint(scene, dt = 0, exact = false, half = false) {
         }
         if (look.still) until = Math.min(until, p.fx && !p.gone && !p.idle ? 0 : nodes[p.node]?.until ?? Infinity);
     }
-    scene.until = until;
+    scene.until = until; // the last frame before the scene falls asleep computes every effect
     if (screen) screen.fresh = rolling;
-    if (engine) engine.paint(scene.rest ? null : screen, t, dt, { exact, half, from: scene.band[0] * h, to: scene.band[1] * h });
+    if (engine) engine.paint(scene.rest ? null : screen, t, dt, { exact, half: half && until <= t, from: scene.band[0] * h, to: scene.band[1] * h });
     else paste(scene, exact);
 }
 
