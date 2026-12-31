@@ -1635,7 +1635,7 @@ const TESTS = {
             [STAR, 'M50 20A30 30 0 1 1 49.9 20z', both], // corners and a circle
             ['M50 15L85 80H15zM50 35L35 70H65z', 'M20 20H80V80H20z', `${both} fill-rule="evenodd"`], // a hole that closes
             ['M20 50H40V70H20z', 'M20 50H40V70H20zM60 20H80V40H60zM60 60H80V80H60z', both], // one becomes three
-            ['M50 40V80M50 20zM20 20h.01', 'M20 80C20 40 80 40 80 80', line], // dots that are lines of no length
+            ['M50 40V80M50 20zM20 20h0', 'M20 80C20 40 80 40 80 80', line], // dots that are lines of no length
             ['M20 30H80M20 50H80M20 70H80', 'M30 30L70 70M70 30L30 70', line], // three lines and two
             ['M20 60H80', 'M50 20A30 30 0 1 1 49.9 20z', line], // open and closed
             ['M20 20H80V80H20', 'M50 10L90 50 50 90 10 50z', both], // open, with a fill

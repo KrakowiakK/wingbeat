@@ -75,7 +75,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `painter.js` | 30,031 | 12,088 |
 | `pixels.js` | 47,103 | 18,716 |
 | `relief.js` | 11,943 | 5,453 |
-| `shape.js` | 5,501 | 2,635 |
+| `shape.js` | 5,565 | 2,653 |
 | `snowflake.js` | 12,644 | 6,285 |
 | `style.js` | 1,260 | 550 |
 | `swarm.js` | 14,239 | 5,121 |

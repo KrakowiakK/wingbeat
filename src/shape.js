@@ -81,8 +81,9 @@ export const createForge = ({ find, hint, curvesOf, bbox, attrMatrix, make }) =>
                     if (!known.has(from)) known.set(from, { kin: parts.map(part => part.kin).join(), parts: parts.map(({ kin, curves }) => {
                         const closed = kin.includes('Z');
                         const list = own ? carry(curves, own) : curves;
-                        // M20 50z is a point, and a point has the round ends of an open line
-                        if (closed || !bare) return { closed: closed && (from.localName !== 'path' || list.some((v, i) => v !== list[i % 2])), curves: list };
+                        // M20 50z is a point, and a point has the round ends of an open line. Safari's canvas draws them only when it has some length.
+                        if (from.localName === 'path' && list.every((v, i) => v === list[i % 2])) return { closed: false, curves: [...list.slice(0, -2), list[0] + .01, list[1]] };
+                        if (closed || !bare) return { closed, curves: list };
                         // A fill closes its outline by itself. With that line written down, the matching knows the whole of it.
                         const [x, y, u, v] = [...list.slice(-2), ...list];
                         return { closed: true, curves: [...list, x, y, x + (u - x) / 3, y + (v - y) / 3, u + (x - u) / 3, v + (y - v) / 3, u, v] };
