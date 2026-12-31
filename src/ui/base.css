@@ -65,12 +65,18 @@
     display: block;
 }
 
-/* The small icons, see icon.js: the scene shows on its canvas, and until there is one the plain SVG does. They change places in one frame. */
+/*
+ * The small icons, see icon.js: the scene shows on its canvas, and until there is one the plain SVG does. They change places in one frame. An icon
+ * needs a size of its own; contain: a scene that comes or goes lays nothing out anew around it.
+ */
 .wing-icon {
+    contain: layout size;
     position: relative;
 }
 
-.wing-icon > svg {
+.wing-scene,
+.wing-icon > svg,
+.wing-scene > svg {
     position: absolute;
     inset: 0;
     inline-size: 100%;
@@ -78,11 +84,11 @@
     overflow: visible;
 }
 
-.wing-icon > svg[data-motion] {
+.wing-scene > svg {
     opacity: 0;
 }
 
-.wing-icon:not(.is-scene) > canvas {
+.wing-icon:not(.is-scene) canvas {
     opacity: .01 !important;
 }
 

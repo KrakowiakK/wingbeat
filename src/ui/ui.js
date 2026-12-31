@@ -5,7 +5,7 @@
  *
  * THE INTERFACE OF AN ELEMENT, the same for every file beside this one:
  *
- *   export default (box, options, { signal, say, engine, calm }) => ({ update, release, near, colours, calm });
+ *   export default (box, options, { signal, say, engine, calm, look }) => ({ update, release, near, colours, calm });
  *
  *   box         the author's element with data-ui; its native control is the box itself or lies in it
  *   options     what the page gave to mount(); {} when the box was found by itself
@@ -13,6 +13,7 @@
  *   say(text)   one announcement for screen readers, in the one role="status" of the page
  *   engine()    a promise of the engine (../wingbeat.js), downloaded once; an element made with CSS never asks for it
  *   calm()      whether nothing may move now: reduced motion, the stop button of the page, a computer that cannot keep up
+ *   look(box)   a text with everything that decides about the colours of a box; two with the same one look the same
  *
  *   What an element gives back. The first two always, the others when it needs them:
  *   update()    the page has changed something that the browser does not announce: show what is true now. Not called at the start
@@ -37,9 +38,10 @@ const FILES = { // whole addresses, so that bundlers, import maps and the tests 
     play: () => import('./play.js'),
     wave: () => import('./wave.js'),
 };
-const OWN = ':scope > .wing-own';
+/** Our own nodes in a box. */
+const ours = box => box.querySelectorAll(':scope > .wing-own');
 const root = document.documentElement;
-const live = new Map(); // box -> { stop, options, element, near, look }; without an element while its file is on the way, and after an error
+const live = new Map(); // box -> { stop, options, element, near, look, count of our nodes }; without an element while its file is on the way, and after an error
 
 const told = new WeakSet();
 /** Something is wrong with a box: one warning, and the page goes on. */
@@ -96,8 +98,9 @@ export async function mount(box, options = {}) {
         if (!Object.hasOwn(FILES, name)) throw new Error(`unknown data-ui="${name}" (known: ${Object.keys(FILES).join(', ')})`);
         const { default: make } = await FILES[name]();
         if (live.get(box) !== mine) return; // it has left the page, or was made again, while the file was on the way
-        mine.element = make(box, options, { signal: mine.stop.signal, say: (text) => { tell(box, text); }, engine, calm });
+        mine.element = make(box, options, { signal: mine.stop.signal, say: (text) => { tell(box, text); }, engine, calm, look });
         mine.look = look(box);
+        mine.count = ours(box).length;
         box.classList.add('is-ui');
         sight.observe(box);
     } catch (problem) { hint(box, problem); }
@@ -110,7 +113,7 @@ function release(box) {
     live.delete(box);
     news.delete(box);
     sight.unobserve(box);
-    for (const own of box.querySelectorAll(OWN)) own.remove();
+    for (const own of ours(box)) own.remove();
     box.classList.remove('is-ui');
 }
 
@@ -157,10 +160,10 @@ function start() {
     new MutationObserver((list) => {
         watch();
         for (const box of live.keys()) if (!box.isConnected) release(box);
-        for (const { target, addedNodes, removedNodes } of list) {
+        for (const { target, addedNodes } of list) {
             for (const node of addedNodes) if (node.matches && node.isConnected) find(node);
             const it = live.get(target);
-            if (it?.element && [...removedNodes].some(node => node.matches?.('.wing-own')) && !target.querySelector(OWN)) mount(target, it.options);
+            if (it && ours(target).length < it.count) mount(target, it.options);
         }
     }).observe(document, { childList: true, subtree: true });
     for (const query of [LESS, ...MEDIA]) query.addEventListener('change', recolour);
