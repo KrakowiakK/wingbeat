@@ -37,6 +37,7 @@ const custom = {};
 const grounds = new WeakMap(); // svg -> function that paints what lies under it on the page
 const signals = new WeakMap(); // svg -> { name: whether the last signal went forward }: a scene built later, or rebuilt, starts from where that signal ends
 const numbers = new WeakMap(); // svg -> { name: the number the page has set }, for the same reason
+const holds = new WeakMap(); // svg -> the second at which seek() holds it, for the same reason
 let ids = 0;
 let level = -1;
 let paused = false;
@@ -1751,6 +1752,8 @@ function dusk() {
     const left = scrolledAt + STILL - performance.now();
     evening = left > 0 ? setTimeout(dusk, left) : [...scenes.values()].some(s => s.nap(true)) && setTimeout(dusk, 250);
 }
+/** Bytes in megabytes: three digits, because a small icon takes a few thousandths. */
+const mega = bytes => +(bytes / 1048576).toPrecision(3);
 /** What a picture has inside its border and padding, in CSS pixels; shut: hidden or squeezed to nothing. */
 const frameOf = (svg) => {
     const css = getComputedStyle(svg);
@@ -1764,6 +1767,7 @@ class Scene {
     constructor(svg, far, folded) {
         this.svg = svg;
         this.id = ids += 1;
+        this.held = holds.get(svg);
         this.job = 0;
         this.spoiled = 0; // how many builds in a row the page has spoiled with a change
         this.near = false;
@@ -1971,7 +1975,7 @@ class Scene {
     async make() {
         const { svg, force } = this;
         if (scenes.get(svg) !== this) return;
-        if (!svg.isConnected) { if (this.tell) this.rest(); return; }
+        if (!svg.isConnected) { for (const s of [...scenes.values()]) if (!s.svg.isConnected) s.leave(); return; } // hidden ones too: nobody tells us when they go
         this.failed = false;
         const { css, edge: [ml, mt, mr, mb], width, height, rect, shut } = frameOf(svg);
         if (shut) { // refresh() will wait until it is visible
@@ -2327,7 +2331,7 @@ class Scene {
         const rows = this.tell ? await ask(this.tell, { do: 'cost', id: this.id }) : [];
         const sum = new Map(); // the letters of one text are one element
         rows.forEach(({ tiles, bytes }, i) => { const [n, b] = sum.get(parts[i]) || [0, 0]; sum.set(parts[i], [n + tiles, b + bytes]); });
-        return [...sum].map(([el, [tiles, bytes]]) => ({ el, move: el === this.svg ? 'whole scene' : el.closest('[data-move]')?.dataset.move || 'still', tiles: +tiles.toFixed(1), megabytes: +(bytes / 1048576).toFixed(2) }))
+        return [...sum].map(([el, [tiles, bytes]]) => ({ el, move: el === this.svg ? 'whole scene' : el.closest('[data-move]')?.dataset.move || 'still', tiles: +tiles.toFixed(1), megabytes: mega(bytes) }))
             .sort((a, b) => b.tiles - a.tiles || b.megabytes - a.megabytes);
     }
 
@@ -2367,6 +2371,16 @@ class Scene {
         if (!kept) this.tell = undefined;
         this.size = '';
         this.weight = 0;
+    }
+
+    /**
+     * The picture is no longer on the page. Nothing of ours may hold it, or it would never leave the memory, so all that waits for its return is
+     * an observer that lives as long as the picture itself.
+     */
+    leave() {
+        holds.set(this.svg, this.held);
+        this.stop();
+        new ResizeObserver(([{ target }], me) => { if (target.isConnected) { me.disconnect(); setTimeout(scan); } }).observe(this.svg);
     }
 
     stop() {
@@ -2579,8 +2593,11 @@ function hold(on) {
 }
 /** Stops the picture at the given second, also when it leaves the screen and returns; seek(svg, false) lets it go on. */
 export const seek = (svg, time = null) => {
+    if (!svg) return;
     const s = scenes.get(svg);
-    if (s) s.held = time === false ? undefined : time; // also for a scene that is yet to be built
+    const held = time === false ? undefined : time;
+    holds.set(svg, held);
+    if (s) s.held = held; // also for a scene that is yet to be built
     if (s?.tell) s.freeze(time);
     return s?.pixels;
 };
@@ -2593,7 +2610,7 @@ export async function stats(svg) {
     if (svg) return scenes.get(svg)?.cost() ?? [];
     const all = await Promise.all(painters().map(tell => ask(tell, { do: 'count' }).catch(() => ({ drawn: 0, spent: 0, bytes: 0 }))));
     const sum = (key) => all.reduce((x, c) => x + c[key], 0);
-    return { worker: crew.length > 0, drawn: sum('drawn'), ms: Math.max(0, ...all.map(c => c.spent)), megabytes: Math.round(sum('bytes') / 1048576), level, scenes: scenes.size, crew: all };
+    return { worker: crew.length > 0, drawn: sum('drawn'), ms: Math.max(0, ...all.map(c => c.spent)), megabytes: mega(sum('bytes')), level, scenes: scenes.size, crew: all };
 }
 
 // Scrolling does not stop the motion: a worker paints beside the main thread. Only scenes painted in the main thread stand still (the fallback

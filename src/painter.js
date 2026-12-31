@@ -758,7 +758,8 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     };
     const free = (s) => { s?.data?.sheet?.close?.(); s?.screen?.free(); s?.glue?.free(); };
     const extra = ({ veil, sw, sh }) => (veil ? veil.bytes + sw * sh * 8 : 0); // on a plain canvas: the map of moments and two copies of the bitmap, or the shape and its paint
-    const ready = ({ id, data: { job, engine, sheet, pieces } }) => shown(id, job, engine ? engine.size() : pieces.reduce((n, p) => n + extra(p), sheet.width * sheet.height * 4));
+    const weigh = ({ engine, sheet, pieces }) => (engine ? engine.size() : pieces.reduce((n, p) => n + extra(p), sheet.width * sheet.height * 4));
+    const ready = ({ id, data }) => shown(id, data.job, weigh(data));
     /**
      * A browser keeps as many as five full images for a canvas, even when the scene is far off screen. Such a scene (bed) gives them back and leaves
      * a thumbnail: whoever jumps straight to it sees a blurred image for a frame or two instead of an empty space.
@@ -1007,10 +1008,10 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             const s = scenes.get(id);
             if (!s?.data) return [];
             const { engine, pieces, w, h } = s.data;
-            if (!engine) return [{ sw: w, sh: h }, ...pieces].map(p => ({ tiles: Math.ceil(p.sw / 64) * Math.ceil(p.sh / 16), bytes: p.sw * p.sh * (p.fine ? 20 : 4) + extra(p) }));
+            if (!engine) return [{ sw: w, sh: h, all: weigh(s.data) }, ...pieces].map(p => ({ tiles: Math.ceil(p.sw / 64) * Math.ceil(p.sh / 16), bytes: p.sw * p.sh * (p.fine ? 20 : 4) + (p.all || extra(p)) }));
             return (s.costs ||= new Promise((done) => { const end = engine.meter(); setTimeout(() => { s.costs = null; done(end()); }, 1000); }));
         },
-        count() { return { drawn, spent, bytes: [...scenes.values()].reduce((sum, s) => sum + (s.data?.engine?.size() || 0), 0) }; },
+        count() { return { drawn, spent, bytes: [...scenes.values()].reduce((sum, { data, canvas }) => sum + (data ? weigh(data) + (data.engine ? 0 : canvas.width * canvas.height * 4) : 0), 0) }; },
     };
     // A message with a number is a question: the result of the command returns with the same number. Each one wakes the painter and makes it repaint
     // its scene, so no command has to remember about that.
