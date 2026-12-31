@@ -71,12 +71,12 @@ Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 |---|---:|
 | Ruchy | 70,2 kB |
 | … i `data-draw` | 72,8 kB |
-| … i `shape:` | 86,5 kB |
-| … i `water` | 73,6 kB |
+| … i `shape:` | 86,6 kB |
+| … i `water` | 73,7 kB |
 | … i `mesh` | 79,3 kB |
-| … i soczewka `lens` | 77,9 kB |
+| … i soczewka `lens` | 78,0 kB |
 | Wszystko | 124,3 kB |
-| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 51,3 kB |
+| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 51,4 kB |
 <!-- /numbers:size-pl -->
 
 Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na poziomie 9. Komentarze są usunięte, nazwy nie są skracane.

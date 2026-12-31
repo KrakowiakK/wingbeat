@@ -3403,6 +3403,7 @@ const TESTS = {
         const box = (attrs, inner = '') => `<g ${attrs}><rect x="150" y="150" width="20" height="20" fill="#0a5"/>${inner}</g>`;
         const mistakes = {
             'data-move="flota"': /unknown motion data-move="flota" \(known: float, sway/,
+            'data-move="constructor"': /unknown motion data-move="constructor" \(known: float, sway/, // what every object has is not a motion
             'data-move="float" data-by="much"': /data-by="much": expected a number/,
             'data-move="float" data-every="6s"': /data-every="6s": expected a number/,
             'data-move="spin" data-origin="50%"': /data-origin="50%": expected 2 numbers/,

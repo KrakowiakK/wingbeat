@@ -33,7 +33,7 @@ const masked = GECKO && (() => {
 })();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const scenes = new Map(); // svg -> scene
-const custom = {};
+const custom = { __proto__: null }; // the page's own motions; without a prototype, because data-move="constructor" is not one of them
 const grounds = new WeakMap(); // svg -> function that paints what lies under it on the page
 const signals = new WeakMap(); // svg -> { name: whether the last signal went forward }: a scene built later, or rebuilt, starts from where that signal ends
 const numbers = new WeakMap(); // svg -> { name: the number the page has set }, for the same reason

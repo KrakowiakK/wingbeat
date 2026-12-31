@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `data-move="constructor"`, `"toString"` and the like stopped the whole engine. Now they are unknown motions like any other: one warning, and the picture goes on.
 - Text on a page that asks for thinner letters (`-webkit-font-smoothing: antialiased`) no longer becomes bolder in a scene.
 - A picture taken off the page (`remove()`) is let go by itself. Until now the engine held it until the next `scan()`. When the same element comes back, its scene starts again, also without a call, and a picture stopped with `seek` stands where it stood.
 - `stats()` said 0 MB for ordinary canvases (pictures without an opaque background). It counts them now, and the smallest ones too.
