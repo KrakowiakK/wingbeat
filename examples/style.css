@@ -12,6 +12,8 @@ a { color: var(--link); text-underline-offset: .2em }
 code { font: .9em/1.5 ui-monospace, Menlo, Consolas, monospace }
 button { min-height: 2.75rem; padding: 0 1.1rem; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; font: inherit; cursor: pointer }
 button:hover { border-color: currentColor }
+/* Night and Pause above the pictures: pressed, they look pressed. */
+nav button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--page) }
 :is(a, button):focus-visible { outline: 3px solid var(--link); outline-offset: 2px }
 .picture { position: relative; margin: 1rem 0 }
 .picture svg { display: block; width: 100%; height: auto; border-radius: .75rem }
