@@ -2837,6 +2837,21 @@ const TESTS = {
             if (await b.run('report.length')) fail('the news of the failure has not come');
         }
     },
+    async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
+        const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
+        const bad = [];
+        for (const mode of ['', 'canvas']) for (const [what, code] of Object.entries(WAYS)) {
+            await start(b, dark('<rect y="40" width="20" height="20" fill="#fd0" data-move="keys" data-every="1000" data-keys="0 linear; 100 x:40000"/>').replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b);
+            await b.run("(window.built=0,document.addEventListener('motion:ready',()=>{built+=1}),api.seek(document.querySelector('svg'),5),1)"); await sleep(200);
+            const now = await b.run(`(async()=>{const svg=document.querySelector('svg'),box=svg.parentElement;${code};await null;return document.querySelectorAll('.motion-layer').length})()`); await sleep(700);
+            if (!now && !what.startsWith('only')) bad.push(`${mode} ${what}: an empty place for a moment`);
+            const state = await b.run("[document.querySelectorAll('svg.is-motion+img+canvas,svg.is-motion+canvas').length,built].join()");
+            const [spot, night] = await colors(b, [[315, 75], [30, 300]]);
+            if (state !== '1,0' || !alike(spot, YELLOW) || !alike(night, NIGHT)) bad.push(`${mode} ${what}: ${state}, ${spot}, ${night}`);
+        }
+        if (bad.length) fail(bad.join(' | '));
+        quiet(b);
+    },
     async 'stats() counts ordinary canvases too, also the smallest'(b) {
         const icon = '<svg data-motion viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M4 13l5 5L20 6" fill="none" stroke="#123" stroke-width="2" data-move="float" data-by="2"/></svg>';
         const total = async (n) => { await start(b, `<div class="box">${icon.repeat(n)}</div>`); await load(b); await staged(b, n); return (await b.run('api.stats()')).megabytes; };

@@ -1820,7 +1820,7 @@ class Scene {
             this.later();
         });
         // A sibling added or removed moves the picture too; our own layers do not.
-        const guests = new MutationObserver((list) => { if (list.some(m => [...m.addedNodes, ...m.removedNodes].some(n => !n.classList?.contains('motion-layer')))) { this.measure(); this.later(); } });
+        const guests = new MutationObserver((list) => { if (list.some(m => [...m.addedNodes, ...m.removedNodes].some(n => !n.classList?.contains('motion-layer')))) { this.follow(); this.measure(); this.later(); } });
         // A sibling that changed size (a late font) moves the picture without changing the size of the parent. When the layers are positioned from a
         // further ancestor, so does a sibling of anything on the way.
         this.measure = (bed = this.bed) => {
@@ -1945,6 +1945,14 @@ class Scene {
 
     /** The layers lie beside the SVG, so they disappear together with it only when we tell them to (display: none, remove()). */
     shows() { return this.svg.getClientRects().length ? styleOf(this.svg, 'display') : 'none'; } // same as the picture, because the place in the layout depends on it, see moor()
+
+    /** They lie in the same parent, also when the page has moved the picture, or has thrown out all that it did not know and left only its own SVG. */
+    follow() {
+        const { svg } = this;
+        if (!this.canvas || this.canvas.parentNode === svg.parentNode) return;
+        for (const el of [this.canvas, this.image]) if (el) svg.after(el);
+        if (this.ready) svg.classList.add('is-motion');
+    }
 
     /** How far the canvas lies from the picture. */
     apart() { const [a, b] = [this.canvas, this.svg].map(el => el.getBoundingClientRect()); return [a.left - b.left, a.top - b.top]; }
@@ -2437,10 +2445,11 @@ const enterAll = () => { for (const [svg, s] of scenes) { s.enter(); for (const 
 let chosen = false; // a pause switched on by the visitor
 const stopAll = () => { for (const s of [...scenes.values()]) s.stop(); };
 
-// A hidden picture does not notice that it has been taken off the page: its size was nothing before too. So we look now and then, while the page changes.
+// A hidden picture does not notice that it has been taken off the page: its size was nothing before too. And our layers may go without it. So we look now
+// and then, while the page changes. Not at once: whoever throws out every node it does not know would go round with us in circles.
 let sweep = 0;
 new MutationObserver(() => {
-    sweep ||= setTimeout(() => { sweep = 0; for (const s of scenes.values()) if (!s.svg.isConnected) s.later(); }, 200);
+    sweep ||= setTimeout(() => { sweep = 0; for (const s of scenes.values()) if (s.svg.isConnected) s.follow(); else s.later(); }, 200);
 }).observe(document, { childList: true, subtree: true });
 
 /** Finds new [data-motion] pictures and lets go of those that are gone. Called by itself at the start and after a Turbo navigation. */
