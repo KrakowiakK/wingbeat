@@ -167,6 +167,24 @@ tests({
             await t.until('a picture again', "box.querySelector('.wing-icon')&&box.classList.contains('is-ui')");
         }
     },
+    async 'a form that is reset takes along a control that only belongs to it'(t) {
+        await t.open(`<form id="settings">${HEART.replace('<input', '<input name="elements"')}</form>${HEART.replace('<input', '<input form="settings"')}${HEART}`);
+        const full = "[...document.querySelectorAll('[data-ui=heart] > .wing-own > svg')].map(s=>+s.matches('.is-on')).join()";
+        for (const i of [0, 1, 2]) await t.run(`(document.querySelectorAll('input')[${i}].click(),1)`);
+        await t.until('three hearts', `${full}==='1,1,1'`);
+        await t.run("(document.querySelector('form').reset(),1)"); await t.sleep(300);
+        if (await t.run(full) !== '0,0,1') t.fail(`the hearts after the reset: ${await t.run(full)}`);
+    },
+    async 'the announcement goes to the dialog that was opened last, wherever it stands in the page'(t) {
+        await t.open(`<dialog id="late">${COPY}</dialog><dialog id="early">${COPY}</dialog>`, { head: CLIP });
+        await t.run('(early.showModal(),late.showModal(),document.activeElement.blur(),1)');
+        await t.run("(late.querySelector('button').click(),1)"); await t.until('the announcement', 'said.length===1');
+        const home = "document.querySelector('[role=status]').parentNode.id";
+        if (await t.run(home) !== 'late') t.fail(`it was said in ${await t.run(home)}, which nobody can hear`);
+        await t.run('(late.close(),document.activeElement.blur(),1)');
+        await t.run("(early.querySelector('button').click(),1)"); await t.until('the other announcement', 'said.length===2');
+        if (await t.run(home) !== 'early') t.fail(`then in ${await t.run(home)}`);
+    },
     async 'nothing inside a node of ours is taken for an element'(t) {
         await t.open(HEART);
         await t.run(`(()=>{const own=document.createElement('div');own.className='wing-own';own.innerHTML=${JSON.stringify(HEART)};document.body.append(own);own.append(document.querySelector('label').cloneNode(true));const inner=document.createElement('b');inner.dataset.ui='dail';own.append(inner)})()`);

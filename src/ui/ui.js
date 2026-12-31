@@ -60,9 +60,11 @@ const engine = () => (core ??= import('../wingbeat.js'));
 const news = new Map(); // box -> its last words that nobody has heard yet
 let status;
 let [speaking, free] = [0, 0]; // the timer; from when on the region may change again, so that the last words are not cut short
-/** The region lies in the open modal dialog, because everything outside it is silent. Gives true when it had to be made. */
+const opened = new WeakMap(); // dialog -> its number in the order of opening
+let count = 0;
+/** The region lies in the modal dialog that was opened last, because everything outside it is silent. Gives true when it had to be made. */
 function place() {
-    const home = [...document.querySelectorAll('dialog:modal')].at(-1) ?? document.body;
+    const home = [...document.querySelectorAll('dialog:modal')].sort((a, b) => (opened.get(a) ?? 0) - (opened.get(b) ?? 0)).at(-1) ?? document.body;
     if (status?.parentNode === home) return false;
     status?.remove();
     home.insertAdjacentHTML('beforeend', '<div class="wing-status" role="status"></div>');
@@ -182,6 +184,7 @@ const page = new MutationObserver((list) => {
     for (const { target, addedNodes, attributeName: name } of list) {
         // A framework that writes the whole class takes ours along.
         if (name === 'class') { if (live.get(target)?.element && !target.matches('.is-ui')) mend(target, () => { target.classList.add('is-ui'); }); }
+        else if (name === 'open') opened.set(target, count += 1);
         else if (name && live.get(target)?.name !== target.dataset.ui) { release(target); search(target); }
         for (const node of addedNodes) if (node.matches && node.isConnected) search(node);
     }
@@ -189,10 +192,10 @@ const page = new MutationObserver((list) => {
 function start() {
     search(document);
     watch();
-    page.observe(document, { childList: true, subtree: true, attributeFilter: ['data-ui'] });
+    page.observe(document, { childList: true, subtree: true, attributeFilter: ['data-ui', 'open'] });
     for (const query of [LESS, ...MEDIA]) query.addEventListener('change', recolour);
-    // A form that was reset has its old values back only after the event.
-    document.addEventListener('reset', ({ target }) => { setTimeout(() => { for (const box of live.keys()) if (target.contains(box)) renew(box); }); });
+    // A form that was reset has its old values back only after the event. Its controls may lie outside it.
+    document.addEventListener('reset', ({ target }) => { setTimeout(() => { for (const box of live.keys()) if ([...box.querySelectorAll('input')].some(el => el.form === target)) renew(box); }); });
     // Not at once, because a bundler or a slow page may bring the styles after the script.
     setTimeout(() => { if (live.size && !getComputedStyle(root).getPropertyValue('--ui-size')) console.warn('wingbeat ui: ui.css is missing from <head>'); }, 3000);
 }
