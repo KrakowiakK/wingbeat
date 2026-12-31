@@ -79,13 +79,15 @@ export default (box, options, { signal, engine, calm }) => {
             /** A wheel with its digits under each other, plainly only the one that is seen. least: the first digit that shows. */
             const wheel = (x, digit, least) => (live ? signs.map((text_, k) => (k < least ? '' : sign(x, k, text_))).join('') : sign(x, 0, digit < least ? '' : signs[digit]));
             const tens = Math.floor(control.value / 10);
-            return (live ? `<defs><path id="${id}-brush" stroke-width="44" d="${arc(92, 1, thin / 2)}"/>
+            // The pen begins a little before the scale and ends a little after it, otherwise a pixel past its end would shift the moments of all others.
+            const skip = 100 * thin / (by + 2 * thin);
+            return (live ? `<defs><path id="${id}-brush" stroke-width="44" d="${arc(92, 1, thin)}"/>
 <linearGradient id="${id}-fade" x2="0" y2="1"><stop/><stop offset=".2" stop-color="#fff"/><stop offset=".84" stop-color="#fff"/><stop offset="1"/></linearGradient>
 <mask id="${id}-soft" maskUnits="userSpaceOnUse" x="50" y="88" width="140" height="62"><path fill="url(#${id}-fade)" d="M50 88H190V150H50z"/></mask></defs>` : '')
                 // The round start of the ring is a dot of its own: data-draw would cut it out of a closed ring like stairs.
                 + led('value', '0 alpha:0; 1; 100', at === 0 ? '' : `<path class="wing-ring wing-root" stroke="url(#${id})" d="${arc(80, 1e-4)}"/>`)
                 // One pen draws the ring and the scale, so they are one bitmap.
-                + `<g ${live ? `data-move="keys" data-lead="value" data-draw="#${id}-brush"` : ''}><g class="wing-ticks wing-done">${scale(at)}</g><path class="wing-ring" stroke="url(#${id})" d="${arc(80, at)}"/></g>`
+                + `<g ${live ? `data-move="keys" data-lead="value" data-draw="#${id}-brush" data-keys="0 draw:${skip}; 100 draw:${100 - skip}"` : ''}><g class="wing-ticks wing-done">${scale(at)}</g><path class="wing-ring" stroke="url(#${id})" d="${arc(80, at)}"/></g>`
                 + led('value', `0 turn:${from}; 100 turn:${from + by}`, '<path class="wing-hand" d="M119 8h2V27.2a3 3 0 0 1 2 2.8V50a3 3 0 0 1-6 0V30a3 3 0 0 1 2-2.8z"/>', `rotate(${from + by * at} 120 120)`)
                 + (rolls ? `<g ${live ? `mask="url(#${id}-soft)"` : ''}><g transform="translate(${120 - (unit && wide / 4)} 0)">${led('tens', `0; 10 x:${half}; 90 x:${half}; 100 x:${2 * half}`,
                     led('ones loop', `0; 100 y:${-10 * down}`, wheel(0, control.value % 10, 0), '')
