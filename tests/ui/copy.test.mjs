@@ -165,7 +165,7 @@ tests({
         for (const engine of [true, 250, 500]) {
             await t.open(COPY, { head: HEAD, engine });
             const film = await t.film(`cold-${engine}`, () => t.click('[data-ui]'), { of: '.wing-icon', spare: 30, tail: 1500 });
-            const marks = film.map(f => f.count(ACCENT));
+            const marks = film.map(f => f.count((r, g) => r - g > 40)); // its soft edges too: gliding by parts of a pixel, a stroke has fewer full ones
             const [most, first] = [Math.max(...marks), marks.findIndex((n, i) => i && n > Math.max(...marks) * .7)];
             const gone = marks.findIndex((n, i) => i > first && n < most * .45);
             if (most < 20) t.fail(`no tick (${most} px)`);
