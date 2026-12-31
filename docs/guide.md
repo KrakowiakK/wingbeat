@@ -201,13 +201,22 @@ They need a background that covers the whole picture.
 | `swarm` | points arrange themselves into one shape after another and flee from the cursor | `data-shapes="sphere galaxy ring wave #symbol"`, `data-count` (up to 40,000), `data-by` (brightness), `data-colors`, `data-around="#id"` | `sphere`, 9000, 1, 7 s per shape |
 | `fluid` | a coloured fluid, stirred by the cursor | `data-colors`, `data-by` (strength) | three colours, 1 |
 | `relief` | a picture as if carved, the light follows the cursor | `data-map="#symbol"`, `data-bump="#symbol"` (heights), `data-steep`, `data-shine`, `data-by` (ambient light), `data-colors` (light) | 1, .9, .2, warm white; without a cursor the light circles every 9 s |
+| `snowflake` | a crystal that freezes out of vapour, cell by cell | `data-every` (how long it grows), `data-kind` (`dendrite`, `star`, `fern`, `needles`), `data-colors` (from the oldest ice to the newest), `data-by` (glow, 0 = none) | 16 s, `dendrite`, blue to white, 1 |
 
 The element only marks the area; its `fill` shows without JS. `#symbol` is a `<symbol id viewBox>`. To dim an effect, put it in a group with `opacity`.
+
+**A snowflake grows once and stays.** The same `data-kind` always gives the same crystal, exactly symmetrical, whatever its size.
+
+- Its arms take 83% of the shorter side of the element; the rest is for the glow. The arms are 460 cells long, so the details show from about 400 px up.
+- It grows only while the picture is in the window or close to it, so a crystal further down the page waits for the reader. `data-delay="-3"` plants it three seconds later.
+- To let it grow again: `seek(svg, 0); seek(svg, false)`. This starts the whole picture from the beginning. Leave it out with `prefers-reduced-motion`, where the crystal is finished from the start and would stay a seed.
+- `fill="none"` leaves an empty place without JS. A simple drawing for that case, hidden with `@media (scripting: enabled)`: see `examples/snowflake.html` in the repository.
+- **Cost:** a 600 px crystal takes 1–1.3 s of one core for the whole growth (1.5–2 s on a dense screen), however long the growth lasts. With the usual 16 s that is as much per second as `mesh` or `fog` of that size, and half as much again near the end, when most of the ice freezes. A finished crystal costs nothing, and when nothing else moves, the scene sleeps. Its cells take 5 MB of memory on top of the pixels.
 
 ## A frame for phones and a pose for standing still
 
 - `data-narrow="x y width height"` on the SVG: a different `viewBox` when the picture is narrower than 760 px (back again from 780). The engine sets it, so give the height in CSS so that the page does not jump (for `560 840`: `@media (max-width: 760px) { svg { aspect-ratio: 560 / 840 } }`), and choose `preserveAspectRatio` so that the ordinary `viewBox` also keeps what matters in the frame.
-- `data-still="4.2"` on the SVG: the second at which the picture stands when it may not move from the very start. Find it with `seek`.
+- `data-still="4.2"` on the SVG: the second at which the picture stands when it may not move from the very start. Find it with `seek`. Without it this is second 0, or the moment when the `snowflake` in the picture is finished.
 - `data-still-scroll="100"` on the SVG: at what percentage of the way `scroll` stands then (0 by default). Shorten a long section in CSS too: `@media (prefers-reduced-motion: reduce) { section { height: auto } }`.
 
 ## What shows before the start
@@ -244,6 +253,7 @@ The first three links are for every picture (`data-motion="canvas"` does without
 | `mesh`, `aurora`, `fog` | `fields.js`, `effects.js` |
 | `swarm` | `fields.js`, `swarm.js` |
 | `fluid` | `fields.js`, `fluid.js` |
+| `snowflake` | `fields.js`, `snowflake.js` |
 | `water`, `globe`, `relief` | `water.js`, `globe.js`, `relief.js` |
 | `data-draw` | `draw.js` |
 

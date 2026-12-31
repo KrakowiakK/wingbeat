@@ -1182,6 +1182,265 @@ void relief(const u32 *src, const int8_t *normal, const u8 *cells, i32 w, i32 h,
     #undef Q
 }
 
+// ---------- the snowflake: a crystal that grows cell by cell ----------
+/*
+ * A simplified model of Gravner and Griffeath, in whole numbers, on a hexagonal grid. Vapour spreads: every cell becomes the mean of its six
+ * neighbours and of itself counted twice, and ice throws it back. A cell beside ice gathers its vapour as mass. When there is enough of it, the cell
+ * freezes, and with more ice around less is enough; otherwise a part of the mass melts back into vapour. Nothing here is random, and the rounding
+ * takes turns, so the same step always gives the same crystal and the symmetry is exact.
+ *
+ * That is why one twelfth is enough: the cells 0 <= y <= x counted from the centre. The others are its turns and reflections. The colour of a cell is
+ * computed when it freezes, when ice comes to its neighbours, and a few times while it cools down; after that nobody touches it.
+ */
+#define L(p) wasm_v128_load(p)
+#define F(v) wasm_f32x4_splat(v)
+#define SUM wasm_i16x8_add
+#define EVERY(v) wasm_i16x8_splat((i16)(v))
+#define ICE 8192   // the vapour never has more than 1023
+#define LINE 544   // a row of the wedge; eight cells to spare on the left
+#define CELLS (LINE * 260)
+#define CELL(x, y) ((y) * LINE + 8 + (x))
+#define MOST 24000 // the largest crystal has 23,018 cells of ice in its wedge
+#define ARM 462    // and its arms have 460 cells
+#define SPAN (2 * ARM + 2)
+#define AGES 6
+/** Everything a crystal needs. JS gives the place, see flake(), and never looks inside. */
+typedef struct {
+    u32 look[SPAN * SPAN];     // the colours of the whole crystal, 0 = no ice
+    v128_t limit, melt;        // for 0, 1, 2, 3 and more neighbours of ice: the mass that freezes, and the part of it that melts
+    i32 rho, steps, count;     // the vapour at the start; steps made; cells of ice in list
+    i32 done, lit, tail[AGES]; // how much of the list has its colours, how much shines, and how much has passed each stage of cooling
+    i32 reach[260];            // the last cell in every row where the vapour is no longer the same as at the start
+    uint16_t wet[2][CELLS], mass[CELLS]; // vapour or ICE, in turns; the mass gathered beside ice, which stays when it freezes
+    uint16_t born[CELLS], tall[CELLS];   // in which step the cell froze (0 = it has not); how high it stands
+    u8 note[CELLS];
+    i32 list[MOST], work[2][MOST];       // the ice in the order of freezing
+} Flake;
+i32 flake(void) { return sizeof(Flake); }
+/** A single frozen cell in even vapour. t1, t2, t3: how much mass freezes beside one, two and three cells of ice; beside more it freezes at once. */
+void plant(Flake *f, i32 rho, i32 t1, i32 t2, i32 t3, i32 mu) {
+    __builtin_memset(f, 0, sizeof(Flake));
+    f->limit = wasm_i16x8_make(32767, t1, t2, t3, 0, 0, 0, 0);
+    f->melt = wasm_i16x8_make(32767, mu, mu, mu, mu, mu, mu, mu);
+    f->rho = rho;
+    for (i32 i = 0; i < CELLS; i++) f->wet[0][i] = f->wet[1][i] = rho;
+    for (i32 y = 1; y < 260; y++) f->reach[y] = -1;
+    f->wet[0][CELL(0, 0)] = ICE; f->mass[CELL(0, 0)] = t3;
+}
+/** One step of a row, eight cells at a time. up: the row above. */
+static void step_row(const Flake *f, const uint16_t *p, const uint16_t *up, const uint16_t *end, uint16_t *out, uint16_t *mass, v128_t round) {
+    for (; p < end; p += 8, up += 8, out += 8, mass += 8) {
+        const v128_t here = L(p);
+        // Ice counts as 8192, so the thirteenth bit upwards counts the neighbours that are ice. Seven of them would give 65536: we stop a little below.
+        const v128_t sum = wasm_u16x8_add_sat(SUM(SUM(here, L(p + 1)), SUM(L(p + LINE - 1), L(p + LINE))), SUM(SUM(here, L(p - 1)), SUM(L(up), L(up + 1))));
+        if (!wasm_v128_any_true(wasm_v128_and(sum, EVERY(0xE000)))) { wasm_v128_store(out, wasm_u16x8_shr(SUM(sum, round), 3)); continue; }
+        const v128_t frozen = wasm_i16x8_eq(here, EVERY(ICE)), near = wasm_u16x8_shr(sum, 13), pick = SUM(wasm_i16x8_mul(near, EVERY(0x0202)), EVERY(0x0100));
+        const v128_t vapour = wasm_u16x8_shr(SUM(SUM(wasm_v128_and(sum, EVERY(8191)), round), wasm_i16x8_mul(here, near)), 3);
+        const v128_t all = SUM(L(mass), wasm_v128_andnot(vapour, frozen));
+        const v128_t solid = wasm_v128_or(wasm_i16x8_ge(all, wasm_i8x16_swizzle(f->limit, pick)), frozen);
+        const v128_t thaw = wasm_v128_andnot(Q15(all, wasm_i8x16_swizzle(f->melt, pick)), solid);
+        wasm_v128_store(mass, wasm_i16x8_sub(all, thaw));
+        wasm_v128_store(out, wasm_v128_bitselect(EVERY(ICE), thaw, solid));
+    }
+}
+/** Grows up to the given step, a multiple of eight, and lists the new ice. Returns the number of its cells. */
+i32 grow(Flake *f, i32 goal) {
+    static const u8 rounds[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };
+    while (f->steps < goal) {
+        for (i32 s = 0; s < 8; s++) {
+            const uint16_t *a = f->wet[s & 1]; uint16_t *b = f->wet[~s & 1];
+            for (i32 y = 0, above = -1, to = 0; y < 256 && to >= y - 1; y++) {
+                const i32 was = f->reach[y];
+                uint16_t *o = b + CELL(0, y);
+                to = MAX(MAX(above, was), f->reach[y + 1]) + 1; above = was;
+                if (to >= y) { // the row above the axis of an arm is a reflection of the one below it
+                    step_row(f, a + CELL(y, y), a + (y ? CELL(y, y - 1) : CELL(-1, 1)), a + CELL(to, y) + 1, o + y, f->mass + CELL(y, y), EVERY(rounds[s]));
+                    while (to > was && o[to] == f->rho) to--;
+                    f->reach[y] = to;
+                }
+                // A reflection in the diagonal: two cells to the left of the wedge.
+                if (y > 0) o[y - 1] = o[y - LINE];
+                if (y > 1) o[y - 2] = o[y - 2 * LINE];
+            }
+        }
+        f->steps += 8;
+        for (i32 y = 0; f->reach[y] >= y; y++) for (i32 x = y; x <= f->reach[y]; x += 8) {
+            const i32 c = CELL(x, y);
+            u32 bits = wasm_i16x8_bitmask(wasm_v128_and(wasm_i16x8_eq(L(f->wet[0] + c), EVERY(ICE)), wasm_i16x8_eq(L(f->born + c), EVERY(0))));
+            for (; bits; bits &= bits - 1) { const i32 q = c + __builtin_ctz(bits); f->born[q] = f->steps; f->list[f->count++] = q; }
+        }
+    }
+    return f->count;
+}
+// The twelve images of the wedge: cell (x, y) lands in (x·a + y·b, x·c + y·d). On the image the rows lie √3/2 apart, each half a cell further right.
+static const signed char twelve[12][4] = { { 1, 0, 0, 1 }, { 0, -1, 1, 1 }, { -1, -1, 1, 0 }, { -1, 0, 0, -1 }, { 0, 1, -1, -1 }, { 1, 1, -1, 0 }, { 0, 1, 1, 0 }, { -1, 0, 1, 1 }, { -1, -1, 0, 1 }, { 0, -1, -1, 0 }, { 1, 0, -1, -1 }, { 1, 1, 0, -1 } };
+#define ROW_APART .8660254f
+#define IMAGES(t, x, y, u, v) for (i32 t = 0, u, v; t < 12 && (u = (x) * twelve[t][0] + (y) * twelve[t][1], v = (x) * twelve[t][2] + (y) * twelve[t][3], 1); t++)
+#define SPOT_OF(c) const i32 y = (c) / LINE, x = (c) % LINE - 8;
+/** The six neighbours of a cell and the twelve one further, after the cell itself. A cell outside the wedge is found by its image inside. */
+static const signed char around[19][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { 0, -1 }, { 1, -1 }, { 2, 0 }, { 1, 1 }, { 0, 2 }, { -1, 2 }, { -2, 2 }, { -2, 1 }, { -2, 0 }, { -1, -1 }, { 0, -2 }, { 1, -2 }, { 2, -2 }, { 2, -1 } };
+static __attribute__((noinline)) i32 beside(i32 x, i32 y, i32 k) {
+    x += around[k][0]; y += around[k][1];
+    if (y < 0 || y > x) { // of the three coordinates that add up to zero the largest one goes, and the others tell the place
+        const i32 a = x < 0 ? -x : x, b = y < 0 ? -y : y, c = x + y < 0 ? -x - y : x + y, low = MIN(a, MIN(b, c));
+        x = MAX(a, MAX(b, c)) - low; y = low;
+        if (y > x) { const i32 t = x; x = y; y = t; }
+    }
+    return CELL(x, y);
+}
+/** Fresh ice shines and cools down: at these ages, in steps, it has only so much of the light left. */
+static const i32 ages[AGES] = { 48, 120, 220, 360, 540, 780 };
+static const float heat[AGES + 1] = { .8f, .56f, .38f, .25f, .14f, .06f, 0 };
+/**
+ * Colours the cells that look different than in the previous call: new ice, its neighbours and whatever has just cooled. tones: shades colours, from
+ * the oldest ice to the newest, within so many steps. stale: marks the 16×16 fields of the bitmap that they touch; there the crystal has its middle in
+ * (cx, cy) and scale pixels per cell.
+ */
+void colour(Flake *f, i32 now, i32 total, const float *tones, i32 shades, float cx, float cy, float scale, u8 *stale, i32 across) {
+    i32 *high = f->work[0], *paint = f->work[1], h = 0, n = 0;
+    // The height depends on neighbours up to two cells away, and the light on the heights of the nearest.
+    for (; f->done < f->count; f->done++) {
+        SPOT_OF(f->list[f->done])
+        for (i32 k = 0; k < 19; k++) { const i32 c = beside(x, y, k); if (f->born[c] && !(f->note[c] & 1)) { f->note[c] |= 1; high[h++] = c; } }
+    }
+    #define REPAINT(c) if (!(f->note[c] & 2)) { f->note[c] |= 2; paint[n++] = c; }
+    for (i32 i = 0; i < h; i++) {
+        const i32 c = high[i]; SPOT_OF(c)
+        i32 ice = 0;
+        for (i32 k = 1; k < 19; k++) if (f->born[beside(x, y, k)]) ice += k < 7 ? 2 : 1;
+        // A bevel at the edge, and fine veins where more mass has gathered.
+        f->tall[c] = 1000 + 5200 * ice / 24 + 2600 * MIN(1.f, MAX(0.f, (f->mass[c] - 1200) / 1125.f));
+        for (i32 k = 0; k < 7; k++) { const i32 q = beside(x, y, k); if (f->born[q]) REPAINT(q) }
+        f->note[c] &= ~1;
+    }
+    for (i32 k = 0; k < AGES; k++) for (; f->tail[k] < f->count && f->born[f->list[f->tail[k]]] + ages[k] <= now; f->tail[k]++) { const i32 c = f->list[f->tail[k]]; REPAINT(c) }
+    float lean[12][4]; // how each image turns a slope
+    for (i32 t = 0; t < 12; t++) {
+        const signed char *m = twelve[t]; const float a = m[0] + .5f * m[2], c = ROW_APART * m[2];
+        lean[t][0] = a; lean[t][1] = (m[1] + .5f * m[3] - .5f * a) / ROW_APART; lean[t][2] = c; lean[t][3] = (ROW_APART * m[3] - .5f * c) / ROW_APART;
+    }
+    const v128_t one = hold(F(1)), sky = hold(wasm_f32x4_const(.24f, .34f, .5f, 1)), key = hold(wasm_f32x4_const(.1936f, .2112f, .22f, 0)), rim = hold(wasm_f32x4_const(.187f, .165f, .5225f, 0));
+    for (i32 i = 0; i < n; i++) {
+        const i32 c = paint[i], born = f->born[c]; SPOT_OF(c)
+        f->note[c] = 0;
+        // Older ice stands higher, so every branch has a ridge along the line it grew from.
+        #define RISE(k) ({ const i32 q = beside(x, y, k); f->born[q] ? f->tall[q] + (born - f->born[q]) * 5.5f : 0.f; })
+        const float p = RISE(1) - RISE(4), q = RISE(2) - RISE(5), r = RISE(3) - RISE(6);
+        const float dx = (p + (q - r) * .5f) / 3000, dy = (q + r) * (ROW_APART / 3000), flat = 1 / __builtin_sqrtf(1 + dx * dx + dy * dy);
+        i32 stage = 0; while (stage < AGES && born + ages[stage] <= now) stage++;
+        const float place = (float)born / total * (shades - 1); const i32 tone = MIN(shades - 2, (i32)place);
+        const v128_t base = PLUS(wasm_v128_load(tones + tone * 4), MUL(LESS(wasm_v128_load(tones + tone * 4 + 4), wasm_v128_load(tones + tone * 4)), F(place - tone))), hot = F(heat[stage]);
+        IMAGES(t, x, y, u, v) {
+            const float nx = -(lean[t][0] * dx + lean[t][1] * dy) * flat, ny = -(lean[t][2] * dx + lean[t][3] * dy) * flat;
+            // One light from the upper left, with a glint, and a violet one from the lower right.
+            const float a = MAX(0.f, nx * -.507f + ny * -.6453f + flat * .5715f), b = MAX(0.f, nx * .7675f + ny * .5628f + flat * .307f);
+            float g = a * a; g *= g; g *= g; g *= g;
+            v128_t light = PLUS(PLUS(MUL(base, PLUS(sky, F(.95f * a))), MUL(key, F(a * a))), PLUS(MUL(rim, F(b * b)), F(.85f * g)));
+            light = PLUS(light, MUL(LESS(one, light), hot));
+            v128_t px = wasm_i32x4_trunc_sat_f32x4(PLUS(MUL(wasm_f32x4_max(F(0), wasm_f32x4_min(one, light)), F(255)), F(.5f)));
+            px = wasm_u8x16_narrow_i16x8(wasm_i16x8_narrow_i32x4(px, px), px);
+            f->look[(ARM + v) * SPAN + ARM + u] = (u32)wasm_i32x4_extract_lane(px, 0) | 0xff000000;
+            const float sx = cx + (u + v * .5f) * scale, sy = cy + v * ROW_APART * scale;
+            // It reaches as far as its neighbours.
+            for (i32 j = (i32)(sy - scale) >> 4; j <= (i32)(sy + scale) >> 4; j++) for (i32 k = (i32)(sx - scale) >> 4; k <= (i32)(sx + scale) >> 4; k++) stale[j * across + k] = 1;
+        }
+    }
+}
+/**
+ * Paints the stale fields of the bitmap, a w × h one with a transparent margin of 1 px. fine × fine samples in every pixel, each a mix of the three
+ * nearest cells, so the edges are smooth however small or large the cells are; with large ones crisp makes them about a pixel wide. mask: marks the
+ * tiles of the image under them, when the bitmap stands at X, Y (1/256 of a pixel). Returns how many fields have something for the first time.
+ */
+i32 etch(const Flake *f, u32 *bitmap, i32 w, i32 h, float cx, float cy, float scale, i32 fine, float crisp, u8 *stale, u8 *held, u8 *mask, i32 cols, i32 rows, i32 X, i32 Y) {
+    const i32 across = (w + 15) >> 4; i32 fresh = 0;
+    const float step = 1 / scale, share = 1.f / (fine * fine * 256);
+    const i32 hop = (i32)(step / fine * 65536);
+    for (i32 k = 0; k < across * ((h + 15) >> 4); k++) if (stale[k]) {
+        const i32 x0 = k % across * 16, y0 = k / across * 16;
+        stale[k] = 0; fresh += !held[k]; held[k] = 1;
+        for (i32 r = MAX(0, (Y >> 8) + y0) >> 4; r < rows && r <= ((Y >> 8) + y0 + 16) >> 4; r++) for (i32 c = MAX(0, (X >> 8) + x0) >> 6; c < cols && c <= ((X >> 8) + x0 + 16) >> 6; c++) mask[r * cols + c] = 1;
+        for (i32 y = MAX(1, y0); y < MIN(h - 1, y0 + 16); y++) for (i32 x = MAX(1, x0); x < MIN(w - 1, x0 + 16); x++) {
+            v128_t rg = wasm_i32x4_splat(0), ba = rg;
+            for (i32 j = 0; j < fine; j++) {
+                const float v = (y + (j + .5f) / fine - cy) * step / ROW_APART + ARM; const i32 line = (i32)v;
+                if (v < 0 || line > SPAN - 2) continue;
+                // Between four cells lie two triangles: the corners of one are (0,0) (1,0) (0,1), and of the other (1,1) (1,0) (0,1). The shares of the
+                // cells, 16 bits each, go evenly to the right within a triangle.
+                const uint64_t d = (uint64_t)((v - line) * 256), first = 256 - d | d << 32, second = (256 - d) << 16 | 256ull << 32 | (d - 256) << 48;
+                i32 q = (i32)(((x + .5f / fine - cx) * step - (v - ARM) * .5f + ARM) * 65536);
+                for (i32 i = 0; i < fine; i++, q += hop) {
+                    if ((u32)(q >> 16) > SPAN - 2) continue;
+                    const u32 *at = f->look + line * SPAN + (q >> 16);
+                    const v128_t four = wasm_v128_load64_lane(at + SPAN, wasm_v128_load64_zero(at), 1);
+                    if (!wasm_v128_any_true(four)) continue;
+                    const uint64_t e = q >> 8 & 255; const v128_t shares = wasm_i64x2_splat(e + d < 256 ? first + e * 0xffff : second + e * 0xffff00000000ull);
+                    const v128_t apart = wasm_i8x16_shuffle(four, four, 0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15);
+                    rg = wasm_i32x4_add(rg, wasm_i32x4_dot_i16x8(wasm_u16x8_extend_low_u8x16(apart), shares));
+                    ba = wasm_i32x4_add(ba, wasm_i32x4_dot_i16x8(wasm_u16x8_extend_high_u8x16(apart), shares));
+                }
+            }
+            const v128_t sum = wasm_i32x4_add(wasm_i32x4_shuffle(rg, ba, 0, 2, 4, 6), wasm_i32x4_shuffle(rg, ba, 1, 3, 5, 7));
+            u32 px = wasm_i32x4_extract_lane(sum, 3);
+            if (px) {
+                float k = share;
+                if (crisp > 1) { const float alpha = px * share / 255; k *= MAX(0.f, MIN(1.f, (alpha - .5f) * crisp + .5f)) / alpha; }
+                const v128_t c = wasm_i32x4_trunc_sat_f32x4(PLUS(MUL(wasm_f32x4_convert_i32x4(sum), F(k)), F(.5f)));
+                px = wasm_i32x4_extract_lane(wasm_u8x16_narrow_i16x8(wasm_i16x8_narrow_i32x4(c, c), c), 0);
+            }
+            bitmap[y * w + x] = px;
+        }
+    }
+    return fresh;
+}
+/** The runs of the bitmap's rows (see map_runs) from the fields that have something. A row takes samples from the one above too, and a pixel from its left. */
+void ribs(const u8 *held, i32 w, i32 h, i32 *first, Run *out) {
+    const i32 across = (w + 15) >> 4; i32 n = 0;
+    for (i32 y = 0; y < h; y++) {
+        const u8 *a = held + (y >> 4) * across, *b = held + (MAX(0, y - 1) >> 4) * across;
+        first[y] = n;
+        for (i32 k = 0; k < across; k++) if (a[k] | b[k]) {
+            const i32 from = MAX(1, k * 16);
+            while (k < across && a[k] | b[k]) k++;
+            out[n++] = (Run){ from, MIN(w, k * 16 + 1), 0, 0, 0 };
+        }
+    }
+    first[h] = n;
+}
+/**
+ * The light of the crystal on a coarse grid, w × h points: (cx, cy) is its middle and scale the points per cell. lamp gathers what every cell gives for
+ * good (near), and out gets that together with what fresh ice adds until it cools down (far).
+ */
+void shine(Flake *f, i32 now, v128_t *lamp, v128_t *out, i32 w, i32 h, float cx, float cy, float scale, const v128_t *near, const v128_t *far) {
+    for (i32 fresh = 0; fresh < 2; fresh++) {
+        v128_t *to = fresh ? out : lamp;
+        if (fresh) __builtin_memcpy(out, lamp, w * h * 16);
+        for (i32 i = fresh ? f->tail[AGES - 1] : f->lit; i < f->count; i++) {
+            const i32 c = f->list[i]; SPOT_OF(c)
+            const v128_t light = fresh ? MUL(*far, F(MAX(0.f, 1 - (float)(now - f->born[c]) / ages[AGES - 1]))) : *near;
+            IMAGES(t, x, y, u, v) {
+                const float px = cx + (u + v * .5f) * scale, py = cy + v * ROW_APART * scale; const i32 a = (i32)px, b = (i32)py;
+                v128_t *at = to + b * w + a;
+                const v128_t right = MUL(light, F(px - a)), left = LESS(light, right), low = F(py - b);
+                #define DROP(at, l, k) at = PLUS(at, MUL(l, k));
+                DROP(at[0], left, LESS(F(1), low)) DROP(at[1], right, LESS(F(1), low)) DROP(at[w], left, low) DROP(at[w + 1], right, low)
+            }
+        }
+    }
+    f->lit = f->count;
+}
+/** Lays a grid of light, w × h points, on another one, W × H, moved by (x, y) points and dimmed. */
+void drift(const v128_t *g, i32 w, i32 h, v128_t *out, i32 wide, i32 high, float x, float y, float light) {
+    const i32 a = (i32)__builtin_floorf(x), b = (i32)__builtin_floorf(y);
+    const float p = x - a, q = y - b, part[4] = { (1 - p) * (1 - q) * light, p * (1 - q) * light, (1 - p) * q * light, p * q * light };
+    __builtin_memset(out, 0, wide * high * 16);
+    for (i32 k = 0; k < 4; k++) for (i32 j = MAX(0, -b - (k >> 1)); j < MIN(h, high - b - (k >> 1)); j++) for (i32 i = MAX(0, -a - (k & 1)); i < MIN(w, wide - a - (k & 1)); i++) {
+        v128_t *to = out + (j + b + (k >> 1)) * wide + i + a + (k & 1);
+        *to = PLUS(*to, MUL(g[j * w + i], F(part[k])));
+    }
+}
+#undef F
+#undef L
+
 // ---------- the fluid: Stam's stable solver on a small grid ----------
 // field: a v128 per cell (dye rgb + spare); vel: vx, vy in two float arrays with a border
 #define L(p) wasm_v128_load(p)

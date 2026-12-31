@@ -159,7 +159,7 @@ TESTS['the sizes in the README: a page downloads exactly the files counted there
         '… and `data-draw`': [paper + line],
         '… and `water`': [paper + move('water')],
         '… and `mesh`': [move('mesh')],
-        Everything: [`<symbol id="map" viewBox="0 0 2 1"><rect width="2" height="1"/></symbol>${paper}${line}${['aurora', 'fog', 'water', 'swarm', 'fluid'].map(kind => move(kind)).join('')}${move('globe', 'data-map="#map"')}${move('relief', 'data-map="#map"')}`],
+        Everything: [`<symbol id="map" viewBox="0 0 2 1"><rect width="2" height="1"/></symbol>${paper}${line}${['aurora', 'fog', 'water', 'swarm', 'fluid', 'snowflake'].map(kind => move(kind)).join('')}${move('globe', 'data-map="#map"')}${move('relief', 'data-map="#map"')}`],
         'Motions, when every picture has `data-motion="canvas"`': [paper + move('float'), move('float')],
     };
     for (const { name, files } of JSON.parse(read('docs/sizes.json')).pages) for (const inside of PICTURES[name] ?? fail(`no picture for "${name}"`)) {

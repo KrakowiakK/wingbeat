@@ -120,7 +120,7 @@ export const MOVES = {
     cue: keyed,
     scroll: (n) => { const at = keyed(n); return (to, look) => { const p = at(to); p.still = look.still; return p; }; },
 };
-export const PERIOD = { wave: 5, aurora: 6, fog: 6, mesh: 12, water: 5, globe: 40, swarm: 7, fluid: 6, relief: 9, float: 6, sway: 6, spin: 20, pulse: 2.6, glow: 3, blink: 5.4, orbit: 9, path: 14, follow: 1, particles: 6, burst: 1, cue: .6, frames: 1 };
+export const PERIOD = { wave: 5, aurora: 6, fog: 6, mesh: 12, water: 5, globe: 40, swarm: 7, fluid: 6, relief: 9, snowflake: 16, float: 6, sway: 6, spin: 20, pulse: 2.6, glow: 3, blink: 5.4, orbit: 9, path: 14, follow: 1, particles: 6, burst: 1, cue: .6, frames: 1 };
 
 export const hash = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 /**
@@ -328,7 +328,7 @@ function paint(scene, dt = 0, exact = false, half = false) {
             p.faded = nodes[p.node]?.alpha === 0 ? (p.faded || 0) + 1 : 0;
             p.gone = p.faded > 12;
         }
-        if (look.still) until = Math.min(until, p.fx && !p.gone ? 0 : nodes[p.node]?.until ?? Infinity);
+        if (look.still) until = Math.min(until, p.fx && !p.gone && !p.idle ? 0 : nodes[p.node]?.until ?? Infinity);
     }
     scene.until = until;
     if (screen) screen.fresh = rolling;
@@ -973,6 +973,7 @@ const families = {
     swarm: ['fields', 'swarm'],
     fluid: ['fields', 'fluid'],
     relief: ['relief'],
+    snowflake: ['fields', 'snowflake'],
 };
 export const EFFECTS = Object.keys(families);
 export const extras = (kinds, draw) => {

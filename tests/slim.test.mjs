@@ -61,7 +61,7 @@ test('the engine keeps its kernels and loses its comments', () => {
         assert.ok(slim(`${code}; tail // goes`).endsWith(';tail'), `${file}: something is unclear, so the whole file keeps its comments`);
         assert.ok(slim(slim(code)) === slim(code), `${file}: slimming twice changes something`);
     }
-    assert.equal(kernels, 8);
+    assert.equal(kernels, 9);
 });
 
 test('styles lose only whole lines', () => {

@@ -16,7 +16,7 @@ When a shape moves in an SVG, the browser draws the area it touches from scratch
 
 1. **It divides the picture** into a still background and moving pieces, and draws each of them once, to a bitmap, at the final resolution. Filters and gradients are free after that.
 2. **It paints only what has changed enough to be seen**, in tiles of 64×16 px, to an opaque canvas, with a kernel in WebAssembly SIMD.
-3. **It sleeps when nothing changes:** in the pauses of `path`, `blink` and `frames`, during stops in keyframes, after a `cue`. A signal, a state, the cursor and scrolling wake it up. A gaze needs almost 2 s to reach its target, so in a scene that otherwise stands still `data-glance` keeps the painter awake for 60–70% of the time instead of 5%: use it where something moves all the time anyway.
+3. **It sleeps when nothing changes:** in the pauses of `path`, `blink` and `frames`, during stops in keyframes, after a `cue`, beside a snowflake that has finished growing. A signal, a state, the cursor and scrolling wake it up. A gaze needs almost 2 s to reach its target, so in a scene that otherwise stands still `data-glance` keeps the painter awake for 60–70% of the time instead of 5%: use it where something moves all the time anyway.
 4. **It paints in workers**, four at most, so the scripts of the page do not stop it. It builds scenes on the main thread, before anybody reaches them, in portions of about 8 ms, so the page can answer in the meantime, also on an old computer. If you change a picture while it is being built, call `refresh(svg)`, as after any other change.
 5. **It stands still when nobody sees the page** (a hidden tab, a page put away after a click on "back"). After the return the motion goes on from the same moment, and a pause stays a pause.
 
@@ -70,10 +70,11 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `fluid.js` | 6,775 | 2,882 |
 | `globe.js` | 5,932 | 2,859 |
 | `motion.css` | 974 | 416 |
-| `motion.js` | 100,823 | 36,591 |
-| `painter.js` | 29,714 | 11,942 |
-| `pixels.js` | 46,412 | 18,452 |
+| `motion.js` | 101,123 | 36,711 |
+| `painter.js` | 29,769 | 11,965 |
+| `pixels.js` | 46,418 | 18,465 |
 | `relief.js` | 11,943 | 5,453 |
+| `snowflake.js` | 12,644 | 6,285 |
 | `style.js` | 1,260 | 550 |
 | `swarm.js` | 14,239 | 5,121 |
 | `water.js` | 7,745 | 3,340 |
@@ -94,12 +95,12 @@ Measured on `dist` by `npm run numbers`, each file compressed separately. `motio
 
 `motion.js` divides the SVG and runs the queue, `painter.js` takes care of the clock and the motions, `pixels.js` blends pixels. `extras` in `painter.js` chooses the additional files:
 
-- `fields.js` prepares a grid and enlarges fields. `effects.js` (keyframes of `aurora`, `fog` and `mesh`), `swarm.js` and `fluid.js` use it.
+- `fields.js` prepares a grid and enlarges fields. `effects.js` (keyframes of `aurora`, `fog` and `mesh`), `swarm.js`, `fluid.js` and `snowflake.js` use it.
 - `water.js`, `globe.js`, `relief.js` and `draw.js` (the `data-draw` attribute) stand alone.
 
 Add a new file to `modules` in `motion.js` and to `families` in `painter.js`, after the files it depends on. A worker has no import map, so the main thread resolves the addresses through `urlOf`, both in advance (`warm`) and when a scene is built. The files of a scene are downloaded in parallel. `wingbeat.js` names `painter.js` only so that it comes together with `motion.js`. It cannot do the same for `pixels.js`: a static import would download it also where no picture needs it, and the code of a module runs only after all its static imports have arrived. A page that wants it sooner uses [hints](guide.md#a-faster-first-frame). The painter calls `createEffects` in the order of the list and adds the blocks in the order of the picture.
 
-`kernel/build.sh` compiles `kernel.c` once. The linker picks the functions of each kernel, and `embed.py` checks where the stack ends and writes the result into the JS files. All the kernels of a scene see the same memory. The first 64 KiB hold the shared parameters of the image, the sine table, and the separate data and stacks of the kernels. JS allocates buffers from byte 65536 on. Only `pixels.js` sets the image and the clip (`target`, `clip`) and exposes the shared functions, among them `merge`, `both`, `settle` and `premultiply`.
+`kernel/build.sh` compiles `kernel.c` once. The linker picks the functions of each kernel, and `embed.py` checks where the stack ends and writes the result into the JS files. All the kernels of a scene see the same memory. The first 68 KiB hold the shared parameters of the image, the sine table, and the separate data and stacks of the kernels. JS allocates buffers from byte 69632 on (`top` in `pixels.js`): a new kernel takes its place there and moves that limit. Only `pixels.js` sets the image and the clip (`target`, `clip`) and exposes the shared functions, among them `merge`, `both`, `settle` and `premultiply`.
 
 `npm run build` writes `dist`: `tools/slim.mjs` removes comments and unneeded spaces and keeps every name. It is deliberately not a minifier. Do not divide anything right after `}` or at the start of a line, and use ASCII letters in names: the script would not be certain what it sees, so it would refuse the file.
 

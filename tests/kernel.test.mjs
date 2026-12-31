@@ -27,7 +27,7 @@ const real = (a, b) => a + rnd() * (b - a);
 const memory = new WebAssembly.Memory({ initial: 800 });
 // All kernels on one memory. Every function comes from one file.
 const K = {};
-for (const name of ['pixels', 'fields', 'effects', 'swarm', 'fluid', 'water', 'globe', 'relief']) {
+for (const name of ['pixels', 'fields', 'effects', 'swarm', 'fluid', 'water', 'globe', 'relief', 'snowflake']) {
     const { instance } = await WebAssembly.instantiate(kernel(name + '.js'), { env: { memory } });
     for (const [key, fn] of Object.entries(instance.exports)) {
         if (key in K) throw new Error(`${name}: repeated function ${key}`);
@@ -37,7 +37,7 @@ for (const name of ['pixels', 'fields', 'effects', 'swarm', 'fluid', 'water', 'g
 const bytes = new Uint8Array(memory.buffer);
 const GUARD = 4096;
 const zones = [];
-let top = 65536;
+let top = 69632;
 // Every buffer has a guard of 0xA5 on both sides. Past the end there are 64 B to spare for a vector reaching beyond the last element, as in the
 // engine's alloc().
 const alloc = (n) => { const at = (top + GUARD + 15) & ~15; bytes.fill(0xa5, top, at); top = at + n + 64; bytes.fill(0, at + n, top); zones.push([at - GUARD, at], [top, top + GUARD]); bytes.fill(0xa5, top, top + GUARD); top += GUARD; return at; };
@@ -48,7 +48,7 @@ const f32 = (at, n) => new Float32Array(memory.buffer, at, n);
 const i32 = (at, n) => new Int32Array(memory.buffer, at, n);
 const u8 = (at, n) => new Uint8Array(memory.buffer, at, n);
 const floats = (v) => { const at = alloc(v.length * 4); f32(at, v.length).set(v); return at; };
-const reset = () => { zones.length = 0; top = 65536; };
+const reset = () => { zones.length = 0; top = 69632; };
 
 const TABLE = Array.from({ length: 1025 }, (_, i) => Math.sin(i / 1024 * 2 * Math.PI));
 let W; let H; let fb; let back; let cols; let rows; let tiles;
@@ -561,6 +561,133 @@ const CASES = {
         a.forEach((v, i) => { const k = (Math.floor(i / W) >> 4) * cols + (i % W >> 6); real_[k] = Math.max(real_[k], far(v, b[i])); });
         real_.forEach((v, k) => { worst.sweep = Math.max(worst.sweep || 0, v - told[k]); if (v > told[k] * 1.15 + 3) throw new Error(`tile ${k}: the light changed by ${v}, estimate ${told[k].toFixed(2)} (step ${step.toFixed(1)} px)`); });
     },
+    // The crystal against the plainest program there is: a whole hexagonal grid, one cell after another. Its shape shows in the colours.
+    snowflake() {
+        const [rho, t1, t2, t3, mu] = rnd() < .5 ? pick(KINDS) : [int(900, 1023), int(1500, 4000), int(1500, 4000), int(500, 2000), int(0, 6000)];
+        const [f, size, ice] = [alloc(K.flake()), 260, 8192];
+        const steps = 8 * int(1, 45);
+        const beside = [1, -1, size, -size, size - 1, 1 - size];
+        let [wet, next] = [new Int32Array(size * size).fill(rho), new Int32Array(size * size).fill(rho)];
+        const mass = new Int32Array(size * size);
+        const middle = size * size / 2 + size / 2;
+        wet[middle] = ice;
+        for (let step = 0, reach = 2; step < steps; step += 1, reach = Math.min(size / 2 - 1, reach + 1)) {
+            const round = [0, 4, 2, 6, 1, 5, 3, 7][step % 8];
+            for (let y = -reach; y <= reach; y += 1) for (let x = Math.max(-reach, -reach - y); x <= Math.min(reach, reach - y); x += 1) {
+                const at = middle + y * size + x;
+                if (wet[at] === ice) { next[at] = ice; continue; }
+                let [near, sum] = [0, 2 * wet[at] + round];
+                for (const k of beside) if (wet[at + k] === ice) { near += 1; sum += wet[at]; } else sum += wet[at + k];
+                next[at] = sum >> 3;
+                if (!near) continue;
+                const all = mass[at] + next[at];
+                next[at] = all >= [0, t1, t2, t3, 0, 0, 0][near] ? ice : (all * mu + 16384) >> 15;
+                mass[at] = next[at] === ice ? all : all - next[at];
+            }
+            [wet, next] = [next, wet];
+        }
+        K.plant(f, rho, t1, t2, t3, mu);
+        for (let done = 0; done < steps;) K.grow(f, done = Math.min(steps, done + 8 * int(1, 20)));
+        const stale = alloc(9);
+        K.colour(f, steps, 8192, floats(Array(8).fill(1)), 2, 20, 20, .02, stale, 3);
+        const look = looks(f);
+        for (let y = -120; y <= 120; y += 1) for (let x = -120; x <= 120; x += 1) if (Math.abs(x + y) <= 120) {
+            const [is, want] = [look[(462 + y) * 926 + 462 + x] > 0, wet[middle + y * size + x] === ice];
+            if (is !== want) throw new Error(`cell ${x},${y} after ${steps} steps: ${is ? 'ice' : 'none'}, but should be ${want ? 'ice' : 'none'}`);
+        }
+    },
+    // Whatever way the crystal came to a moment, it has to look the same, and only the tiles it marks may change.
+    'snowflake: painted in steps'() {
+        const kind = pick(KINDS);
+        const [scale, now] = [2 ** real(-6, 1.5), 16 * int(1, rnd() < .1 ? 561 : 80)];
+        const [hx, hy] = [1, .8660254].map(k => Math.ceil(Math.min(462, 40 + now / 14) * k * scale) + 3);
+        const [w, h] = [Math.min(400, 2 * hx), Math.min(300, 2 * hy)];
+        const spot = [w / 2 + rnd(), h / 2 + rnd(), scale];
+        const [across, down] = [Math.ceil(w / 16), Math.ceil(h / 16)];
+        // A cut crystal would mark fields outside the bitmap; the engine always gives it a whole one.
+        if (w < 2 * hx || h < 2 * hy) return;
+        const [X, Y] = [W, H].map(size => int(-6, size >> 4) * 4096 + pick([0, int(0, 4095)]) + int(0, 255)); // often fields side by side with the tiles
+        const [fine, crisp, colors] = [Math.min(16, Math.ceil(.95 / scale)), Math.max(1, scale / 1.15), int(2, 6)];
+        const tones = floats(Array.from({ length: colors * 4 }, (_, i) => (i % 4 === 3 ? 0 : rnd())));
+        const [gw, gh, step] = [int(8, 30), int(8, 30), real(.2, 1)];
+        const [near, far] = [floats([rnd(), rnd(), rnd(), 0]), floats([rnd(), rnd(), rnd(), 0])];
+        const light = [gw, gh, gw / 2, gh / 2, (Math.min(gw, gh) / 2 - 2) / 462 * step, near, far];
+        const make = () => {
+            const s = { f: alloc(K.flake()), art: alloc(w * h * 4), stale: alloc(across * down), held: alloc(across * down), mask: alloc(tiles), first: alloc(h * 4 + 4), runs: alloc(h * Math.ceil(across / 2) * 8), lamp: alloc(gw * gh * 16), out: alloc(gw * gh * 16) };
+            for (const [at, size] of [[s.art, w * h * 4], [s.stale, across * down], [s.held, across * down], [s.lamp, gw * gh * 16]]) u8(at, size).fill(0);
+            K.plant(s.f, ...kind);
+            s.ice = 0;
+            s.go = (to) => {
+                s.ice = K.grow(s.f, Math.min(to, 8192));
+                K.shine(s.f, to, s.lamp, s.out, ...light);
+                K.colour(s.f, to, 8192, tones, colors, ...spot, s.stale, across);
+                u8(s.mask, tiles).fill(0);
+                K.etch(s.f, s.art, w, h, ...spot, fine, crisp, s.stale, s.held, s.mask, cols, rows, X, Y);
+                K.ribs(s.held, w, h, s.first, s.runs);
+                const part = alloc(16);
+                new Uint32Array(memory.buffer, part, 2).set([s.art, w]); new Int16Array(memory.buffer, part + 8, 4).set([0, 0, w, h]);
+                s.draw = () => K.sprite(part, h, s.first, s.runs, X, Y, 256, 0);
+            };
+            return s;
+        };
+        const [once, steps] = [make(), make()];
+        once.go(now);
+        let was = shot();
+        for (let to = 0; to < now;) {
+            steps.go(to = Math.min(now, to + 16 * int(1, 30)));
+            clean(); steps.draw();
+            const is = shot();
+            is.forEach((v, i) => { if (v !== was[i] && !u8(steps.mask, tiles)[Math.floor(i / W / 16) * cols + (i % W >> 6)]) throw new Error(`step ${to}: pixel ${i % W},${Math.floor(i / W)} has changed in an unmarked tile`); });
+            was = is;
+            if (once.ice >= 24000) throw new Error('more ice than the list can hold');
+        }
+        const equal = (a, b, n, what) => { const [p, q] = [i32(a, n), i32(b, n)]; for (let i = 0; i < n; i += 1) if (p[i] !== q[i]) throw new Error(`${what} at ${i} depends on the steps`); };
+        equal(steps.art, once.art, w * h, 'the bitmap');
+        equal(steps.out, once.out, gw * gh * 4, 'the light');
+        const [all, spare, held] = [alloc(w * h * 4), alloc(across * down), alloc(across * down)];
+        u8(all, w * h * 4).fill(0); u8(spare, across * down).fill(1); u8(held, across * down).fill(0);
+        K.etch(once.f, all, w, h, ...spot, fine, crisp, spare, held, once.mask, cols, rows, X, Y);
+        equal(all, once.art, w * h, 'a field that nobody marked, the bitmap');
+        // Outside its runs the bitmap has to be empty, and also at its edge, where the sprite takes samples from the neighbours.
+        const px = i32(once.art, w * h);
+        const [first, runs] = [i32(once.first, h + 1), new Int16Array(memory.buffer, once.runs, i32(once.first, h + 1)[h] * 4)];
+        for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+            if (!px[y * w + x]) continue;
+            if (!x || !y || x === w - 1 || y === h - 1) throw new Error(`ice at the very edge of the bitmap: ${x},${y}`);
+            let within = false;
+            for (let k = first[y]; k < first[y + 1]; k += 1) within ||= x >= runs[k * 4] && x < runs[k * 4 + 1];
+            if (!within) throw new Error(`pixel ${x},${y} lies outside the runs`);
+        }
+        const [wide, high, x, y] = [int(2, 40), int(2, 40), real(-35, 40), real(-35, 40)];
+        const to = alloc(wide * high * 16);
+        K.drift(once.out, gw, gh, to, wide, high, x, y, .5);
+        const got = f32(to, wide * high * 4), from = f32(once.out, gw * gh * 4);
+        const at = (i, j) => (i < 0 || j < 0 || i >= gw || j >= gh ? 0 : from[(j * gw + i) * 4]);
+        for (let j = 0; j < high; j += 1) for (let i = 0; i < wide; i += 1) {
+            const [a, b] = [Math.floor(i - x), Math.floor(j - y)], [p, q] = [i - x - a, j - y - b];
+            const want = .5 * ((at(a, b) * (1 - p) + at(a + 1, b) * p) * (1 - q) + (at(a, b + 1) * (1 - p) + at(a + 1, b + 1) * p) * q);
+            if (Math.abs(got[(j * wide + i) * 4] - want) > 1e-3 * (1 + want)) throw new Error(`light moved by ${x},${y}: ${got[(j * wide + i) * 4]} instead of ${want}`);
+        }
+        clean();
+        pieces(once.draw);
+    },
+    // Nothing guards the edges of the grid in the kernel, so every kind has to finish before it reaches them.
+    'snowflake: all kinds to the end'() {
+        const f = alloc(K.flake());
+        const kind = KINDS[Math.floor(whole++ / 100)];
+        if (whole % 100 !== 1) return; // four full crystals are enough
+        K.plant(f, ...kind);
+        const ice = K.grow(f, 8192);
+        const [w, h] = [Math.ceil(926 / 16), Math.ceil(802 / 16)];
+        const stale = alloc(w * h);
+        K.colour(f, 8192 + 784, 8192, floats(Array(8).fill(.5)), 2, 463, 401, 1, stale, w);
+        const look = looks(f);
+        let far = 0;
+        look.forEach((v, i) => { if (v) far = Math.max(far, Math.abs(i % 926 - 462), Math.abs(Math.floor(i / 926) - 462), Math.abs(i % 926 + Math.floor(i / 926) - 924)); });
+        if (ice > 24000 || far < 455 || far > 460) throw new Error(`${ice} cells of ice in the wedge, arms of ${far}`);
+        // A sixth of a turn takes the cell (x, y) to (-y, x + y).
+        for (let y = -461; y <= 461; y += 1) for (let x = -461; x <= 461; x += 1) if (Math.abs(x + y) <= 461 && look[(462 + y) * 926 + 462 + x] > 0 !== look[(462 + x + y) * 926 + 462 - y] > 0) throw new Error(`no symmetry at ${x},${y}`);
+    },
     fluid() {
         const [w, h] = [int(3, 60), int(3, 40)];
         const a = Array.from({ length: 6 }, () => alloc(w * h * 4)); const [d, e] = [alloc(w * h * 16), alloc(w * h * 16)];
@@ -607,6 +734,10 @@ const CASES = {
         }
     },
 };
+/** The kinds of crystals from the engine, and the colours of a crystal, which open its structure: 0 = no ice. */
+const KINDS = Object.values(Function(`return ${readFileSync(process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/snowflake.js`) : new URL('../src/snowflake.js', import.meta.url), 'utf8').match(/const KINDS ?= ?(\{[^}]+\})/)[1]}`)());
+const looks = (f) => new Uint32Array(memory.buffer, f, 926 * 926);
+let whole = 0;
 /** A relief the way the engine builds it: the picture, the normals in three planes, the map of 16×16 fields. */
 function bumpy(w, h, steep = real(0, 40), density = rnd()) {
     const height = alloc(w * h * 4);
@@ -624,12 +755,13 @@ function bumpy(w, h, steep = real(0, 40), density = rnd()) {
     return { at, normal, cells, full, ray: alloc(((w >> 3) + 10) * 32) };
 }
 
+const SLOW = ['fog', 'fluid', 'fluid: a step from the formula', 'snowflake', 'snowflake: painted in steps'];
 const [count, worst] = [{}, {}];
 let failed = 0;
 const only = process.argv[3];
 for (const [name, run] of Object.entries(CASES)) {
     if (only && !name.startsWith(only)) continue;
-    const rounds = ['fog', 'fluid', 'fluid: a step from the formula'].includes(name) ? 60 : 400;
+    const rounds = SLOW.includes(name) ? 60 : 400;
     let i = 0;
     let from = seed;
     try { for (; i < rounds; i += 1) { from = seed; scene(); run(); check(name); solid(name); } console.log(`✓ ${name} (${rounds})`); } catch (e) { failed += 1; console.log(`✗ ${name}, trial ${i}, seed ${from}: ${e.message}`); }

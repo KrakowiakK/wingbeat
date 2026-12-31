@@ -37,7 +37,7 @@ When something moves in an SVG, the browser draws that area again in every frame
 - **Motions:** `float`, `sway`, `spin`, `pulse`, `glow`, `blink`, `orbit`, `path`, `follow` (looks at the cursor), `wave`, `particles`, `burst`, `frames`.
 - **Your own keyframes** in a loop, on a signal, or led by scrolling: `data-keys="0 y:40 alpha:0 back; 100"`.
 - **Lines that draw themselves**, texts that enter letter by letter, entrances when a picture comes on screen, states.
-- **Special effects**, all on the CPU: a mesh gradient, water with reflections, northern lights, fog, a rotating globe, a swarm of points, a fluid stirred by the cursor, a lit relief.
+- **Special effects**, all on the CPU: a mesh gradient, water with reflections, northern lights, fog, a rotating globe, a swarm of points, a fluid stirred by the cursor, a lit relief, a snowflake that grows cell by cell.
 - **A small API:** `play`, `pause`, `seek`, `refresh`, `addMove` and a few more.
 
 The [guide](docs/guide.md) describes every attribute and function, with recipes to paste.
@@ -68,12 +68,12 @@ Each effect is loaded only when a picture uses it.
 <!-- numbers:size -->
 | What the pictures on the page use | Download, gzip |
 |---|---:|
-| Motions | 67.7 kB |
-| … and `data-draw` | 70.3 kB |
-| … and `water` | 71.1 kB |
-| … and `mesh` | 76.8 kB |
-| Everything | 99.1 kB |
-| Motions, when every picture has `data-motion="canvas"` | 49.3 kB |
+| Motions | 67.9 kB |
+| … and `data-draw` | 70.5 kB |
+| … and `water` | 71.2 kB |
+| … and `mesh` | 77.0 kB |
+| Everything | 105.6 kB |
+| Motions, when every picture has `data-motion="canvas"` | 49.4 kB |
 <!-- /numbers:size -->
 
 Measured on `dist` by `npm run numbers`, every file compressed separately with gzip at level 9. Comments are removed, names are not shortened.

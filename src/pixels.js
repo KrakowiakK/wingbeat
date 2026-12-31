@@ -131,7 +131,7 @@ export async function createPixels(data) {
     const { target, clip } = K;
     const { w: W, h: H, pieces, nodes, view, dots } = data;
 
-    let top = 65536; // below: the kernel's constants and stack
+    let top = 69632; // below: the constants and stacks of the kernels, see kernel/build.sh
     const alloc = (bytes) => {
         const at = top;
         top += (bytes + 79) & ~15; // spare room for reading a vector past the end
@@ -669,7 +669,7 @@ export async function createPixels(data) {
         const from = top;
         const made = effects[p.fx](p, nodes[p.node], seat(p));
         p.bytes = top - from;
-        for (const item of made) { item.piece = p; item.delay = p.delay || 0; item.fx = true; item.rides = p.node >= 0 && (p.fx === 'globe' || p.fx === 'relief'); }
+        for (const item of made) { item.piece = p; item.delay = p.delay || 0; item.fx = true; item.rides = p.node >= 0 && /^(globe|relief|snowflake)$/.test(p.fx); }
         if (p.fx === 'swarm') { add(p, made[0]); stage.dots = made[1]; if (p.glass) Object.assign(made[1], { glass: p.glass, kept: alloc(W * H * 4) }); if (!last) stage = open(); } else for (const item of made) add(p, item);
     });
     let back = 0;

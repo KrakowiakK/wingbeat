@@ -53,7 +53,7 @@ const SIMD = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 
 // Nobody calls these imports: they let bundlers and import maps find the files, and a worker, which has no import map, is given their addresses.
 export const modules = [
     () => import('./pixels.js'), () => import('./fields.js'), () => import('./effects.js'), () => import('./swarm.js'), () => import('./fluid.js'),
-    () => import('./water.js'), () => import('./globe.js'), () => import('./relief.js'), () => import('./draw.js'),
+    () => import('./water.js'), () => import('./globe.js'), () => import('./relief.js'), () => import('./snowflake.js'), () => import('./draw.js'),
 ];
 const urlOf = file => import.meta.resolve?.(file) ?? file;
 let pixelsUrl = !masked && 'OffscreenCanvas' in window && import.meta.resolve && window.WebAssembly?.validate(SIMD) ? urlOf('./pixels.js') : null;
@@ -526,7 +526,7 @@ const KNOWS = {
     float: 'by', sway: 'by', spin: 'by', pulse: 'by', glow: 'by', blink: 'by', orbit: 'rx ry fade angle behind*', path: 'along* turn* rest keys*', follow: 'by turn',
     keys: 'keys* draw*', cue: 'cue* keys* draw*', scroll: 'keys* draw*', burst: 'cue* count from by', particles: 'count by spread angle turn fall sway', wave: 'by waves shade pin* axis*', frames: '',
     aurora: 'by count colors*', fog: 'by colors* pin*', mesh: 'by steep shine colors*', water: 'by squash shine colors*', globe: 'map* angle sun*', swarm: 'by count shapes* colors* around*', fluid: 'by colors*',
-    relief: 'by steep shine map* bump* colors*',
+    relief: 'by steep shine map* bump* colors*', snowflake: 'by kind* colors*',
 };
 const RIGID = /^(wave|particles|burst)$/; // their bitmap always has normal density: specks and rows of a wave are counted in its pixels
 const told = new WeakMap(); // element -> what we have already said about it, because a picture is sometimes cut several times
@@ -746,6 +746,7 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
         if (dataset.bump && names.includes('bump')) symbol('bump');
         if (dataset.around) { const ball = aim('around', 'an element'); p.around = framed(ball, place(ball, svg)); }
         if (dataset.sun) p.sun = numbers('sun', 3);
+        if (names.includes('kind')) p.crystal = /^(dendrite|star|fern|needles)?$/.test(dataset.kind ?? '') ? dataset.kind : bad('kind', 'dendrite, star, fern or needles');
         p.zone = spread(box, rest);
     }
     if (dataset.behind) aim('behind', 'an element');
@@ -2161,7 +2162,8 @@ class Scene {
             this.rail = this.frames.find(el => /auto|scroll/.test(styleOf(el, 'overflowY')) && range(el) > (range(root) > 1 ? el.clientHeight / 2 : 1)) || root;
             this.pin = this.scrolls && pinned(svg);
             this.scrolled = this.scrolls ? this.progress() : 0;
-            const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.map(p => p.fx), pieces.some(p => p.draw)), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still), past };
+            const grown = Math.max(...pieces.map(p => (p.fx === 'snowflake' ? 1.1 * p.every - p.delay : 0))); // what may not move from the start shows a finished crystal
+            const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.map(p => p.fx), pieces.some(p => p.draw)), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still ?? grown), past };
             // A painter in the main thread shows the first frame before tell() returns, so reveal() has to know all this already.
             this.aside = still ? still.area.w * still.area.h * 4 : 0;
             this.pixelCount = full.w * full.h;

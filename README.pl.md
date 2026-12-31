@@ -37,7 +37,7 @@ Gdy coś się rusza w SVG, przeglądarka co klatkę rysuje to miejsce od nowa, r
 - **Ruchy:** `float`, `sway`, `spin`, `pulse`, `glow`, `blink`, `orbit`, `path`, `follow` (patrzy za kursorem), `wave`, `particles`, `burst`, `frames`.
 - **Własne klatki kluczowe** w pętli, na sygnał albo prowadzone przewijaniem: `data-keys="0 y:40 alpha:0 back; 100"`.
 - **Linie, które rysują się same**, napisy wchodzące litera po literze, wejścia, gdy rysunek pojawia się na ekranie, stany.
-- **Efekty specjalne**, wszystkie na procesorze: płynący gradient, woda z odbiciem, zorza, mgła, obracająca się planeta, rój punktów, płyn mieszany kursorem, oświetlony relief.
+- **Efekty specjalne**, wszystkie na procesorze: płynący gradient, woda z odbiciem, zorza, mgła, obracająca się planeta, rój punktów, płyn mieszany kursorem, oświetlony relief, płatek śniegu, który rośnie komórka po komórce.
 - **Małe API:** `play`, `pause`, `seek`, `refresh`, `addMove` i kilka innych.
 
 [Przewodnik](docs/guide.md) opisuje każdy atrybut i funkcję i ma przepisy gotowe do wklejenia.
@@ -68,12 +68,12 @@ Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 <!-- numbers:size-pl -->
 | Czego używają rysunki na stronie | Do pobrania, gzip |
 |---|---:|
-| Ruchy | 67,7 kB |
-| … i `data-draw` | 70,3 kB |
-| … i `water` | 71,1 kB |
-| … i `mesh` | 76,8 kB |
-| Wszystko | 99,1 kB |
-| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 49,3 kB |
+| Ruchy | 67,9 kB |
+| … i `data-draw` | 70,5 kB |
+| … i `water` | 71,2 kB |
+| … i `mesh` | 77,0 kB |
+| Wszystko | 105,6 kB |
+| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 49,4 kB |
 <!-- /numbers:size-pl -->
 
 Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na poziomie 9. Komentarze są usunięte, nazwy nie są skracane.

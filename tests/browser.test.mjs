@@ -67,6 +67,7 @@ const EFFECTS = {
     swarm: '<symbol id="s" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fa4"/></symbol><circle data-move="swarm" data-shapes="sphere #s galaxy ring wave" data-every="1.5" data-count="3000" cx="200" cy="150" r="140" fill="none"/>',
     fluid: '<rect data-move="fluid" width="400" height="300" fill="none"/>',
     relief: '<symbol id="art" viewBox="0 0 200 100"><rect width="200" height="100" fill="#654"/><circle cx="100" cy="50" r="30" fill="#db7"/></symbol><rect data-move="relief" data-map="#art" x="50" y="50" width="300" height="150" fill="#654"/>',
+    snowflake: '<circle data-move="snowflake" data-every="6" cx="200" cy="150" r="145" fill="none"/>',
     wave: '<g data-move="wave" data-pin="left"><rect x="80" y="80" width="200" height="90" fill="#e44"/></g><g data-move="wave" data-pin="bottom" data-by="30"><path d="M320 290l-8-150h16z" fill="#4e6"/></g>',
 };
 const dark = (inner) => `<div class="box"><svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px"><rect x="-9" y="-9" width="420" height="320" fill="#0a1020"/>${inner}</svg></div>`;
@@ -107,7 +108,7 @@ const lettered = (how, mode = '') => `<style>${FACES('Face')}.box text{font-fami
 
 /** A page like one from a build tool: the engine is available only under names with a hash, which the import map knows. */
 const stamped = (name, html) => {
-    const files = ['motion', 'painter', 'pixels', 'fields', 'effects', 'swarm', 'fluid', 'water', 'globe', 'relief', 'draw'];
+    const files = ['motion', 'painter', 'pixels', 'fields', 'effects', 'swarm', 'fluid', 'water', 'globe', 'relief', 'snowflake', 'draw'];
     const map = Object.fromEntries([['motion.css', 'data:application/javascript,'], ...files.map(file => [`${file}.js`, `/${name}/motion/${file}-stamp.js`])].map(([file, to]) => [`/${name}/motion/${file}`, to]));
     pages.set(`/${name}`, `<!doctype html><meta charset="utf-8"><script nonce="once" type="importmap">${JSON.stringify({ imports: map })}</script><link rel="stylesheet" href="/motion/motion.css"><style>body{margin:0}svg{display:block;width:200px!important;height:150px!important}</style>${html}<script nonce="once" type="module">import * as api from '/${name}/motion/motion-stamp.js'; window.api = api;</script>`);
     return `${root}${name}`;
@@ -634,6 +635,7 @@ const TESTS = {
             [a => `<rect data-move="aurora" width="400" height="300" fill="none" ${a}/>`, 'data-by="3"', 'data-count="1"', 'data-colors="#f00 #f80"'],
             [a => `<rect data-move="fog" width="400" height="300" fill="none" ${a}/>`, 'data-by="1.5"', 'data-colors="#f00"', 'data-pin="bottom"'],
             [a => `<rect data-move="mesh" width="400" height="300" fill="#456" ${a}/>`, 'data-by="3"', 'data-steep="3"', 'data-shine="2"', 'data-colors="#e00 #0a5 #00e"'],
+            [a => `<rect data-move="snowflake" data-every="4" width="400" height="300" fill="none" ${a}/>`, 'data-by="0"', 'data-kind="star"', 'data-colors="#f00 #f80"'],
             [a => `<circle cx="200" cy="150" r="30" fill="#fd0" data-move="orbit" data-delay="4.75" ${a}/>`, 'data-fade="1"'],
             [a => `<circle cx="200" cy="150" r="10" fill="#fd0" data-move="particles" data-count="30" ${a}/>`, 'data-angle="90"'],
             [a => `<rect x="100" y="50" width="200" height="200" fill="#fd0" data-move="wave" data-by="30" ${a}/>`, 'data-pin="right"', 'data-pin="top"'],
@@ -1635,6 +1637,7 @@ const TESTS = {
             'glow in glow, both below zero': ['<g data-move="glow" data-by="1.8" data-every="116"><rect x="200" y="100" width="60" height="60" fill="#fd0" data-move="glow" data-by="1.8" data-every="116"/></g>', '<rect x="200" y="100" width="60" height="60" fill="#fd0" data-move="keys" data-every="100" data-keys="0 alpha:0"/>', ['', 'canvas']],
             planeta: [`<g data-move="keys" ${back}>${EFFECTS.globe}</g>`, `<g data-move="float" data-by="0">${EFFECTS.globe}</g>`, ['']],
             carving: [`<g data-move="keys" ${back}>${EFFECTS.relief}</g>`, `<g data-move="float" data-by="0">${EFFECTS.relief}</g>`, ['']],
+            crystal: [`<g data-move="keys" ${back}>${EFFECTS.snowflake}</g>`, `<g data-move="float" data-by="0">${EFFECTS.snowflake}</g>`, ['']],
             cloud: [`<g data-move="keys" ${back}>${EFFECTS.swarm}</g>`, `<g data-move="float" data-by="0">${EFFECTS.swarm}</g>`, ['']],
         };
         const bad = [];
@@ -1650,9 +1653,9 @@ const TESTS = {
         const bar = '<rect x="150" y="140" width="100" height="14" fill="#fd0" ATTRS/>';
         const kinds = {
             float: 'data-by="60"', sway: 'data-by="50" data-origin="150 150"', spin: 'data-origin="170 150"', pulse: 'data-by="1.2"', orbit: 'data-rx="90" data-ry="60" data-angle="70"', path: 'data-along="#track" data-turn data-rest=".7"',
-            keys: 'data-keys="0 back; 30 x:60 y:-50 turn:140 s:1.4 back; 60 x:-70 turn:-90; 100"', particles: 'data-by="90" data-spread="100" data-turn="200" data-sway="20"', wave: 'data-pin="left" data-by="30"', swarm: 'data-count="900" data-every="1.5" data-shapes="sphere galaxy ring wave"', globe: 'data-map="#chart"', relief: 'data-map="#chart"',
+            keys: 'data-keys="0 back; 30 x:60 y:-50 turn:140 s:1.4 back; 60 x:-70 turn:-90; 100"', particles: 'data-by="90" data-spread="100" data-turn="200" data-sway="20"', wave: 'data-pin="left" data-by="30"', swarm: 'data-count="900" data-every="1.5" data-shapes="sphere galaxy ring wave"', globe: 'data-map="#chart"', relief: 'data-map="#chart"', snowflake: 'data-every="8"',
         };
-        const shapes = { swarm: '<circle cx="200" cy="150" r="45" fill="none" ATTRS/>', globe: '<circle cx="200" cy="150" r="45" fill="#28c" ATTRS/>', relief: '<rect x="160" y="120" width="80" height="50" fill="#654" ATTRS/>' };
+        const shapes = { swarm: '<circle cx="200" cy="150" r="45" fill="none" ATTRS/>', globe: '<circle cx="200" cy="150" r="45" fill="#28c" ATTRS/>', relief: '<rect x="160" y="120" width="80" height="50" fill="#654" ATTRS/>', snowflake: '<circle cx="200" cy="150" r="60" fill="none" ATTRS/>' };
         const groups = { rotated: el => `<g transform="rotate(35 200 150)">${el}</g>`, smaller: el => `<g transform="translate(100 75) scale(.5)">${el}</g>`, moving: el => `<g data-move="orbit" data-rx="30" data-ry="20"><g data-move="sway" data-by="20">${el}</g></g>` };
         const defs = '<defs><symbol id="chart" viewBox="0 0 200 100"><rect width="200" height="100" fill="#28c"/><circle cx="60" cy="40" r="25" fill="#4a3"/></symbol></defs><path id="track" fill="none" d="M150 147C150 40 260 40 260 147S330 230 250 230"/>';
         const corners = [[0, 0], [399, 299]].map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="#0a1020" data-move="float" data-by="0"/>`).join(''); // motion in two corners: the canvas has to cover everything
@@ -3273,10 +3276,10 @@ const ALONE = {
             if (!['fields', 'effects', 'draw'].every(file => more.includes(file)) || more.some(file => !['motion', 'painter', 'pixels', 'fields', 'effects', 'draw'].includes(file))) fail(`${where}: the page with extras downloaded ${more}`);
             for (const i of [0, 1, 2, 3]) if (await seek(b, 5, i) !== i < 3) fail(`${where}: scene ${i} has the wrong painter`);
             await expect(b, `${where}: the line halfway`, [60, 330, YELLOW], [140, 330, NIGHT], [60, 480, YELLOW], [140, 480, NIGHT]);
-            await go(dark(EFFECTS.swarm + EFFECTS.water) + dark(EFFECTS.fluid + EFFECTS.globe + EFFECTS.relief), 2);
+            await go(dark(EFFECTS.swarm + EFFECTS.water) + dark(EFFECTS.fluid + EFFECTS.globe + EFFECTS.relief + EFFECTS.snowflake), 2);
             quiet(b);
             const mixed = await asked();
-            if (!['swarm', 'water', 'fluid', 'globe', 'relief'].every(file => mixed.includes(file)) || mixed.includes('effects') || mixed.includes('draw')) fail(`${where}: two scenes downloaded ${mixed}`);
+            if (!['swarm', 'water', 'fluid', 'globe', 'relief', 'snowflake'].every(file => mixed.includes(file)) || mixed.includes('effects') || mixed.includes('draw')) fail(`${where}: two scenes downloaded ${mixed}`);
             for (const file of ['effects', 'draw']) broken.add(`/${name}/motion/${file}-stamp.js`);
             await go(all, 1); await sleep(400);
             const looks = await b.run("[...document.querySelectorAll('svg[data-motion]')].map(s=>s.classList.contains('is-waiting')?'waiting':s.classList.contains('is-motion')).join()");
@@ -3602,6 +3605,33 @@ const ALONE = {
             await expect(b, 'a scroll story stands at data-still-scroll', ...at);
         }
         await b.calm(false);
+    },
+    async 'a snowflake grows once, then its scene sleeps; what may not move shows it finished'(b) {
+        const flake = (attrs = '', more = '') => dark(`<circle data-move="snowflake" data-every="1.5" cx="200" cy="150" r="140" fill="none" ${attrs}/>`).replace('data-motion', `data-motion ${more}`);
+        /** Pixels of ice in the picture. */
+        const ice = async () => b.run(`(async()=>{const i=new Image();i.src='data:image/png;base64,${await b.shot()}';await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);const d=g.getImageData(0,0,600,450).data;let n=0;for(let k=0;k<d.length;k+=4)n+=d[k+2]>140;return n})()`);
+        /** Until the painter sleeps: on a busy computer the crystal needs more than its 1.7 s. */
+        const finished = async () => { await sleep(1500); for (let i = 0; i < 12; i += 1) if (!await pace(b)) return; fail('does not sleep when it is finished'); };
+        await start(b, flake()); await load(b); await staged(b); await finished();
+        const whole = await ice();
+        if (whole < 20000) fail(`${whole} pixels of ice in a finished crystal`);
+        await seek(b, .4); const young = await ice();
+        if (young > whole / 4) fail(`${young} pixels of ice after a seek back`);
+        await seek(b, 0); await b.run("(api.seek(document.querySelector('svg'),false),1)"); await finished();
+        const anew = await ice(); // the glow may differ by a level, so a few pixels cross the threshold
+        if (Math.abs(anew - whole) > whole / 200) fail(`grown anew, it has ${anew} pixels of ice instead of ${whole}`);
+        quiet(b);
+        await start(b, flake('data-kind="cube"')); await load(b); await sleep(500);
+        if (!b.logs.some(l => l.includes('dendrite, star, fern or needles'))) fail(`warnings: ${b.logs.join(' | ')}`);
+        if (!b.calm) return undefined;
+        await b.calm(true);
+        for (const [attrs, more, least, most] of [['', '', .98, 1.02], ['data-delay="-3"', '', .98, 1.02], ['', 'data-still=".4"', 0, .25]]) {
+            await start(b, flake(attrs, more)); await load(b); await staged(b); await sleep(200);
+            const share = await ice() / whole;
+            if (share < least || share > most) fail(`reduced motion ${attrs} ${more}: ${(share * 100).toFixed()}% of the ice`);
+        }
+        await b.calm(false);
+        return undefined;
     },
     async 'a paused fluid and swarm are not an empty patch'(b) {
         if (!b.calm) return 'we cannot switch this browser to reduced motion';

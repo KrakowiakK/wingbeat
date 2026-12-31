@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `data-move="snowflake"`: a snow crystal that freezes out of vapour cell by cell, in four kinds (`data-kind`), with exact symmetry and a soft glow. It grows once, stays, and then its scene sleeps. An example: `examples/snowflake.html`.
+
 ## [0.2.0] - 2026-12-31
 
 ### Added

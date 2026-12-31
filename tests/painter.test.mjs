@@ -196,6 +196,7 @@ function wild(random, { kinds, special = 1, lazy = 0, effects = true }) {
         if (n.kind === 'particles') Object.assign(n, some(.3, { turn: more.real(0, 900) }), some(.3, { fall: more.rnd() }), some(.3, { sway: more.real(0, 40) }));
     }
     for (const p of pieces) if (p.fx === 'fog' && more.rnd() < .5) Object.assign(p, { fx: 'mesh', colors: [[1, .2, .3], [.2, .4, 1], [.1, .1, .2]].slice(more.int(0, 1)), shine: more.rnd(), steep: more.real(.3, 3) });
+    else if (p.fx === 'swarm' && more.rnd() < .4) Object.assign(p, { fx: 'snowflake', crystal: more.pick(['dendrite', 'star', 'fern', 'needles']), by: more.pick([0, 1, 2]) });
     else if (!p.fx && p.node >= 0 && more.rnd() < .4 && !/^(particles|burst)$/.test(nodes[p.node].kind)) {
         const curves = Array.from({ length: more.int(1, 5) }, () => Array.from({ length: 8 }, (_, i) => (i % 2 ? p.y + more.real(-.2, 1.2) * p.h : p.x + more.real(-.2, 1.2) * p.w)));
         p.draw = more.rnd() < .5 ? { by: more.pick(['left', 'right', 'top', 'bottom', 'center', 'noise']), box: [p.x, p.y, p.w, p.h] } : { glow: more.real(0, 9), by: more.pick(['', '#p']), lines: [{ half: more.real(0, 9), round: more.rnd() < .5, curves }] };
@@ -317,14 +318,14 @@ const TESTS = {
             [[], true, ['draw']],
             [['mesh', 'fog', 'aurora'], false, ['fields', 'effects']],
             [['water', 'water', 'globe'], false, ['water', 'globe']],
-            [['swarm', 'fluid', 'relief', 'mesh'], true, ['fields', 'swarm', 'fluid', 'relief', 'effects', 'draw']],
+            [['swarm', 'fluid', 'relief', 'mesh', 'snowflake'], true, ['fields', 'swarm', 'fluid', 'relief', 'effects', 'snowflake', 'draw']],
         ]) {
             const files = extras(kinds, draw);
             if (files.join() !== want.join()) fail(`${kinds}: ${files} instead of ${want}`);
         }
     },
     async 'shared memory: adding the other kernels does not change the image'() {
-        const kinds = ['aurora', 'fog', 'mesh', 'water', 'globe', 'swarm', 'fluid', 'relief'];
+        const kinds = ['aurora', 'fog', 'mesh', 'water', 'globe', 'swarm', 'fluid', 'relief', 'snowflake'];
         const files = extras(kinds).map(name => url(`${name}.js`));
         for (const fx of kinds) for (const other of [null, ...kinds]) {
             clean();
@@ -684,10 +685,10 @@ const TESTS = {
         }
     },
     async 'a hidden effect costs nothing and returns as in a screenshot'() {
-        for (const fx of ['aurora', 'fog', 'mesh', 'water', 'globe', 'swarm', 'relief', 'fluid']) {
+        for (const fx of ['aurora', 'fog', 'mesh', 'water', 'globe', 'swarm', 'relief', 'fluid', 'snowflake']) {
             clean();
             const map = picture(...(fx === 'relief' ? [160, 80] : [64, 32]));
-            const s = await show(scene(200, 120, hills, [{ x: 10, y: 10, w: 60, h: 80, fill: RED, node: 1 }, { fx, zone: [20, 20, 180, 100], map, count: 900, node: 0 }], [node('when', { when: ['b'] }), node('follow')], { state: 'a' }));
+            const s = await show(scene(200, 120, hills, [{ x: 10, y: 10, w: 60, h: 80, fill: RED, node: 1 }, { fx, zone: [20, 20, 180, 100], map, count: 900, node: 0, every: fx === 'snowflake' ? 16 : 6 }], [node('when', { when: ['b'] }), node('follow')], { state: 'a' }));
             const idle = (frames) => { const { drawn } = s; run(frames); return s.drawn - drawn; };
             run(20);
             if (idle(60)) fail(`${fx}: is computed although it cannot be seen`);
@@ -1431,11 +1432,11 @@ const TESTS = {
         const grows = (what, list) => { if (list.some((v, i) => i && v <= list[i - 1])) fail(`${what}: ${list}`); };
         const coin = () => picture(200, 160, (x, y) => [90, 90, 90, Math.hypot(x - 100, y - 80) < 50 ? 255 : 0]);
         const zone = [20, 20, 220, 180];
-        for (const fx of ['aurora', 'fog', 'mesh', 'water', 'swarm', 'fluid', 'relief']) {
+        for (const fx of ['aurora', 'fog', 'mesh', 'water', 'swarm', 'fluid', 'relief', 'snowflake']) {
             const [warm, cold] = await Promise.all([[1, 0, 0], [0, 0, 1]].map(tint => shoot({ fx, zone, count: 4000, colors: fx === 'aurora' || fx === 'mesh' ? [tint, tint] : [tint], ...(fx === 'relief' && { map: coin() }) })));
             if (sum(warm, 0) < 1.1 * sum(cold, 0) || sum(cold, 16) < 1.1 * sum(warm, 16)) fail(`${fx}: red ${sum(warm, 0)} and ${sum(cold, 0)}, blue ${sum(warm, 16)} and ${sum(cold, 16)}`);
         }
-        for (const fx of ['swarm', 'fluid']) grows(`${fx}: data-by`, await Promise.all([.5, 1, 2].map(async by => sum(await shoot({ fx, zone, count: 4000, by }), 8))));
+        for (const fx of ['swarm', 'fluid', 'snowflake']) grows(`${fx}: data-by`, await Promise.all([.5, 1, 2].map(async by => sum(await shoot({ fx, zone, count: 4000, by }), 8))));
         // A column from 40 to 60 pixels above the water is reflected equally deep, and a squashed one half as deep.
         for (const [squash, from, to] of [[undefined, 160, 179], [1, 160, 179], [2, 140, 149]]) {
             const px = await shoot({ fx: 'water', zone: [0, 120, 320, 240], squash, by: .01 }, [{ x: 100, y: 60, w: 60, h: 20, fill: RED }]);
@@ -1457,6 +1458,91 @@ const TESTS = {
         const light = await Promise.all([undefined, [80, 60, 160, 140]].map(async (around) => { const px = await shoot({ fx: 'swarm', zone, count: 9000, around }); return [true, false].map(inside => px.reduce((all, v, i) => (Math.hypot(i % 320 - 120, Math.floor(i / 320) - 100) < 40 === inside ? all + (v >>> 8 & 255) - NIGHT[1] : all), 0)); }));
         const [on, beside] = [light[1][0] / light[0][0], light[1][1] / light[0][1]];
         if (on < .5 || on > .85 || Math.abs(beside - 1) > .05) fail(`data-around: ${on.toFixed(2)} of the light remains above the sphere, ${beside.toFixed(2)} beside it`);
+    },
+    async 'snowflake: the same crystal at any frame rate, after a break and painted at once'() {
+        const flake = (rest) => () => scene(320, 300, NIGHT, [{ fx: 'snowflake', zone: [10, 0, 310, 300], every: 3, ...rest }]);
+        // The glow may lag behind by a few frames until the end. Without it every pixel has to be the same.
+        const ways = {
+            '60 frames per second': async (s) => { run(100); },
+            '10 frames per second': async (s) => { run(10, 1e4 / 60); },
+            'a break': async (s) => { run(20); s.tell('hold', { on: true }); run(50); s.tell('hold', { on: false }); run(80); },
+            'a rebuilt scene': async (s) => { run(50); await s.build(flake({ by: 0 })()); run(50); },
+            'effects every other frame': async (s) => { s.tell('slow', { to: 2 }); run(99); s.tell('slow', { to: -1 }); run(2); },
+            'a seek back': async (s) => { run(150); s.exact(.5); s.tell('seek', { time: false }); run(90); },
+        };
+        for (const [what, go] of Object.entries(ways)) for (const by of [0, 1]) {
+            clean();
+            const s = await show(flake({ by })());
+            await go(s);
+            for (const pause of [0, 8, 200]) { run(pause); const lazy = s.px; same(lazy, s.exact(), by * (pause > 8 ? 1 : 12), 0, `${what}, data-by ${by}, ${pause} frames later`, 320); s.tell('seek', { time: false }); }
+        }
+    },
+    async 'snowflake: grows, sleeps when it is finished, and leaves nothing behind'() {
+        const still = (x, y) => [20 + (x >> 3), 30 + (y >> 2), 60];
+        for (const by of [0, 1]) {
+            clean();
+            const s = await show(scene(320, 300, still, [{ fx: 'snowflake', zone: [10, 0, 310, 300], every: 2, by, node: 0 }], [node('cue', { cue: 'go', every: .5, keys: keys([0], [1, { x: 60, y: 7.5, alpha: .5 }]) })]));
+            const idle = (frames) => { const { drawn } = s; run(frames); return s.drawn - drawn; };
+            const ice = (px) => spot(px, 320, (r, g, b) => b > 150).n;
+            const seen = [];
+            for (let k = 0; k < 4; k += 1) { if (idle(30) < 20) fail(`paints too seldom while it grows, half-second ${k}`); seen.push(ice(s.px)); }
+            if (seen.some((n, i) => n < 150 || n <= seen[i - 1])) fail(`it does not grow: ${seen} pixels of ice`);
+            run(30);
+            const whole = s.px;
+            if (idle(300)) fail('does not sleep when it is finished');
+            same(whole, s.exact(), 2, 0, 'the finished crystal', 320);
+            // A finished crystal travels with its group and goes back to sleep; seek plants it anew.
+            s.tell('seek', { time: false });
+            s.tell('play', { name: 'go' });
+            if (idle(20) < 10) fail('does not move with its group');
+            run(40);
+            if (idle(60)) fail('does not sleep after the move');
+            same(s.px, s.exact(), 3, 0, 'after the move', 320);
+            const seed = s.exact(0);
+            if (ice(seed) > 20) fail('seek does not start it anew');
+            if (!by) same(seed, bitmap(320, 300, still), 255, 0, 'the seed', 320);
+            s.tell('seek', { time: false });
+            if (idle(60) < 40) fail('does not grow anew after a seek');
+        }
+    },
+    async 'snowflake: symmetrical, in four kinds and in any size'() {
+        const shot = async (rest, size = 300) => { clean(); return (await show(scene(size, size, NIGHT, [{ fx: 'snowflake', zone: [0, 0, size, size], every: 2, by: 0, ...rest }]))).exact(3); };
+        const ice = (px) => px.map(v => +(v !== rgba(NIGHT)));
+        const kinds = await Promise.all(['dendrite', 'star', 'fern', 'needles'].map(async crystal => ice(await shot({ crystal }))));
+        const differ = (a, b) => a.reduce((n, v, i) => n + (v !== b[i]), 0);
+        kinds.forEach((px, i) => {
+            const n = px.reduce((sum, v) => sum + v, 0);
+            if (n < 9000 || n > 50000) fail(`kind ${i}: ${n} pixels of ice`);
+            // The middle lies between four pixels, so half a turn and both reflections take pixels to pixels.
+            const turned = { 'half a turn': (x, y) => [299 - x, 299 - y], 'left and right': (x, y) => [299 - x, y] };
+            for (const [what, to] of Object.entries(turned)) { const other = px.map((_, k) => { const [x, y] = to(k % 300, Math.floor(k / 300)); return px[y * 300 + x]; }); if (differ(px, other) > 40) fail(`kind ${i}, ${what}: ${differ(px, other)} pixels differ`); }
+            for (const later of kinds.slice(i + 1)) if (differ(px, later) < 3000) fail(`kinds ${i} and ${kinds.indexOf(later)} look the same`);
+        });
+        if (differ(kinds[0], ice(await shot({})))) fail('without data-kind it is not a dendrite');
+        for (const zone of [[20, 20, 21, 21], [5, 5, 17, 13], [-500, -400, 700, 800], [90, 0, 290, 60], [400, 400, 500, 500]]) for (const by of [0, 1]) {
+            const s = await show(scene(200, 160, hills, [{ fx: 'snowflake', zone, every: 1, by }]));
+            run(40);
+            if (s.events.length) fail(`${zone}: ${s.events[0].text}`);
+            same(s.px, s.exact(), 8, .001, `zone ${zone}`, 200);
+        }
+    },
+    async 'snowflake: the part of it that the frame cuts off changes nothing in the rest'() {
+        const shot = async (w, h, x, y) => (await show(scene(w, h, NIGHT, [{ fx: 'snowflake', zone: [100 - x, 60 - y, 300 - x, 260 - y], every: 6 }]))).exact(3);
+        const whole = await shot(400, 320, 0, 0);
+        for (const [x, y] of [[128, 96], [256, 0], [230, 176]]) { // in the last two the middle lies outside the frame
+            const part = await shot(144, 144, x, y);
+            same(part, part.map((_, i) => whole[(Math.floor(i / 144) + y) * 400 + i % 144 + x]), 4, .002, `cut at ${x}, ${y}`, 144);
+        }
+    },
+    async 'snowflake: its memory grows with its size, and goes back with the scene'() {
+        const s = stage();
+        const bytes = async (pieces) => { await s.build(scene(400, 400, NIGHT, pieces)); run(3); return s.paint({ do: 'count' }).bytes; };
+        const flake = side => ({ fx: 'snowflake', zone: [0, 0, side, side] });
+        const [none, small, large] = [await bytes([]), await bytes([flake(100)]), await bytes([flake(400)])];
+        if (small - none < 5e6 || large - small < 3e5 || large - none > 8e6) fail(`${none}, ${small} and ${large} bytes`);
+        if (await bytes([]) !== none) fail('a scene without it keeps its memory');
+        s.tell('drop');
+        if (s.paint({ do: 'count' }).bytes) fail('something is left after the scene');
     },
     async 'the denser bitmap paints everything rotated or scaled, so that the sharpness does not jump in motion'() {
         const pose = { unturned: {}, shifted: { x: 7.3, y: 2 }, rotated: { turn: 20 }, larger: { s: 1.3 }, smaller: { s: .8 }, 'scaled down a lot': { s: .3 } };
