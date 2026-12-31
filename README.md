@@ -70,11 +70,11 @@ Each effect is loaded only when a picture uses it.
 | What the pictures on the page use | Download, gzip |
 |---|---:|
 | Motions | 69.2 kB |
-| … and `data-draw` | 71.9 kB |
-| … and `shape:` | 84.8 kB |
+| … and `data-draw` | 71.8 kB |
+| … and `shape:` | 84.9 kB |
 | … and `water` | 72.6 kB |
-| … and `mesh` | 78.4 kB |
-| Everything | 122.5 kB |
+| … and `mesh` | 78.3 kB |
+| Everything | 122.6 kB |
 | Motions, when every picture has `data-motion="canvas"` | 50.2 kB |
 <!-- /numbers:size -->
 

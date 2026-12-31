@@ -1103,26 +1103,39 @@ const TESTS = {
             if (what === 'once') { s.tell('play', again); run(20); s.tell('play', again); s.tell('play', { ...again, jump: true }); if (step(shot(s), shot(usual)) > .01) fail('a pause does not give the final pose at once'); }
         }
     },
-    async 'a repeated signal: a shape goes back through the ones on its way, and only between neighbours'() {
-        const spy = `data:text/javascript,${encodeURIComponent('export const seen = []; export const reshape = (px, w, h, { node }, place, kernel) => ({ node, bytes: 0, full: false, first: kernel?.alloc(h * 4 + 4), runs: 0, show: ({ form, part }) => { seen.push([form, part]); return []; } });')}`;
-        const { seen } = await import(spy);
-        for (const way of ['pixels', 'canvas']) {
-            const steps = [0, 1, 1, 2];
-            const s = await twinless(() => ({ ...scene(200, 120, NIGHT, [{ x: 20, y: 20, w: 40, h: 40, fill: RED, node: 0, morph: { node: 0 } }], [node('cue', { cue: 'a', every: 1, keys: keys([0], [.3, { form: 1 }], [.5, { form: 1 }], [1, { form: 2 }]) })]), extras: [spy] }), way === 'canvas');
-            for (const wait of [15, 40, 55]) {
-                run(90); s.tell('play', { name: 'a' }); run(wait);
-                let [last] = seen.at(-1);
-                s.tell('play', { name: 'a' });
-                for (let i = 0; i < 80; i += 1) {
-                    run();
-                    const [form, part] = seen.at(-1);
-                    if (Math.abs(form - last) > .55) fail(`${way}, after ${wait} frames: from shape ${last.toFixed(2)} to ${form.toFixed(2)} in one frame`);
-                    if (form < steps[part] - 1e-9 || form > steps[part] + 1 + 1e-9) fail(`${way}, after ${wait} frames: shape ${form.toFixed(2)} in stretch ${part}`);
-                    last = form;
-                }
-                if (last !== 2) fail(`${way}: ends at shape ${last}`);
-            }
+    async 'a repeated signal: a shape goes back through the ones on its way, only between neighbours and never past the end it came from'() {
+        const [small, wide, tall] = [box(20, 20, 40, 40), box(20, 20, 80, 40), box(20, 20, 80, 160)];
+        const size = (px) => { let [w, h] = [0, 0]; px.forEach((v, i) => { if ((v & 255) > 120) { w = Math.max(w, i % 200 - 19); h = Math.max(h, Math.floor(i / 200) - 19); } }); return [w, h]; };
+        const make = (forms, steps, list) => show(scene(200, 200, NIGHT, [{ x: 10, y: 10, w: 100, h: 170, fill: RED, node: 0, morph: { node: 0, line: null, rule: 'nonzero', forms, steps } }], [node('cue', { cue: 'a', every: 1, keys: list })]));
+        /** Plays, waits, plays again, and gives the size of the shape before and in every frame after. again: a third time, so many frames later. */
+        const replay = async (s, wait, again) => {
+            run(90); s.tell('play', { name: 'a' }); run(wait);
+            const seen = [size(s.px)];
+            for (let i = 0; i < 80; i += 1) { if (!i || i === again) s.tell('play', { name: 'a' }); run(); seen.push(size(s.px)); }
+            return seen;
+        };
+        const three = await make([small, wide, tall], [0, 1, 1, 2], keys([0], [.3, { form: 1 }], [.5, { form: 1 }], [1, { form: 2 }]));
+        for (const [wait, again] of [[15], [40], [55], [40, 3], [55, 5]]) {
+            const seen = await replay(three, wait, again);
+            seen.forEach(([w, h], i) => {
+                const what = `after ${wait} frames, frame ${i}: ${w} × ${h}`;
+                if (h > 21 && w < 59) fail(`${what}, between shapes that are not neighbours`);
+                if (i && (Math.abs(w - seen[i - 1][0]) > 30 || Math.abs(h - seen[i - 1][1]) > 45)) fail(`${what}, a jump from ${seen[i - 1].join(' × ')}`);
+            });
+            if (`${seen.at(-1)}` !== '60,140') fail(`ends as ${seen.at(-1).join(' × ')}`);
         }
+        // There and back: both ends are the same shape, so from near the end the way to the start does not lead through the middle.
+        const back = await make([small, wide, small], [0, 1, 2], keys([0], [.5, { form: 1 }], [1, { form: 2 }]));
+        for (const [wait, again] of [[50], [57], [57, 3]]) {
+            const seen = await replay(back, wait, again);
+            const most = Math.max(...seen.slice(0, 9).map(([w]) => w));
+            if (most > Math.max(seen[0][0], 30) + 1) fail(`there and back, after ${wait} frames: ${seen[0][0]} px wide, then ${most}`);
+        }
+        // back goes a little past the shape. From there it returns straight, and nothing of the next shape shows.
+        const past = await make([small, wide, tall], [0, 1, 2], keys([0, { ease: 'back' }], [.5, { form: 1 }], [1, { form: 2 }]));
+        const seen = await replay(past, 22);
+        if (seen[0][0] < 62) fail(`no overshoot: ${seen[0].join(' × ')}`);
+        if (seen.slice(0, 9).some(([, h]) => h > 21)) fail(`from the overshoot: ${seen.slice(0, 9).map(v => v.join(' × ')).join(', ')}`);
     },
     async 'wave: an even movement by a fraction of a pixel, and rows entering the frame'() {
         const mass = (px) => { let [sum, all] = [0, 0]; px.forEach((v, i) => { all += v & 255; sum += (v & 255) * (i % 640); }); return sum / all; };

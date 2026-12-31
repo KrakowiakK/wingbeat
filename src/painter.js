@@ -263,10 +263,11 @@ function ripple({ sheet, view }, p, n) {
     }
     return [g.canvas, 0, 0, w, h, p.x - (side ? 0 : pad / view[0]), p.y - (side ? pad / view[3] : 0), w / view[0], h / view[3]];
 }
-const SOFT = ['x', 'y', 'turn', 'sx', 'sy', 'alpha', 'form'];
+const SOFT = ['x', 'y', 'turn', 'sx', 'sy', 'alpha'];
 /**
  * A motion on a cue: moves the progress on and returns the pose. Time gained on the way (time) stays with the group for good, so nothing jumps back.
- * was: the pose from before a repeated signal. The motion starts again, and the element reaches it from that pose over 0.12 s.
+ * was: the pose from before a repeated signal. The motion starts again, and the element reaches it from that pose over 0.12 s; its shape does so in
+ * morph.js. k: how much of the old pose is still there.
  */
 function advance(n, dt) {
     const { run } = n;
@@ -284,8 +285,9 @@ function advance(n, dt) {
     if (n.was) {
         n.was.left -= dt / .12;
         if (n.was.left > 0) {
-            for (const name of SOFT) p[name] += (n.was[name] - p[name]) * snap(n.was.left);
-            p.part = Math.max(0, n.keys.findLastIndex(key => (key.form || 0) <= p.form)); // back through the shapes on the way
+            p.was = n.was;
+            n.was.k = snap(n.was.left);
+            for (const name of SOFT) p[name] += (n.was[name] - p[name]) * n.was.k;
         } else n.was = null;
     }
     return { ...p, time: n.run?.way > 0 ? p.time : 0, still: n.run || n.was ? 0 : Infinity };

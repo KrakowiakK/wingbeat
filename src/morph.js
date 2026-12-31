@@ -368,6 +368,19 @@ export function reshape(px, w, h, { node, line, rule, forms, m = [1, 0, 0, 1, 0,
     const [stills, moves] = [all.slice(0, forms.length), all.slice(forms.length)];
     const draw = (kernel ? cutter : painter)(px, w, h, { half, line, rule, all }, kernel);
     let [last, was, rough] = [null, 0, false]; // what is on the bitmap; rough: not to the last level
+    /**
+     * A signal has come again: the shape goes back from the old pose through the ones on its way. When the last shape is the first one again, the way
+     * over that end may be shorter. It is written into the pose, so the other piece of the element, and the next signal, find it ready.
+     */
+    const back = (pose) => {
+        const { was: old } = pose;
+        const end = forms.length - 1, loop = end && forms[0] === forms[end];
+        let way = pose.form - old.form;
+        if (loop) way -= end * round(way / end);
+        let [form, from] = [old.form + way * (1 - old.k), steps[old.part]];
+        if (form < from || (way > 0 && form > from + 1)) from = floor(form = loop ? (form + end) % end : form);
+        Object.assign(pose, { form, part: steps.indexOf(from), was: 0 });
+    };
     return {
         node,
         bytes: 0, // on a plain canvas: painter.js counts the two bitmaps, and in the kernel alloc counts everything
@@ -378,7 +391,9 @@ export function reshape(px, w, h, { node, line, rule, forms, m = [1, 0, 0, 1, 0,
          * Brings the bitmap to the pose. Returns the 16×16 fields of the bitmap that changed because of it: [x, y]. spot: [mask, cols, rows, x, y], when the
          * sprite stands at x, y (1/256 of a pixel) of the image: then its tiles are marked in mask straight away, and the list stays empty.
          */
-        show({ form = 0, part = 0 }, exact, spot) {
+        show(pose, exact, spot) {
+            if (pose.was) back(pose);
+            const { form = 0, part = 0 } = pose;
             const from = steps[part] ?? 0;
             const still = stills[form];
             const next = still || moves[from] || stills.at(-1);
