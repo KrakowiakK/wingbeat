@@ -26,5 +26,6 @@ build fluid   40960 fluid pour
 build water   49152 water pond
 build globe   57344 dense globe
 build relief  65536 normals survey sweep relief
-# pixels.js starts the buffers of a scene after the last of them.
 build snowflake 69632 flake plant grow colour etch ribs shine drift
+build morph   73728 morph
+# After the last of them pixels.js (top) and tests/kernel.test.mjs (FREE) start the buffers of a scene.

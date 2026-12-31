@@ -16,12 +16,12 @@ const speckle = (x, y) => {
  * Every non-empty pixel of a sprite has a moment at which it appears: its position along the drawn line, its distance from an edge, or a patch of
  * noise. The bitmap starts empty, and in a frame only the pixels between the previous and the current progress change, sorted once in advance. The
  * rest is an ordinary sprite.
- * px: w × h pixels as a Uint32Array; the plan from motion.js: { by, box } or { by, lines, glow }, where by is the guide; x0, y0, kx, ky: the corner
- * of the bitmap and the side of a pixel in the coordinates of the piece.
+ * px: w × h pixels as a Uint32Array; the plan from motion.js: { node, by, box } or { node, by, lines, glow }, where node is the motion that leads it
+ * and by the guide; x0, y0, kx, ky: the corner of the bitmap and the side of a pixel in the coordinates of the piece.
  * kernel: { K, memory, alloc, at }, when the bitmap lies at the address at in the kernel's memory; without it (a plain canvas) the opacity is kept
  * separately from the colour.
  */
-export function unfold(px, w, h, { by, box, lines, glow }, [x0, y0, kx, ky], kernel) {
+export function unfold(px, w, h, { node, by, box, lines, glow }, [x0, y0, kx, ky], kernel) {
     const when = new Float32Array(w * h).fill(-1); // -1: not known yet
     let all = 1; // the moment at which everything is visible
     let soft = .15; // the width of the soft edge, in the same units
@@ -126,6 +126,7 @@ export function unfold(px, w, h, { by, box, lines, glow }, [x0, y0, kx, ky], ker
     const state = [0, 0]; // how far the beginning (draw) and the end (wipe) of what is visible reach
     const search = (v) => { let [a, b] = [0, n]; while (a < b) { const m = (a + b) >> 1; if (time[m] < v) a = m + 1; else b = m; } return a; };
     return {
+        node,
         bytes: 10 * n, // only on a plain canvas: in the kernel alloc counts them
         full: false, // everything is visible: the sprite is again just as in the bitmap
         /**

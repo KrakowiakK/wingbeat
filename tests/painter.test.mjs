@@ -21,7 +21,8 @@ Object.assign(globalThis, {
         getContext() {
             const idle = () => {};
             return { canvas: this, drawImage: (image, ...area) => { this.image = area.length > 4 ? cutout(image.image || image, ...area) : image; }, getImageData: (x, y, w, h) => (w === this.image.width && h === this.image.height ? this.image : cutout(this.image, x, y, w, h)),
-                putImageData: idle, setTransform: idle, clearRect: idle, fillRect: idle, createLinearGradient: () => ({ addColorStop: idle }) };
+                putImageData: idle, setTransform: idle, clearRect: idle, fillRect: idle, createLinearGradient: () => ({ addColorStop: idle }),
+                createPattern: idle, beginPath: idle, moveTo: idle, bezierCurveTo: idle, closePath: idle, fill: idle, stroke: idle };
         }
     },
 });
@@ -95,7 +96,7 @@ function stage(painter) {
     let fresh = true;
     const tell = (what, rest) => { fresh ||= what === 'drop'; return paint({ do: what, id, ...rest }); };
     /** As in motion.js: the background goes first, and the canvas only when it is new. */
-    const files = ({ pieces }) => extras(pieces.map(p => p.fx), pieces.some(p => p.draw)).map(name => url(`${name}.js`));
+    const files = ({ pieces }) => extras(pieces.map(p => p.fx), pieces.some(p => p.draw), pieces.some(p => p.morph)).map(name => url(`${name}.js`));
     const send = ({ back, ...data }) => { const mine = fresh ? canvas : undefined; fresh = false; return tell('scene', { canvas: mine, data: { x: 0, y: 0, card: false, pixels: url('pixels.js'), extras: files(data), ...data } }); };
     const build = (data) => { tell('back', { layers: [data.back] }); return send(data); };
     return { id, events, paint, canvas, tell, send, build, renew() { fresh = true; }, get px() { return canvas.px.slice(); }, get drawn() { return paint({ do: 'count' }).drawn; }, exact(time) { tell('seek', { time }); return canvas.px.slice(); } };
@@ -202,12 +203,40 @@ function wild(random, { kinds, special = 1, lazy = 0, effects = true }) {
         p.draw = more.rnd() < .5 ? { by: more.pick(['left', 'right', 'top', 'bottom', 'center', 'noise']), box: [p.x, p.y, p.w, p.h] } : { glow: more.real(0, 9), by: more.pick(['', '#p']), lines: [{ half: more.real(0, 9), round: more.rnd() < .5, curves }] };
         p.draw.node = p.wave >= 0 && nodes[p.node].parent >= 0 ? nodes[p.node].parent : p.node; // as in data-each: the group above the wave leads the line
     }
+    const shape = dice(w * 2011 + h);
+    for (const p of pieces) if (!p.fx && !p.draw && p.node >= 0 && !/^(particles|burst)$/.test(nodes[p.node].kind)) {
+        const leader = p.wave >= 0 && nodes[p.node].parent >= 0 ? nodes[p.node].parent : p.node;
+        if (nodes[leader].keys && shape.rnd() < .5) p.morph = changing(shape, p, leader, nodes[leader].keys);
+    }
     // Every second ordinary piece has a second, denser bitmap.
-    for (const p of pieces) if (!p.fx && !p.draw && p.w % 2 && !(p.wave >= 0) && !/^(particles|burst)$/.test(nodes[p.node]?.kind)) p.fine = typeof p.fill === 'function' ? (x, y) => p.fill(x >> 1, y >> 1) : p.fill;
+    for (const p of pieces) if (!p.fx && !p.draw && !p.morph && p.w % 2 && !(p.wave >= 0) && !/^(particles|burst)$/.test(nodes[p.node]?.kind)) p.fine = typeof p.fill === 'function' ? (x, y) => p.fill(x >> 1, y >> 1) : p.fill;
     // Windows: sharp, soft and opacity alone, also one inside another.
     const panes = Array.from({ length: Math.max(0, int(-1, 3)) }, (_, i) => ({ up: int(-1, i - 1), alpha: pick([1, 1, real(0, 1)]), ...maybe(.8, pane(random, w, h)) }));
     for (const p of pieces) Object.assign(p, panes.length && maybe(.6, { pane: int(0, panes.length - 1) }), !p.fx && maybe(.2, { blend: pick(['plus-lighter', 'screen', 'multiply']) }));
-    return { w, h, nodes, pieces, panes, add, name: `(${w}×${h}; ${pieces.map(p => `${p.fx || nodes[p.node]?.kind || 'still'}${p.blend ? ` ${p.blend}` : ''}${p.pane >= 0 ? ` in window ${p.pane}` : ''}`)}; windows ${panes.map(o => o.up)})` };
+    return { w, h, nodes, pieces, panes, add, name: `(${w}×${h}; ${pieces.map(p => `${p.fx || nodes[p.node]?.kind || 'still'}${p.morph ? ' changing' : ''}${p.blend ? ` ${p.blend}` : ''}${p.pane >= 0 ? ` in window ${p.pane}` : ''}`)}; windows ${panes.map(o => o.up)})` };
+}
+/**
+ * A random plan for morph.js, led by the keyframes list: a few shapes made of the same commands, which may stick out of the piece, stand still for
+ * a while, cross themselves, have holes and grow out of a point.
+ */
+function changing({ rnd, int, real, pick }, { x, y, w, h }, leader, list) {
+    const parts = Array.from({ length: int(1, 3) }, () => ({ count: int(1, 5), closed: rnd() < .7 }));
+    const form = () => ({ kin: 'same', parts: parts.map(({ count, closed }) => {
+        const curves = [];
+        const point = () => [x + real(-.2, 1.2) * w, y + real(-.2, 1.2) * h];
+        const [start, seed] = [point(), rnd() < .1];
+        let from = start;
+        for (let i = 0; i < count; i += 1) {
+            const to = closed && i === count - 1 || seed ? start : point();
+            const [a, b] = seed ? [start, start] : rnd() < .4 ? [1 / 3, 2 / 3].map(u => [0, 1].map(k => from[k] + (to[k] - from[k]) * u)) : [point(), point()];
+            curves.push(...from, ...a, ...b, ...to);
+            from = to;
+        }
+        return { closed, curves };
+    }) });
+    let last = -1;
+    for (const k of list) { k.form = last = last < 0 ? 0 : last + (rnd() < .7); if (rnd() < .2) k.own = { ...k.own, form: pick(['back', 'step', 'bounce', 'ease']) }; }
+    return { node: leader, rule: pick(['nonzero', 'evenodd']), line: rnd() < .5 ? null : { half: real(.3, 9), join: pick(['miter', 'round', 'bevel']), cap: pick(['butt', 'round', 'square']), miter: 4 }, forms: Array.from({ length: last + 1 }, form), steps: list.map(k => k.form) };
 }
 /** A random shape of a window: a circle, a gradient or a grid with holes. */
 function pane({ int, pick }, w, h) {
@@ -291,9 +320,14 @@ const hidden = (kind, rest = {}, piece = {}) => () => scene(200, 120, hills, [{ 
 const blinks = () => scene(200, 120, hills, [{ x: 60, y: 40, w: 24, h: 24, fill: RED, node: 1 }], [node('keys', { every: 10, keys: keys([0], [.2], [.3, { time: 1.5 }], [1, { time: 1.5 }]) }), node('blink', { every: 4, delay: 1, parent: 0, origin: [72, 52] })]);
 const trail = Array.from({ length: 12 }, (_, i) => [i * 10, 20 * Math.sin(i)]).flat();
 const LINE = { draw: { node: 0, by: '', glow: 0, lines: [{ half: 9, round: true, curves: [[42, 42, 50, 42, 50, 62, 62, 62]] }] } };
+/** An outline made of straight lines: [x, y], [x, y], … */
+const polygon = (...dots) => ({ kin: 'lines', parts: [{ closed: true, curves: dots.flatMap(([x, y], i) => { const [u, v] = dots[(i + 1) % dots.length]; return [x, y, x + (u - x) / 3, y + (v - y) / 3, x + (u - x) * 2 / 3, y + (v - y) * 2 / 3, u, v]; }) }] });
+const box = (x0, y0, x1, y1) => polygon([x0, y0], [x1, y0], [x1, y1], [x0, y1]);
+const SHAPE = { morph: { node: 0, line: null, rule: 'nonzero', forms: [box(42, 42, 62, 62), polygon([52, 40], [64, 52], [52, 64], [40, 52])], steps: [0, 1, 1, 0] } };
 /** Motions that know by themselves when to wake: kind, settings, what share of the ticks may be painted at most, extras for the piece. */
 const CLOCKS = [
     ['keys', { every: 4, keys: keys([0, { draw: 0 }], [.2], [.7], [.8, { wipe: 100, own: { wipe: 'step' } }], [1, { wipe: 100 }]) }, .4, LINE],
+    ['keys', { every: 4, keys: keys([0], [.2, { form: 1 }], [.7, { form: 1 }], [.8]) }, .4, SHAPE],
     ['blink', { every: 3 }, .3], ['path', { every: 3, idle: .6, points: trail }, .6], ['keys', { every: 4, keys: keys([0], [.2, { x: 60 }], [.7, { x: 60 }], [1]) }, .7], ['keys', { every: 4, keys: keys([0, { alpha: 0 }], [.1], [.2, { alpha: 0 }]) }, .4], // there is a standstill after the last keyframe too
     ['frames', { every: .8, part: 1, parts: 4 }, .1], ['keys', { every: 1, keys: keys([0, { ease: 'step' }], [.3, { x: 60, ease: 'step' }], [.7, { x: 60, y: 30, ease: 'step' }], [1]) }, .1],
     ['path', { every: 4, points: trail, turn: true, keys: keys([0], [.2, { far: 1 }], [.6, { far: 1, own: { far: 'step' } }], [.61, { far: .3 }], [.7]) }, .5],
@@ -313,14 +347,15 @@ const chrome = () => pixelsFor('chrome', 'Chrome/143.0.0.0 Safari/537.36');
 
 const TESTS = {
     async 'extras: only the families needed, the grid once and before the fields'() {
-        for (const [kinds, draw, want] of [
+        for (const [kinds, draw, want, shape] of [
             [['float', undefined], false, []],
             [[], true, ['draw']],
+            [['globe'], true, ['globe', 'draw', 'morph'], true],
             [['mesh', 'fog', 'aurora'], false, ['fields', 'effects']],
             [['water', 'water', 'globe'], false, ['water', 'globe']],
             [['swarm', 'fluid', 'relief', 'mesh', 'snowflake'], true, ['fields', 'swarm', 'fluid', 'relief', 'effects', 'snowflake', 'draw']],
         ]) {
-            const files = extras(kinds, draw);
+            const files = extras(kinds, draw, shape);
             if (files.join() !== want.join()) fail(`${kinds}: ${files} instead of ${want}`);
         }
     },
@@ -504,9 +539,10 @@ const TESTS = {
     },
     async 'a kernel that failed (Safari): the scene comes back on a freshly compiled one, at the same moment, and after a second error the SVG remains'() {
         const { compile, instantiate } = WebAssembly;
-        const make = () => scene(200, 100, NIGHT, [{ fx: 'aurora', zone: [0, 0, 200, 60] }, { x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 60, y: 50, w: 20, h: 20, fill: GREEN, node: 1 }, { x: 10, y: 70, w: 20, h: 20, fill: [0, 0, 255], node: 2 }],
-            [node('float', { by: 30, every: 2 }), node('cue', { cue: 'a', every: 1, keys: keys([0], [1, { x: 90 }]) }), node('when', { when: ['night'] })], { state: 'day' });
-        for (const ill of [1, 2]) { // how many times in a row the browser compiles badly
+        const make = () => scene(200, 100, NIGHT, [{ fx: 'aurora', zone: [0, 0, 200, 60] }, { x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 60, y: 50, w: 20, h: 20, fill: GREEN, node: 1 }, { x: 10, y: 70, w: 20, h: 20, fill: [0, 0, 255], node: 2 },
+            { x: 130, y: 20, w: 60, h: 60, fill: GREEN, node: 3, morph: { node: 3, line: null, rule: 'nonzero', forms: [box(140, 30, 180, 70), polygon([160, 25], [185, 50], [160, 75], [135, 50])], steps: [0, 1] } }],
+            [node('float', { by: 30, every: 2 }), node('cue', { cue: 'a', every: 1, keys: keys([0], [1, { x: 90 }]) }), node('when', { when: ['night'] }), node('keys', { every: 3, keys: keys([0], [1, { form: 1 }]) })], { state: 'day' });
+        for (const [ill, ailing] of [[1, 'spread'], [2, 'spread'], [1, 'morph']]) { // how many times in a row the browser compiles badly, and what fails
             const born = new Map(); // a module -> which compilation of that code it is
             const times = new Map();
             let [due, calls, gate] = [false, 0, null];
@@ -516,17 +552,17 @@ const TESTS = {
                 const bad = born.get(module) <= ill;
                 gate?.taken();
                 await gate?.open;
-                return { exports: { ...K.exports, ...(K.exports.spread && { spread(...how) { calls += 1; if (due && bad) throw new WebAssembly.RuntimeError('Out of bounds memory access'); K.exports.spread(...how); } }) } };
+                return { exports: { ...K.exports, ...(K.exports[ailing] && { [ailing](...how) { calls += 1; if (due && bad) throw new WebAssembly.RuntimeError('Out of bounds memory access'); K.exports[ailing](...how); } }) } };
             };
             try {
                 const s = stage();
-                await s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}` });
+                await s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}${ailing}` });
                 const [well, next] = [await show(make()), await show(make(), s)];
                 for (const q of [s, well]) q.tell('play', { name: 'a' });
                 run(20);
                 // A build already under way took the ill kernel: it must not get to painting and use up the only repair.
                 let [late, release] = [];
-                await new Promise((taken) => { gate = { taken, open: new Promise((r) => { release = r; }) }; late = s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}` }); });
+                await new Promise((taken) => { gate = { taken, open: new Promise((r) => { release = r; }) }; late = s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}${ailing}` }); });
                 gate = null;
                 due = true;
                 let last;
@@ -539,7 +575,7 @@ const TESTS = {
                 same(s.px, last, 0, 0, 'the canvas after the error', 200);
                 for (const q of [s, well]) q.tell('state', { to: 'night' });
                 for (const q of [s, well]) q.tell('play', { name: 'a', back: true });
-                await s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}`, state: 'night', cues: { a: false } });
+                await s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}${ailing}`, state: 'night', cues: { a: false } });
                 if (s.canvas.sized !== sized) fail('the canvas was cleared');
                 if (ill > 1) {
                     if (s.events.map(e => e.lost).join() !== 'again,scene') fail(`after the second error: ${JSON.stringify(s.events)}`);
@@ -557,7 +593,7 @@ const TESTS = {
                 // The build itself may fail too. A scene that has already been repaired is left as an SVG on its own, and the rest of the page does
                 // not lose the pixel painter.
                 WebAssembly.instantiate = async () => { throw new WebAssembly.RuntimeError('Out of bounds memory access'); };
-                await s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}` });
+                await s.build({ ...make(), pixels: `${url('pixels.js')}?ill${ill}${ailing}` });
                 if (s.events.map(e => e.lost).join() !== 'again,scene') fail(`an error in a build after the repair: ${JSON.stringify(s.events)}`);
             } finally { Object.assign(WebAssembly, { compile, instantiate }); }
         }
@@ -864,6 +900,84 @@ const TESTS = {
         if (s.canvas.puts !== puts) fail('paints although the line is already whole');
         if (spot(s.px, 640, red).n !== 6000) fail('the line is not whole');
     },
+    async 'a changing shape: only the tiles of its edge are painted, and at rest none'() {
+        // A square with sides of 320 px grows by 32 px on the right: the only tiles that change are the column with that edge.
+        const s = await show(scene(640, 400, hills, [{ x: 20, y: 30, w: 400, h: 340, fill: RED, node: 0, morph: { node: 0, line: null, rule: 'nonzero', forms: [box(40, 40, 360, 360), box(40, 40, 392, 360)], steps: [0, 1, 1] } }], [node('keys', { every: 8, keys: keys([0], [.5, { form: 1 }], [1, { form: 1 }]) })]));
+        run(2);
+        for (let last = 0, k = 0; k < 20; k += 1) {
+            const { area } = s.canvas;
+            run(10);
+            if (s.canvas.area - area > 10 * 2 * 21 * 1024) fail(`handed over ${(s.canvas.area - area) / 1024 / 10} tiles per frame`);
+            const { x, n } = spot(s.px, 640, red);
+            if (x !== 40 || n < last + 320) fail(`the shape has ${n} pixels after ${last}`);
+            last = n;
+        }
+        run(45);
+        const { puts } = s.canvas;
+        run(120);
+        if (s.canvas.puts !== puts) fail('paints although the shape stands still');
+        if (spot(s.px, 640, red).n !== 352 * 320) fail(`the shape is not whole: ${spot(s.px, 640, red).n}`);
+    },
+    async 'a changing shape above an effect: it covers just what it covers now'() {
+        const forms = [box(64, 32, 576, 288), polygon([320, 32], [420, 160], [320, 288], [220, 160]), box(100, 100, 120, 120)];
+        const make = (forms, steps, list, fill = RED) => show(scene(640, 320, hills, [{ fx: 'aurora', zone: [0, 0, 640, 320], every: 3 }, { x: 60, y: 28, w: 520, h: 264, fill, node: 0, morph: { node: 0, line: null, rule: 'nonzero', forms, steps } }], [node('keys', { every: 2, keys: keys(...list) })]));
+        const s = await make(forms, [0, 1, 2, 2], [[0], [.3, { form: 1 }], [.6, { form: 2 }], [1, { form: 2 }]]);
+        for (let k = 0; k < 40; k += 1) {
+            run(5);
+            const lazy = s.px;
+            same(lazy, s.exact(undefined), 48, 0, `step ${k}`, 640);
+            s.tell('seek', { time: false });
+        }
+        s.tell('drop');
+        // How many tiles of the aurora are painted under a wide shape whose edge trembles: those in its middle nobody sees.
+        const under = async (fill) => { const t = await make([forms[0], box(70, 32, 570, 288)], [0, 1, 0], [[0], [.5, { form: 1 }], [1]], fill); run(30); const cost = t.tell('cost'); run(62); return (await cost)[1].tiles; };
+        const [solid, glass] = [await under(RED), await under([255, 0, 0, 128])];
+        if (solid > .6 * glass) fail(`under a solid shape ${solid} tiles of the effect are painted, under a translucent one ${glass}`);
+    },
+    async 'a changing shape on a plain canvas: the browser draws its outline with the paint of the piece'() {
+        const log = [];
+        const { getContext } = OffscreenCanvas.prototype;
+        OffscreenCanvas.prototype.getContext = function (...how) {
+            const was = getContext.apply(this, how);
+            const note = name => (...what) => { log.push([name, ...what.map(v => (typeof v === 'number' ? Math.round(v * 100) / 100 : v))]); };
+            return Object.assign(was, { createPattern: (page, repeat) => { log.push(['pattern', page === this, repeat]); return 'paint'; } }, Object.fromEntries(['beginPath', 'moveTo', 'bezierCurveTo', 'closePath', 'clearRect', 'fillRect'].map(n => [n, note(n)])),
+                { fill(rule) { log.push(['fill', rule, this.fillStyle]); }, stroke() { log.push(['stroke', Math.round(this.lineWidth * 100) / 100, this.strokeStyle, this.lineJoin, this.lineCap, this.miterLimit]); } });
+        };
+        const said = () => { const text = log.map(q => q.join(' ')).join('; '); log.length = 0; return text; };
+        try {
+            const forms = [polygon([10, 20], [40, 20], [10, 50]), polygon([10, 20], [40, 20], [40, 50])];
+            const make = (line, list = forms) => ({ ...scene(100, 80, hills, [{ x: 10, y: 20, w: 30, h: 30, fill: RED, node: 0, morph: { node: 0, line, rule: 'evenodd', forms: list, steps: [0, 1] } }], [node('keys', { every: 6, keys: keys([0], [1, { form: 1 }]) })]), pixels: null });
+            const s = await show(make(null));
+            said();
+            s.exact(3);
+            const path = (x, end) => `clearRect 0 0 30 30; beginPath; moveTo 0 0; bezierCurveTo 10 0 20 0 30 0; bezierCurveTo ${x[0]} 10 ${x[1]} 20 ${x[2]} 30; bezierCurveTo ${x[3]} 20 ${x[4]} 10 0 0; closePath; ${end}`;
+            const [half, full] = [[25, 20, 15, 10, 5], [30, 30, 30, 20, 10]];
+            const first = said();
+            if (first !== path(half, 'fill evenodd paint')) fail(`halfway: ${first}`);
+            s.exact(3);
+            if (log.length) fail(`the same shape again: ${said()}`);
+            const t = await show(make({ half: 2, join: 'round', cap: 'square', miter: 7 }));
+            if (!said().startsWith('pattern true no-repeat')) fail('the paint is not the bitmap of the piece');
+            t.exact(3);
+            const second = said();
+            if (second !== path(half, 'stroke 4 paint round square 7')) fail(`a stroke: ${second}`);
+            // A line that grows out of a point is as thin as it is small: first a mask, then the paint wherever it is.
+            const seed = polygon([25, 35], [25, 35], [25, 35]);
+            const u = await show(make({ half: 9, join: 'miter', cap: 'butt', miter: 4 }, [seed, forms[0]]));
+            u.exact(.6);
+            const third = said();
+            if (!/closePath; stroke 3 #000 miter butt 4; fillRect 0 0 30 30$/.test(third)) fail(`growing: ${third}`);
+            // In an invisible group nothing is drawn, and what comes back is the present shape.
+            const scenery = make(null);
+            const v = await show({ ...scenery, nodes: [node('when', { when: ['night'] }), { ...scenery.nodes[0], parent: 0 }], pieces: scenery.pieces.map(p => ({ ...p, node: 1, morph: { ...p.morph, node: 1 } })), state: 'day' });
+            said();
+            for (let k = 0; k < 60; k += 1) { v.tell('count'); run(1); } // a painter that does not sleep
+            if (log.length) fail(`drawn although nobody can see it: ${said()}`);
+            v.tell('state', { to: 'night' });
+            run(1);
+            if (!said().startsWith('clearRect 0 0 30 30; beginPath')) fail('the shape did not come back');
+        } finally { OffscreenCanvas.prototype.getContext = getContext; }
+    },
     async 'mesh: smooth, without bands, covers what lies under it and keeps flowing'() {
         const make = (...under) => scene(700, 300, (x, y) => ((x >> 3) + (y >> 3) & 1 ? [255, 255, 255] : [0, 0, 0]), [...under, { fx: 'mesh', zone: [0, 0, 700, 300], colors: [[1, 0, 0], [0, 0, 1], [1, 1, 0]] }], [node('spin', { every: 2, origin: [350, 150] })]);
         const s = await show(make({ x: 100, y: 100, w: 500, h: 100, fill: GREEN, node: 0 }));
@@ -1138,7 +1252,7 @@ const TESTS = {
         for (const canvas of [false, true]) for (const [kind, rest, , piece] of [['particles', { count: 9, spread: 60, by: 50, turn: 300, fall: 1, sway: 9 }], ['wave', { by: 6, pin: 'left', gust: 3, far: .5, box: Object.values(pixels) }, 0, { wave: 1 }], ['sway', { gust: 3, far: .5 }], ['spin'], ['float'], ['orbit', { rx: 30, ry: 9 }], ...CLOCKS]) {
             clean();
             const what = `${kind}${canvas ? ', plain canvas' : ''}`;
-            const t = await twins(hidden(kind, rest, { ...piece, ...(piece?.draw && { draw: { ...piece.draw, node: 1 } }) }), canvas);
+            const t = await twins(hidden(kind, rest, { ...piece, ...(piece?.draw && { draw: { ...piece.draw, node: 1 } }), ...(piece?.morph && { morph: { ...piece.morph, node: 1 } }) }), canvas);
             t.step(5, what);
             if (t.idle(90, what)) fail(`${what}: does not sleep`);
             t.tell('state', { to: 'b' });
@@ -1603,6 +1717,31 @@ const TESTS = {
             if (canvas && !make().panes.length) pasted(t.sleepy, name); // what came through a window is already an image, not a list of pastes
         }
         if (all > 1e4 && drawn > .8 * all) fail(`painted ${drawn} of ${all} ticks, so it hardly slept`);
+    },
+    async 'a changing shape: whatever has happened, an exact image is the one a new painter would paint'() {
+        const random = dice(Number(process.argv[3] || 7));
+        const { int, real, pick } = random;
+        for (let round = 0, n = 0; n < Number(process.argv[4] || 120); round += 1) {
+            const from = random.seed;
+            const make = (source) => wild(source, { effects: false, kinds: ['keys', 'keys', 'keys', 'scroll', 'spin', 'path'] });
+            const { w, h, nodes, pieces, panes, name } = make(random);
+            if (!pieces.some(p => p.morph)) continue;
+            n += 1;
+            clean();
+            const dots = pick([1, 1, 2]);
+            const s = await show(scene(w, h, hills, pieces, nodes, { dots, panes }));
+            for (let k = 0; k < 4; k += 1) {
+                run(int(1, 40), pick([8.3, 16.7, 16.7, 50]));
+                const now = pick([real(0, 9), real(0, 9), 0]);
+                const px = s.exact(now);
+                const again = make(dice(from));
+                const other = await show(scene(w, h, hills, again.pieces, again.nodes, { dots, panes: again.panes }));
+                same(px, other.exact(now), 0, 0, `seed ${from} ${name}, step ${k}, second ${now}`, w);
+                other.tell('drop');
+                s.tell('seek', { time: false });
+            }
+            s.tell('drop');
+        }
     },
     async 'random scenes: the lazy image = the exact image'() {
         const random = dice(Number(process.argv[3] || 7));

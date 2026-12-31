@@ -18,9 +18,9 @@ export const EASE = {
 };
 /**
  * The fields of a keyframe from data-keys and their values in the picture. To add a new field, add it here. far: the position on a path, written as
- * at in data-keys.
+ * at in data-keys, form: the number of a shape on the list of the piece (shape:#id).
  */
-export const REST = { x: 0, y: 0, turn: 0, s: 1, sx: 1, sy: 1, alpha: 1, time: 0, far: 0, draw: 100, wipe: 0 };
+export const REST = { x: 0, y: 0, turn: 0, s: 1, sx: 1, sy: 1, alpha: 1, time: 0, far: 0, draw: 100, wipe: 0, form: 0 };
 /**
  * Keyframes from data-keys: (progress 0..1) => pose. A curve given with a keyframe (ease) or with one of its values (own) applies to the segment that
  * starts there.
@@ -376,14 +376,16 @@ function paste(scene, exact) {
     if (scene.rest) return; // there is a thumbnail on the canvas
     const { ctx, time, data: { sheet, nodes, pieces, view, w, h, dots } } = scene;
     const list = [];
-    let drawn = false; // more of a line has been drawn
+    const loose = scene.until > time ? 0 : 1; // in motion we wait for a tenth of a pixel, but the pose in which the scene stops is exact
+    let drawn = false; // more of a line has been drawn, or a shape has changed
     const add = (p) => {
         const n = nodes[p.node];
         let m = n ? mul(view, n.matrix) : view;
         if (p.frame) m = mul(m, p.frame);
         const alpha = n ? n.alpha : 1;
-        for (const [x, y] of p.veil?.show(nodes[p.draw.node].pose, exact) || []) { p.page.putImageData(p.image, 0, 0, x, y, 16, 16); drawn = true; }
-        if (n?.kind !== 'particles' && n?.kind !== 'burst') { if (alpha > .003) list.push({ p, m, alpha }); return; }
+        if (alpha <= .003) return; // what cannot be seen does not change its bitmap either
+        for (const [x, y] of p.veil?.show(nodes[p.veil.node].pose, exact || !loose) || []) { if (p.image) p.page.putImageData(p.image, 0, 0, x, y, 16, 16); drawn = true; }
+        if (n?.kind !== 'particles' && n?.kind !== 'burst') { list.push({ p, m, alpha }); return; }
         for (let i = 0; i < n.count; i += 1) {
             const q = particle(n, i, n.now);
             if (alpha * q.alpha > .003) list.push({ p, m: mul(m, pose({ x: q.x, y: q.y, turn: q.turn, sx: q.s * (q.long || 1), sy: q.s }, [p.x + p.w / 2, p.y + p.h / 2])), alpha: alpha * q.alpha });
@@ -395,7 +397,6 @@ function paste(scene, exact) {
         if (!(p.flip >= 0 && nodes[p.flip].hidden)) add(p);
     });
     const old = scene.pasted;
-    const loose = scene.until > time ? 0 : 1; // in motion we wait for a tenth of a pixel, but the pose in which the scene stops is exact
     const same = ({ p, m, alpha }, i) => p === old[i].p && !(p.wave >= 0) && Math.abs(alpha - old[i].alpha) <= .008 * loose && near(p, m, old[i].m, .1 * loose * Math.max(1, dots));
     if (!exact && !drawn && old?.length === list.length && list.every(same)) return;
     scene.pasted = list;
@@ -710,7 +711,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         }
     };
     const free = (s) => { s?.data?.sheet?.close?.(); s?.screen?.free(); s?.glue?.free(); };
-    const extra = ({ veil, sw, sh }) => (veil ? veil.bytes + sw * sh * 8 : 0); // on a plain canvas: the map of moments and two copies of the bitmap
+    const extra = ({ veil, sw, sh }) => (veil ? veil.bytes + sw * sh * 8 : 0); // on a plain canvas: the map of moments and two copies of the bitmap, or the shape and its paint
     const ready = ({ id, data: { job, engine, sheet, pieces } }) => shown(id, job, engine ? engine.size() : pieces.reduce((n, p) => n + extra(p), sheet.width * sheet.height * 4));
     /**
      * A browser keeps as many as five full images for a canvas, even when the scene is far off screen. Such a scene (bed) gives them back and leaves
@@ -785,7 +786,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                 try {
                     const files = await Promise.all(data.extras.map(url => import(url)));
                     data.families = files.filter(file => file.KERNEL);
-                    data.unfold = files.find(file => file.unfold)?.unfold;
+                    for (const name of ['unfold', 'reshape']) data[name] = files.find(file => file[name])?.[name];
                 } catch (error) {
                     if (!stale()) problem(id, String(error), 'scene');
                     return;
@@ -813,14 +814,16 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             } else {
                 if (data.glued) s.glue ||= createGlue(s.canvas, (...why) => problem(id, ...why));
                 if (s.glue) data.sheet = s.glue.load(data.sheet); else s.ctx ||= s.canvas.getContext('2d');
-                for (const p of data.pieces) if (p.draw) {
-                    p.page = sketch(p.sw, p.sh, { willReadFrequently: true });
+                for (const p of data.pieces) if (p.draw || p.morph) {
+                    const place = [p.x, p.y, p.w / p.sw, p.h / p.sh, .1 * Math.max(1, data.dots)];
+                    p.page = sketch(p.sw, p.sh, { willReadFrequently: !p.morph });
                     p.page.drawImage(data.sheet, p.sx, p.sy, p.sw, p.sh, 0, 0, p.sw, p.sh);
+                    p.sx = p.sy = 0;
+                    if (p.morph) { p.veil = data.reshape(p.page, p.sw, p.sh, p.morph, place); continue; }
                     p.image = p.page.getImageData(0, 0, p.sw, p.sh);
                     const px = new Uint32Array(p.image.data.buffer);
-                    p.veil = data.unfold(px, p.sw, p.sh, p.draw, [p.x, p.y, p.w / p.sw, p.h / p.sh]);
+                    p.veil = data.unfold(px, p.sw, p.sh, p.draw, place);
                     p.page.putImageData(p.image, 0, 0);
-                    p.sx = p.sy = 0;
                 }
             }
             if (stale()) return;
@@ -976,10 +979,11 @@ const families = {
     snowflake: ['fields', 'snowflake'],
 };
 export const EFFECTS = Object.keys(families);
-export const extras = (kinds, draw) => {
+export const extras = (kinds, draw, shape) => {
     const files = new Set();
     for (const kind of kinds) if (EFFECTS.includes(kind)) for (const file of families[kind]) files.add(file);
     if (draw) files.add('draw');
+    if (shape) files.add('morph');
     return [...files];
 };
 

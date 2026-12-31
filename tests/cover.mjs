@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const FILES = ['motion', 'painter', 'pixels', 'effects', 'fields', 'swarm', 'fluid', 'water', 'globe', 'relief', 'snowflake', 'draw'];
+const FILES = ['motion', 'painter', 'pixels', 'effects', 'fields', 'swarm', 'fluid', 'water', 'globe', 'relief', 'snowflake', 'draw', 'morph'];
 const self = fileURLToPath(import.meta.url);
 
 /** Attached to a test in Node (--import), it counts the calls of the kernel's functions: V8 gives no counters for WASM. */

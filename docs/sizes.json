@@ -2,8 +2,8 @@
   "unit": "bytes, each file compressed separately with gzip level 9",
   "files": {
     "draw.js": {
-      "bytes": 5669,
-      "gzip": 2609
+      "bytes": 5679,
+      "gzip": 2614
     },
     "effects.js": {
       "bytes": 7150,
@@ -21,6 +21,10 @@
       "bytes": 5932,
       "gzip": 2859
     },
+    "morph.js": {
+      "bytes": 19854,
+      "gzip": 9119
+    },
     "motion.css": {
       "bytes": 974,
       "gzip": 416
@@ -30,12 +34,12 @@
       "gzip": 36711
     },
     "painter.js": {
-      "bytes": 29769,
-      "gzip": 11965
+      "bytes": 30004,
+      "gzip": 12056
     },
     "pixels.js": {
-      "bytes": 46418,
-      "gzip": 18465
+      "bytes": 47590,
+      "gzip": 18940
     },
     "relief.js": {
       "bytes": 11943,
@@ -72,7 +76,7 @@
         "painter.js",
         "pixels.js"
       ],
-      "gzip": 67889
+      "gzip": 68455
     },
     {
       "name": "… and `data-draw`",
@@ -84,7 +88,7 @@
         "pixels.js",
         "draw.js"
       ],
-      "gzip": 70498
+      "gzip": 71069
     },
     {
       "name": "… and `water`",
@@ -96,7 +100,7 @@
         "pixels.js",
         "water.js"
       ],
-      "gzip": 71229
+      "gzip": 71795
     },
     {
       "name": "… and `mesh`",
@@ -109,7 +113,7 @@
         "fields.js",
         "effects.js"
       ],
-      "gzip": 77004
+      "gzip": 77570
     },
     {
       "name": "Everything",
@@ -119,6 +123,7 @@
         "fields.js",
         "fluid.js",
         "globe.js",
+        "morph.js",
         "motion.js",
         "painter.js",
         "pixels.js",
@@ -129,7 +134,7 @@
         "water.js",
         "wingbeat.js"
       ],
-      "gzip": 105553
+      "gzip": 115243
     },
     {
       "name": "Motions, when every picture has `data-motion=\"canvas\"`",
@@ -139,7 +144,7 @@
         "motion.js",
         "painter.js"
       ],
-      "gzip": 49424
+      "gzip": 49515
     }
   ]
 }

@@ -7,6 +7,7 @@
 //   MOTION=directory checks another copy of the engine
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { filled, stroked } from './shapes.mjs';
 
 /** The kernel pasted into the given file, just as the browser gets it. */
 const kernel = (file) => {
@@ -27,17 +28,19 @@ const real = (a, b) => a + rnd() * (b - a);
 const memory = new WebAssembly.Memory({ initial: 800 });
 // All kernels on one memory. Every function comes from one file.
 const K = {};
-for (const name of ['pixels', 'fields', 'effects', 'swarm', 'fluid', 'water', 'globe', 'relief', 'snowflake']) {
+for (const name of ['pixels', 'fields', 'effects', 'swarm', 'fluid', 'water', 'globe', 'relief', 'snowflake', 'morph']) {
     const { instance } = await WebAssembly.instantiate(kernel(name + '.js'), { env: { memory } });
     for (const [key, fn] of Object.entries(instance.exports)) {
         if (key in K) throw new Error(`${name}: repeated function ${key}`);
         K[key] = fn;
     }
 }
+const { reshape } = await import(process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/morph.js`) : '../src/morph.js');
 const bytes = new Uint8Array(memory.buffer);
 const GUARD = 4096;
 const zones = [];
-let top = 69632;
+const FREE = 73728; // below: the constants and stacks of the kernels, see kernel/build.sh
+let top = FREE;
 // Every buffer has a guard of 0xA5 on both sides. Past the end there are 64 B to spare for a vector reaching beyond the last element, as in the
 // engine's alloc().
 const alloc = (n) => { const at = (top + GUARD + 15) & ~15; bytes.fill(0xa5, top, at); top = at + n + 64; bytes.fill(0, at + n, top); zones.push([at - GUARD, at], [top, top + GUARD]); bytes.fill(0xa5, top, top + GUARD); top += GUARD; return at; };
@@ -48,7 +51,7 @@ const f32 = (at, n) => new Float32Array(memory.buffer, at, n);
 const i32 = (at, n) => new Int32Array(memory.buffer, at, n);
 const u8 = (at, n) => new Uint8Array(memory.buffer, at, n);
 const floats = (v) => { const at = alloc(v.length * 4); f32(at, v.length).set(v); return at; };
-const reset = () => { zones.length = 0; top = 69632; };
+const reset = () => { zones.length = 0; top = FREE; };
 
 const TABLE = Array.from({ length: 1025 }, (_, i) => Math.sin(i / 1024 * 2 * Math.PI));
 let W; let H; let fb; let back; let cols; let rows; let tiles;
@@ -733,11 +736,128 @@ const CASES = {
             K.smooth(show, w, h, spare);
         }
     },
+    // An outline that does not cross itself, as most of them: here every pixel at the edge counts.
+    'shape: a smooth outline and its stroke from the formula': () => {
+        const [w, h, n, turn] = [int(30, 140), int(30, 120), int(3, 7), real(0, 6)];
+        const size = Math.min(w, h) / 2 - 4;
+        const dots = Array.from({ length: n }, (_, i) => { const [a, r] = [turn + i / n * 2 * Math.PI, size * real(.6, .95)]; return [w / 2 + r * Math.cos(a), h / 2 + r * Math.sin(a)]; });
+        const at = i => dots[(i + n) % n];
+        const curves = dots.flatMap((p, i) => [p, p.map((v, k) => v + (at(i + 1)[k] - at(i - 1)[k]) / 6), at(i + 1).map((v, k) => v - (at(i + 2)[k] - p[k]) / 6), at(i + 1)].flat());
+        const line = rnd() < .6 ? { half: pick([.25, .5, 1, 2, 3]), join: pick(['miter', 'round', 'bevel']), cap: 'butt', miter: 4 } : null;
+        const part = [{ closed: rnd() < .5 || !line, curves }];
+        formula(shape(w, h, [part], { line }), line ? stroked(part, w, h, line) : filled(part, w, h, 'nonzero'), 'smooth', line ? 4 : 2, line ? 255 : 15); // on the inside of a tight bend two edges meet in one pixel too
+    },
+    // Anything: in a pixel through which two edges pass, the sum of their areas is not the area of the sum, so here only the average counts.
+    'shape: a fill from the formula': () => {
+        const [w, h, rule] = [int(12, 140), int(12, 120), pick(['nonzero', 'evenodd'])];
+        const parts = Array.from({ length: int(1, 3) }, () => outline(w, h, int(1, 6), rnd() < .8, .3));
+        formula(shape(w, h, [parts], { rule }), filled(parts, w, h, rule), 'fill', 30);
+    },
+    'shape: a stroke from the formula': () => {
+        const [w, h] = [int(12, 140), int(12, 120)];
+        const line = { half: pick([.25, .5, 1, 2, 4.5, 8]), join: pick(['miter', 'round', 'bevel']), cap: pick(['butt', 'round', 'square']), miter: pick([1, 2, 4, 10]) };
+        const parts = Array.from({ length: int(1, 2) }, () => outline(w, h, int(1, 5), rnd() < .5, .1));
+        formula(shape(w, h, [parts], { line }), stroked(parts, w, h, line), 'stroke', 255); // a mitre exactly at its limit is there or not, and a curve folded onto itself counts twice
+    },
+    // From pose to pose the kernel only corrects the bitmap and marks the tiles in which something changed. Whatever it did before, an exact pose is the
+    // one that a new sprite shows, the rest is close to it, and an image repainted only in the marked tiles is the whole image.
+    'shape: a change leaves nothing behind': () => {
+        const kind = rnd();
+        const [w, h, rule] = [kind < .05 ? int(500, 800) : int(12, 200), int(12, 150), pick(['nonzero', 'evenodd'])];
+        const line = rnd() < .5 ? null : { half: real(.3, 12), join: pick(['miter', 'round', 'bevel']), cap: pick(['butt', 'round', 'square']), miter: 4 };
+        const sizes = Array.from({ length: int(1, 3) }, () => [int(1, 5), rnd() < .8]);
+        const forms = Array.from({ length: int(2, 4) }, () => sizes.map(([n, closed]) => outline(w, h, n, closed, .3, rnd() < .15)));
+        if (kind < .05) forms.forEach((_, i) => { forms[i] = [comb(w, h)]; }); // more row segments than one row may have
+        else if (kind < .4) for (let i = 1; i < forms.length; i += 1) { // only one curve moves
+            forms[i] = structuredClone(forms[i - 1]);
+            const { curves } = pick(forms[i]);
+            const at = 8 * int(0, curves.length / 8 - 1);
+            for (let k = 2; k < 6; k += 1) curves[at + k] = real(0, k % 2 ? h : w);
+        }
+        const how = { rule, line, paint: pick(PAINTS)(), k: pick([1, 2, .37]) };
+        const s = shape(w, h, forms, how);
+        const [x, y] = [int(-w / 2, W) * 256 + pick([0, int(0, 255)]), int(-h / 2, H) * 256 + pick([0, int(0, 255)])];
+        const draw = (from = s) => { K.restore(h, from.veil.first, from.veil.runs, x, y); K.sprite(s.parts, h, from.veil.first, from.veil.runs, x, y, 256, 0); };
+        const mask = alloc(tiles);
+        const fresh = (pose) => { const other = shape(w, h, forms, how); other.veil.show(pose, true); return other; };
+        clean();
+        let form = real(-.1, forms.length - .9);
+        for (let step = 0; step < 6; step += 1) {
+            form = rnd() < .3 ? int(0, forms.length - 1) : rnd() < .7 ? form + real(-.05, .05) : real(-.1, forms.length - .9); // sometimes beyond the ends, like the curve back
+            const pose = { form, part: Math.max(0, Math.min(forms.length - 2, Math.floor(form))) };
+            const exact = rnd() < .4;
+            const own = rnd() < .3;
+            u8(mask, tiles).fill(0);
+            const before = s.px.slice();
+            const list = s.veil.show(pose, exact, own ? undefined : [mask, cols, rows, x, y]);
+            if (own) { // the list of fields: everything outside them is as it was
+                const seen = new Set(list.map(q => q.join()));
+                s.px.forEach((v, i) => { if (v !== before[i] && !seen.has([i % w & ~15, Math.floor(i / w) & ~15].join())) throw new Error(`pixel ${i % w},${Math.floor(i / w)} changed outside the fields`); });
+                u8(mask, tiles).fill(1);
+            } else if (list.length) throw new Error('a list although the tiles are marked');
+            u8(mask, tiles).slice().forEach((v, i) => { if (!v) return; const [l, t] = [i % cols * 64, Math.floor(i / cols) * 16]; K.clip(l, t, l + 64, t + 16); draw(); });
+            const lazy = shot();
+            K.clip(0, 0, W, H);
+            draw();
+            same(shot(), lazy, 'an unmarked tile changed');
+            const pure = fresh(pose);
+            K.clip(0, 0, W, H);
+            clean();
+            const count = mapped([[s.at, w, 0, 0, w, h]], h); // the row segments counted from the bitmap itself
+            K.sprite(count.parts, h, count.first, count.runs, x, y, 256, 0);
+            same(shot(), lazy, 'the row segments do not say the truth');
+            if (exact || Number.isInteger(form)) s.px.forEach((v, i) => { if (v !== pure.px[i]) throw new Error(`pixel ${i % w},${Math.floor(i / w)} of an exact pose is ${v.toString(16)} instead of ${pure.px[i].toString(16)}`); });
+        }
+    },
 };
 /** The kinds of crystals from the engine, and the colours of a crystal, which open its structure: 0 = no ice. */
 const KINDS = Object.values(Function(`return ${readFileSync(process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/snowflake.js`) : new URL('../src/snowflake.js', import.meta.url), 'utf8').match(/const KINDS ?= ?(\{[^}]+\})/)[1]}`)());
 const looks = (f) => new Uint32Array(memory.buffer, f, 926 * 926);
 let whole = 0;
+/** A random subpath, in part outside w × h by as much as `out` of its size. seed: all of it in one point. */
+function outline(w, h, n, closed, out, seed = false) {
+    const point = () => [real(-out, 1 + out) * w, real(-out, 1 + out) * h];
+    const [start, curves] = [point(), []];
+    let from = start;
+    for (let i = 0; i < n; i += 1) {
+        const to = seed || (closed && i === n - 1) ? start : point();
+        const [a, b] = seed ? [start, start] : rnd() < .4 ? [1 / 3, 2 / 3].map(u => [0, 1].map(k => from[k] + (to[k] - from[k]) * u)) : [point(), point()];
+        curves.push(...from, ...a, ...b, ...to);
+        from = to;
+    }
+    return { closed, curves };
+}
+/** A comb of thin teeth, 12 px apart. */
+function comb(w, h) {
+    const dots = Array.from({ length: w / 12 | 0 }, (_, i) => [[i * 12 + 2, h], [i * 12 + 6 + real(-2, 2), real(0, h / 2)], [i * 12 + 9, h]]).flat();
+    return { closed: true, curves: dots.flatMap(([x, y], i) => { const [u, v] = dots[(i + 1) % dots.length]; return [x, y, x + (u - x) / 3, y + (v - y) / 3, x + (u - x) * 2 / 3, y + (v - y) * 2 / 3, u, v]; }) };
+}
+const PAINTS = [() => { const v = int(0, 0xffffff) | 0xff000000; return () => v; }, () => () => 0x40302010, () => (x, y) => x * 3 & 255 | (y * 5 & 255) << 8 | 0xff800000, () => (x, y) => (x + y & 8 ? 0 : 0x80402040)];
+/** A sprite with paint cut out by a shape, the way pixels.js builds it, but on a scale of its own. */
+function shape(w, h, forms, { rule = 'nonzero', line = null, paint = () => 0xffffffff, k = pick([1, 2, .37]) } = {}) { // k: the side of a pixel in the coordinates of the piece
+    const zeroed = (n) => { const to = alloc(n); bytes.fill(0, to, to + n); return to; }; // as in the engine
+    const at = zeroed(w * h * 4);
+    const px = new Uint32Array(memory.buffer, at, w * h);
+    for (let i = 0; i < px.length; i += 1) if (i % w && i % w < w - 1 && i >= w && i < px.length - w) px[i] = paint(i % w, Math.floor(i / w));
+    const whole = mapped([[at, w, 0, 0, w, h]], h);
+    const plan = { node: 0, rule, line: line && { ...line, half: line.half * k }, steps: forms.map((_, i) => i), forms: forms.map(parts => ({ kin: '', parts: parts.map(({ closed, curves }) => ({ closed, curves: curves.map(v => v * k + 7) })) })) };
+    return { at, px, w, ...whole, veil: reshape(px, w, h, plan, [7, 7, k, k, .1], { K, memory: { buffer: memory.buffer }, alloc: zeroed, at, runs: true }) };
+}
+/** Coverage against the definition: how many levels of 255 it is off at the edges, on average (mean) and in one pixel (most). */
+function formula(s, want, name, mean, most = 255) {
+    s.veil.show({ form: 0 }, true);
+    let [sum, n] = [0, 0];
+    s.px.forEach((v, i) => {
+        const x = i % s.w;
+        if (!x || x === s.w - 1 || i < s.w || i >= want.length - s.w) return; // the margin is always empty
+        const d = Math.abs((v >>> 24) - want[i]);
+        if (d > most) throw new Error(`pixel ${x},${Math.floor(i / s.w)}: ${v >>> 24} instead of ${want[i].toFixed(0)}`);
+        if (want[i] > .5 && want[i] < 254.5 || d > 1) { sum += d; n += 1; }
+    });
+    if (n < 30) return;
+    if (sum / n > mean) throw new Error(`${(sum / n).toFixed(1)} levels off on average`);
+    (worst[name] ||= []).push(sum / n);
+}
 /** A relief the way the engine builds it: the picture, the normals in three planes, the map of 16×16 fields. */
 function bumpy(w, h, steep = real(0, 40), density = rnd()) {
     const height = alloc(w * h * 4);
@@ -761,12 +881,18 @@ let failed = 0;
 const only = process.argv[3];
 for (const [name, run] of Object.entries(CASES)) {
     if (only && !name.startsWith(only)) continue;
-    const rounds = SLOW.includes(name) ? 60 : 400;
+    const rounds = SLOW.includes(name) ? 60 : /^shape: .* formula$/.test(name) ? 150 : 400;
     let i = 0;
     let from = seed;
     try { for (; i < rounds; i += 1) { from = seed; scene(); run(); check(name); solid(name); } console.log(`✓ ${name} (${rounds})`); } catch (e) { failed += 1; console.log(`✗ ${name}, trial ${i}, seed ${from}: ${e.message}`); }
 }
 if (count.hidden) console.log(`covered tiles: found ${count.hidden}, missed ${count.missed}`);
 if (worst.fluid) console.log(`fluid: largest difference from the formula ${(worst.fluid * 100).toFixed(3)}%`);
+for (const [name, most, rare] of [['smooth', 1.2, 4], ['fill', 2.5, 12], ['stroke', 4, 18]]) if (worst[name]) { // half of the random shapes at least have to be better than most, and nine in ten better than rare
+    const list = worst[name].sort((a, b) => a - b);
+    const [half, nine] = [list[list.length >> 1], list[Math.floor(list.length * .9)]];
+    console.log(`coverage of a shape, ${name}: ${half.toFixed(2)} levels of 255 off at the edges, one in ten more than ${nine.toFixed(1)}, at worst ${list.at(-1).toFixed(1)}`);
+    if (half > most || nine > rare) { failed += 1; console.log('✗ too much'); }
+}
 if (worst.relief) console.log(`relief: largest difference from the formula ${worst.relief.toFixed(1)}/255, change underestimated by ${worst.sweep?.toFixed(1)}`);
 process.exit(failed ? 1 : 0);

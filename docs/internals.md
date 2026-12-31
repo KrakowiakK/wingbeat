@@ -64,15 +64,16 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 <!-- numbers:files -->
 | File | Bytes | gzip −9 |
 |---|---:|---:|
-| `draw.js` | 5,669 | 2,609 |
+| `draw.js` | 5,679 | 2,614 |
 | `effects.js` | 7,150 | 3,656 |
 | `fields.js` | 13,815 | 5,459 |
 | `fluid.js` | 6,775 | 2,882 |
 | `globe.js` | 5,932 | 2,859 |
+| `morph.js` | 19,854 | 9,119 |
 | `motion.css` | 974 | 416 |
 | `motion.js` | 101,123 | 36,711 |
-| `painter.js` | 29,769 | 11,965 |
-| `pixels.js` | 46,418 | 18,465 |
+| `painter.js` | 30,004 | 12,056 |
+| `pixels.js` | 47,590 | 18,940 |
 | `relief.js` | 11,943 | 5,453 |
 | `snowflake.js` | 12,644 | 6,285 |
 | `style.js` | 1,260 | 550 |
@@ -96,11 +97,13 @@ Measured on `dist` by `npm run numbers`, each file compressed separately. `motio
 `motion.js` divides the SVG and runs the queue, `painter.js` takes care of the clock and the motions, `pixels.js` blends pixels. `extras` in `painter.js` chooses the additional files:
 
 - `fields.js` prepares a grid and enlarges fields. `effects.js` (keyframes of `aurora`, `fog` and `mesh`), `swarm.js`, `fluid.js` and `snowflake.js` use it.
-- `water.js`, `globe.js`, `relief.js` and `draw.js` (the `data-draw` attribute) stand alone.
+- `water.js`, `globe.js`, `relief.js`, `draw.js` (the `data-draw` attribute) and `morph.js` (`shape:` in `data-keys`) stand alone.
 
 Add a new file to `modules` in `motion.js` and to `families` in `painter.js`, after the files it depends on. A worker has no import map, so the main thread resolves the addresses through `urlOf`, both in advance (`warm`) and when a scene is built. The files of a scene are downloaded in parallel. `wingbeat.js` names `painter.js` only so that it comes together with `motion.js`. It cannot do the same for `pixels.js`: a static import would download it also where no picture needs it, and the code of a module runs only after all its static imports have arrived. A page that wants it sooner uses [hints](guide.md#a-faster-first-frame). The painter calls `createEffects` in the order of the list and adds the blocks in the order of the picture.
 
-`kernel/build.sh` compiles `kernel.c` once. The linker picks the functions of each kernel, and `embed.py` checks where the stack ends and writes the result into the JS files. All the kernels of a scene see the same memory. The first 68 KiB hold the shared parameters of the image, the sine table, and the separate data and stacks of the kernels. JS allocates buffers from byte 69632 on (`top` in `pixels.js`): a new kernel takes its place there and moves that limit. Only `pixels.js` sets the image and the clip (`target`, `clip`) and exposes the shared functions, among them `merge`, `both`, `settle` and `premultiply`.
+`kernel/build.sh` compiles `kernel.c` once. The linker picks the functions of each kernel, and `embed.py` checks where the stack ends and writes the result into the JS files. All the kernels of a scene see the same memory. The first 72 KiB hold the shared parameters of the image, the sine table, and the separate data and stacks of the kernels. JS allocates buffers from byte 73728 on: a new kernel takes its place there and moves that limit, `top` in `pixels.js` and `FREE` in `tests/kernel.test.mjs`. Only `pixels.js` sets the image and the clip (`target`, `clip`) and exposes the shared functions, among them `merge`, `both`, `settle` and `premultiply`.
+
+A changing shape is an ordinary sprite, only its bitmap holds paint alone: `morph.js` multiplies it by the coverage of the present outline. Curves become straight pieces no further than 0.02 px away, every piece leaves in its rows the change of the covered area, and the running sum along a row is the coverage of its pixels, exactly. Only blocks of 8 pixels crossed by the outline hold anything, so the inside of a large shape costs a few instructions per row. Then only the blocks in which something changed are written, the kernel marks their tiles by itself, and the sprite gets new row segments. A stroke is an outline too, with every bit of it wound the same way. Pixels where two edges cross are the only ones that may be further from the truth than a few levels of 255: `tests/shapes.mjs` counts coverage from the definition.
 
 `npm run build` writes `dist`: `tools/slim.mjs` removes comments and unneeded spaces and keeps every name. It is deliberately not a minifier. Do not divide anything right after `}` or at the start of a line, and use ASCII letters in names: the script would not be certain what it sees, so it would refuse the file.
 
@@ -121,6 +124,7 @@ kernel/build.sh                                            # after a change in k
 - A kernel function respects `CL, CT, CR, CB` and gives the same image however the screen is cut. Pass vector constants through `hold()` before a loop.
 - A scene is built on the main thread, with breaks for the page. The cutting of the picture (`dissect`) can stop before every element, and it does when 8 ms have passed; still elements are copied whole, with everything inside them. In a break the page may show a frame, or change, hide or remove the picture, so leave nothing temporary in its elements at a `yield`, and after waiting for anything call `check()`: it breaks the build off when the scene is gone or the page has changed it. Once the old painter has given the scene away (`drop`), only `alive()` may be called: from there the build has to go to the end. Never wait for a download inside a build: `need()` breaks it off, and `fetch()` brings the scene back to the queue when the files are here.
 - Do not mix 32-bit numbers in a vector freely (`shuffle` 1,2,0,3): V8 makes 8 cycles out of it. The compiler does not vectorise by itself.
+- On ARM V8 calls a C function for `i64.ctz` and for every `memory.copy`: count zeros from the top (`clz`), and copy short rows with vectors (`copy`). It knows a zip only with two different vectors.
 - The browser that knows them gets the "relaxed" instructions (`LOOSE`). Arguments have to stay in range, then the image is the same to the bit.
 - Measure CPU instructions in real frames, the old and the new version in turns. Milliseconds on a busy computer jump by 20%.
-- Tried and rejected: `swizzle` for small rotations, a loop without branches for every sprite, a canvas cut into strips, smoothing of timestamps.
+- Tried and rejected: a map of covered tiles under every changing shape (it pays only above an effect), `swizzle` for small rotations, a loop without branches for every sprite, a canvas cut into strips, smoothing of timestamps.
