@@ -328,7 +328,7 @@ function paint(scene, dt = 0, exact = false, half = false) {
     look.y = chase(look.y, look.ty, ease);
     scene.scroll = chase(scene.scroll, scene.scrolled, ease);
     look.still = look.x === look.tx && look.y === look.ty && scene.scroll === scene.scrolled ? Infinity : 0;
-    for (const q of scene.leads.values()) spring(q, dt);
+    for (const q of scene.heard) spring(q, dt);
     for (const n of nodes) {
         const { led } = n;
         const up = nodes[n.parent];
@@ -753,14 +753,14 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     /**
      * New targets of the numbers; without a time (the scene is built again) a number on its way goes on. At once, and before the next frame, because a
      * soft target may still come before it: when that is asked for, and when nobody would see the way there, that is when the clock stands still, the
-     * scene is off screen, or no frame has had this number yet.
+     * scene is off screen, or nothing listens to this number yet.
      */
     const steer = (s, to, time) => {
         for (const name in to) {
             const q = number(s, name);
             q.to = to[name];
             q.time = time ?? q.time;
-            if (!(q.time && awake(s) && 'still' in q)) land(q);
+            if (!(q.time && awake(s) && s.heard?.has(q))) land(q);
         }
     };
     /**
@@ -914,9 +914,13 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (s.point) data.engine?.point(...s.point);
             s.data?.sheet?.close?.();
             const before = s.nodes?.filter(n => n.cue) || [];
+            const heard = new Set(); // the numbers that lead something here: a frame counts no others, although they are all kept for later
             for (const n of data.nodes) {
                 n.move ||= MOVES[n.kind]?.(n);
-                if (n.lead) n.led = number(s, n.lead);
+                if (n.lead) {
+                    heard.add(n.led = number(s, n.lead));
+                    if (!s.heard?.has(n.led)) land(n.led); // it may have lost its last listener on the way
+                }
                 if (!n.cue) continue;
                 // A rebuilt scene picks up a motion on a cue where it was.
                 const { at = +!!s.cues[n.cue], run = null, was = null, banked = 0 } = before.splice(before.findIndex(o => o.cue === n.cue && o.kind === n.kind) >>> 0, 1)[0] || {};
@@ -928,6 +932,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (s.canvas.width !== data.w || s.canvas.height !== data.h) Object.assign(s.canvas, { width: data.w, height: data.h });
             s.data = data;
             s.nodes = data.nodes;
+            s.heard = heard;
             s.rest = false;
             s.passing = data.pieces.filter(p => p.flip >= 0);
             if (!draw(s)) return;
@@ -1034,7 +1039,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             free(s);
             scenes.delete(id);
             backs.delete(id);
-            return s && { time: s.time, frozen: s.frozen, scroll: s.scroll, scrolled: s.scrolled, scrolls: s.scrolls, look: s.look, point: s.point, late: s.late, leads: s.leads, nodes: s.nodes?.filter(n => n.cue).map(({ cue, kind, delay, at, run, was, banked }) => ({ cue, kind, delay, at, run, was, banked })) };
+            return s && { time: s.time, frozen: s.frozen, scroll: s.scroll, scrolled: s.scrolled, scrolls: s.scrolls, look: s.look, point: s.point, late: s.late, leads: s.leads, heard: s.heard, nodes: s.nodes?.filter(n => n.cue).map(({ cue, kind, delay, at, run, was, banked }) => ({ cue, kind, delay, at, run, was, banked })) };
         },
         /**
          * The cost of the whole scene and of its pieces, counted for one second. A plain canvas pastes everything in every frame, so there the size

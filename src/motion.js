@@ -2499,7 +2499,7 @@ export const lead = (svg, to = {}, { time = .3 } = {}) => {
     if (!svg) return;
     const all = { __proto__: null };
     for (const name in to) if (Number.isFinite(Number(to[name]))) all[name] = Number(to[name]); else hint(svg, `lead: "${name}" is not a number`);
-    numbers.set(svg, { ...numbers.get(svg), ...all });
+    numbers.set(svg, Object.assign(numbers.get(svg) || {}, all));
     const s = scenes.get(svg);
     s?.tell?.({ do: 'lead', id: s.id, to: all, time: reduced.matches ? 0 : time }); // a paused painter goes at once by itself
 };

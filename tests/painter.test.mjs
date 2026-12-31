@@ -1537,6 +1537,25 @@ const TESTS = {
         if (shared.still !== 9) fail(`the pose of the page was changed: still is ${shared.still}`);
         run(60); const { drawn } = s; run(60); if (s.drawn !== drawn) fail('does not sleep when the number stands still');
     },
+    async 'numbers that nobody listens to are kept, but a frame does not count them'() {
+        const make = (names, rest) => scene(400, 60, NIGHT, names.map((_, i) => ({ x: 10, y: 10 + 20 * i, w: 20, h: 20, fill: [RED, GREEN][i], node: i })), names.map(name => led(name, 'keys', { keys: keys([0], [1, { x: 300 }]) })), rest);
+        const work = (s) => { const { exp } = Math; let n = 0; Math.exp = (x) => { n += 1; return exp(x); }; try { s.tell('lead', { to: { n: 0 }, time: .5 }); run(3); } finally { Math.exp = exp; } return n; };
+        const s = await show(make(['n'], { leads: { n: 1 } })); run(3);
+        const alone = work(s);
+        s.tell('lead', { to: Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`other${i}`, .5])), time: .3 });
+        s.tell('lead', { to: { n: 1 }, time: 0 }); run(2);
+        const among = work(s);
+        if (among !== alone) fail(`${alone} exponentials in three frames, and ${among} with 250 numbers that lead nothing`);
+        // Kept: whoever starts to listen finds the last one, also when the number had a listener before and lost it halfway.
+        const two = await show(make(['n', 'm'], { leads: { n: 0, m: 0 } })); run(3);
+        two.tell('lead', { to: { m: .8 }, time: .5 }); run(3);
+        await two.build(make(['n'], { leads: { n: 0, m: .8 } })); run(3);
+        await two.build(make(['n', 'm'], { leads: { n: 0, m: .8 } }));
+        if (spot(two.px, 400, green).x !== 250) fail(`listens again: at ${spot(two.px, 400, green).x - 10} instead of 240`);
+        two.tell('lead', { to: { m: 0 }, time: .5 }); run(2);
+        const { x } = spot(two.px, 400, green);
+        if (x >= 250 || x < 100) fail(`and on, softly: at ${x - 10}`);
+    },
     async 'a number that goes round has one phase for every motion: -.25 is .75, and 1 is 0'() {
         const box = [10, 10, 100, 80];
         const film = async (kind, rest, n) => {
