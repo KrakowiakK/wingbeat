@@ -17,7 +17,8 @@
  *                         nothing will be replayed later
  *   it.sync()             the state has changed while the scene is being built: calls show() again, and the scene waits until that is painted
  *   it.wait(ms)           a promise: the scene is ready, or ms have passed, or none is on its way. For an outcome worth a motion that comes too early
- *   it.busy               true in the middle of a state and as long as something moves: such a scene keeps its place and does not go to sleep
+ *   it.busy               true in the middle of a state and as long as something moves: such a scene keeps its place and does not go to sleep. After false
+ *                         it has a little time for the way back
  *   it.plain, it.svg      the plain SVG; the scene, or the plain SVG when there is none. Do not keep them, the next scene is another node
  *   it.core               the engine, once it is there: it.core.lead(it.svg, …)
  *   it.near, it.colours, it.calm, it.release     to be given back by the element, or called in its own
@@ -31,6 +32,7 @@
  * like has to say the whole state: two that are the same stand for scenes that show the same.
  */
 const [MOST, PAUSE, LATER, PAINT, ENDED] = [4, 100, 6000, 60, 1500]; // scenes; ms under the pointer before one wakes; ms after the last use; ms for a change to be painted; ms after a press for its motion to end
+const BACK = 600; // ms for the motion that begins when a state ends: the way back to idle
 const awake = new Set(); // the one unused for longest is the first
 const idlers = () => [...awake].filter(it => it.idle());
 const soon = window.requestIdleCallback ?? (work => setTimeout(work, 200));
@@ -133,7 +135,7 @@ export function icon(box, picture, { signal, engine, calm, look }, { scene, show
         get svg() { return svg ?? plain; },
         get ready() { return ready; },
         get busy() { return busy; },
-        set busy(on) { busy = on; used = performance.now(); leave(); },
+        set busy(on) { busy = on; used = Math.max(used, performance.now() - (on ? 0 : ENDED - BACK)); leave(); },
         sync() { if (svg && !ready) { synced = performance.now(); show?.(svg); } },
         wait: ms => (ready || !awake.has(it) ? Promise.resolve() : new Promise((go) => { waiting.push(go); setTimeout(go, ms); })),
         rest,
