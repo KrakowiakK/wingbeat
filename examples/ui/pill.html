@@ -8,34 +8,148 @@
     <link rel="stylesheet" href="../../dist/ui/ui.css">
     <link rel="stylesheet" href="stage.css">
     <script type="module" src="../../dist/ui/ui.js"></script>
+    <style>
+        [data-ui="pill"] svg { inline-size: 1.4rem; block-size: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+        .side { flex-direction: column }
+        .side a { justify-content: start }
+    </style>
 </head>
 <body>
 <main>
-    <nav><a href="./">Wingbeat UI</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <nav><a href="./">Wingbeat UI</a></nav>
     <h1>Pill</h1>
-    <p>Links with a marker that stretches to the new choice. Made with CSS, without the engine.</p>
+    <p>Links, tabs or radio buttons with a marker that stretches to the new choice: the edge ahead is faster than the one behind, and icons change their colour exactly where the edge passes. Press another one before it has arrived: it turns with the speed it has. Made with HTML and CSS, without the engine.</p>
     <div class="stage">
         <div class="ground white">
-            <nav data-ui="pill" aria-label="Main"><a href="#x-one" aria-current="page"><span>Home</span></a><a href="#x-two"><span>Search</span></a><a href="#x-three"><span>Library</span></a></nav>
-            <small>White</small>
+            <nav data-ui="pill" aria-label="Main">
+                <a href="#x-1" aria-current="page" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg></a>
+                <a href="#x-2" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></a>
+                <a href="#x-3" aria-label="Library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h0M4.5 12h0M4.5 18h0"/></svg></a>
+                <a href="#x-4" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg></a>
+            </nav>
+            <small>White, icons alone</small>
         </div>
         <div class="ground dark">
-            <nav data-ui="pill" aria-label="Main"><a href="#x-one" aria-current="page"><span>Home</span></a><a href="#x-two"><span>Search</span></a><a href="#x-three"><span>Library</span></a></nav>
+            <nav data-ui="pill" aria-label="Main">
+                <a href="#x-5" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg></a>
+                <a href="#x-6" aria-current="page" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></a>
+                <a href="#x-7" aria-label="Library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h0M4.5 12h0M4.5 18h0"/></svg></a>
+                <a href="#x-8" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg></a>
+            </nav>
             <small>Dark</small>
         </div>
         <div class="ground tint">
-            <nav data-ui="pill" aria-label="Main"><a href="#x-one" aria-current="page"><span>Home</span></a><a href="#x-two"><span>Search</span></a><a href="#x-three"><span>Library</span></a></nav>
+            <nav data-ui="pill" aria-label="Main">
+                <a href="#x-9" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg></a>
+                <a href="#x-10" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></a>
+                <a href="#x-11" aria-current="page" aria-label="Library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h0M4.5 12h0M4.5 18h0"/></svg></a>
+                <a href="#x-12" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg></a>
+            </nav>
             <small>A page with its own colours</small>
         </div>
+        <div class="ground white wide">
+            <nav data-ui="pill" aria-label="Main" style="justify-self: start">
+                <a href="#x-13"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+                <a href="#x-14" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>Search</span></a>
+                <a href="#x-15"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h0M4.5 12h0M4.5 18h0"/></svg><span>Library</span></a>
+                <a href="#x-16"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg><span>Profile</span></a>
+            </nav>
+            <small>Icons with texts</small>
+        </div>
+        <div class="ground white">
+            <div data-ui="pill" role="tablist" aria-label="Period">
+                <button type="button" role="tab" aria-selected="true">Day</button>
+                <button type="button" role="tab" aria-selected="false" tabindex="-1">Week</button>
+                <button type="button" role="tab" aria-selected="false" tabindex="-1">Month</button>
+            </div>
+            <small>Tabs: the arrow keys are a script of the page</small>
+        </div>
+        <div class="ground white">
+            <fieldset data-ui="pill">
+                <legend>View</legend>
+                <label><input type="radio" name="view" value="map" checked><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5L3.5 7.5v12L9 17l6 2.5 5.5-2.5V5L15 7.5zM9 5v12M15 7.5v12"/></svg><span>Map</span></label>
+                <label><input type="radio" name="view" value="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h0M4.5 12h0M4.5 18h0"/></svg><span>List</span></label>
+            </fieldset>
+            <small>Radio buttons: a form reads them, the arrow keys are the browser’s</small>
+        </div>
         <div class="ground white" dir="rtl" lang="ar">
-            <nav data-ui="pill" aria-label="القائمة الرئيسية"><a href="#x-one" aria-current="page"><span>الرئيسية</span></a><a href="#x-two"><span>بحث</span></a><a href="#x-three"><span>المكتبة</span></a></nav>
+            <nav data-ui="pill" aria-label="القائمة الرئيسية">
+                <a href="#x-17" aria-current="page"><span>الرئيسية</span></a>
+                <a href="#x-18"><span>بحث</span></a>
+                <a href="#x-19"><span>المكتبة</span></a>
+            </nav>
             <small>Right to left</small>
         </div>
         <div class="ground white" lang="de">
-            <nav data-ui="pill" aria-label="Hauptmenü"><a href="#x-one" aria-current="page"><span>Startseite</span></a><a href="#x-two"><span>Suchergebnisse</span></a><a href="#x-three"><span>Bibliotheksverwaltung</span></a></nav>
-            <small>A long label</small>
+            <nav data-ui="pill" aria-label="Hauptmenü">
+                <a href="#x-20" aria-current="page"><span>Startseite</span></a>
+                <a href="#x-21"><span>Suchergebnisse</span></a>
+                <a href="#x-22"><span>Bibliotheksverwaltung</span></a>
+            </nav>
+            <small>Long names scroll sideways, and the choice comes into sight</small>
+        </div>
+        <div class="ground dark">
+            <nav data-ui="pill" aria-label="Themes" style="flex-wrap: wrap">
+                <a href="#x-23" aria-current="page"><span>Reeds</span></a>
+                <a href="#x-24"><span>River</span></a>
+                <a href="#x-25"><span>Heron</span></a>
+                <a href="#x-26"><span>Morning</span></a>
+                <a href="#x-27"><span>Low water</span></a>
+                <a href="#x-28"><span>Nest</span></a>
+                <a href="#x-29"><span>Feather</span></a>
+                <a href="#x-30"><span>Wind</span></a>
+            </nav>
+            <small>Or they wrap: <code>flex-wrap: wrap</code></small>
+        </div>
+        <div class="ground white">
+            <nav data-ui="pill" aria-label="Side" class="side">
+                <a href="#x-31" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>Overview</span></a>
+                <a href="#x-32"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg><span>People</span></a>
+                <a href="#x-33"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5L3.5 7.5v12L9 17l6 2.5 5.5-2.5V5L15 7.5zM9 5v12M15 7.5v12"/></svg><span>Places</span></a>
+            </nav>
+            <small>A column: <code>flex-direction: column</code></small>
+        </div>
+        <div class="ground white">
+            <nav data-ui="pill" aria-label="Main" style="--ui-round: 99px">
+                <a href="#x-34" aria-current="page"><span>One</span></a>
+                <a href="#x-35"><span>Two</span></a>
+                <a href="#x-36"><span>Three</span></a>
+            </nav>
+            <small>Round: <code>--ui-round: 99px</code></small>
+        </div>
+        <div class="ground white">
+            <nav data-ui="pill" aria-label="Main" style="--ui-round: 3px; --ui-lift: 0">
+                <a href="#x-37" aria-current="page"><span>One</span></a>
+                <a href="#x-38"><span>Two</span></a>
+                <a href="#x-39"><span>Three</span></a>
+            </nav>
+            <small>Flat: <code>--ui-round: 3px; --ui-lift: 0</code></small>
         </div>
     </div>
 </main>
+<script>
+    // What a router and a set of tabs do anyway: they say what is chosen. The marker reads it.
+    addEventListener('click', (e) => {
+        const item = e.target.closest('[data-ui="pill"] :is(a, [role="tab"])');
+        if (!item) return;
+        e.preventDefault();
+        choose(item);
+    });
+    function choose(item) {
+        for (const other of item.closest('[data-ui]').querySelectorAll('a, [role="tab"]')) {
+            if (other.localName === 'a') { if (other === item) other.setAttribute('aria-current', 'page'); else other.removeAttribute('aria-current'); continue; }
+            other.setAttribute('aria-selected', other === item);
+            other.tabIndex = other === item ? 0 : -1;
+        }
+    }
+    document.querySelector('[role="tablist"]').addEventListener('keydown', (e) => {
+        const way = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (!way) return;
+        const all = [...e.currentTarget.querySelectorAll('[role="tab"]')];
+        const next = all[(all.indexOf(e.target) + way + all.length) % all.length];
+        next.focus();
+        choose(next);
+    });
+</script>
 </body>
 </html>

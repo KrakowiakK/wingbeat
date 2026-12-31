@@ -1,6 +1,104 @@
-:where([data-ui="pill"]) {
+[data-ui="pill"] {
+    --wing-light: rgb(255 255 255 / calc(.12 * var(--ui-lift)));
+    --wing-shade: rgb(0 0 0 / calc(.3 * var(--ui-lift)));
+    display: inline-flex;
+    align-items: stretch;
+    justify-content: start;
+    gap: 2px;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    min-block-size: 0;
+    margin: 0;
+    padding: 4px;
+    overflow: auto;
+    scrollbar-width: none;
+    border: 0;
+    border-radius: calc(var(--ui-round) + 4px);
+    background: var(--ui-body);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-line) 35%, transparent), 0 1px 2px rgb(0 0 0 / calc(.08 * var(--ui-lift))), 0 8px 18px -8px rgb(0 0 0 / calc(.25 * var(--ui-lift)));
+    isolation: isolate;
+}
+
+[data-ui="pill"] :is(ul, ol, li) {
+    display: contents;
+}
+
+[data-ui="pill"] :is(a, button, label) {
+    position: relative;
+    flex: none;
     display: inline-flex;
     align-items: center;
-    gap: .25rem;
+    justify-content: center;
+    gap: .5em;
+    box-sizing: border-box;
+    min-inline-size: calc(var(--ui-size) * 1.3);
     min-block-size: var(--ui-size);
+    padding: 0 1em;
+    border: 0;
+    border-radius: var(--ui-round);
+    background: none;
+    color: var(--ui-dim);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color .15s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+[data-ui="pill"] :is(a, button, label):hover {
+    color: var(--ui-ink);
+}
+
+/* The radio lies over its label without a look of its own, so its ring of focus goes round the item. */
+[data-ui="pill"] input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    appearance: none;
+    border-radius: inherit;
+    cursor: inherit;
+}
+
+[data-ui="pill"] legend,
+[data-ui="pill"] > .wing-own {
+    position: absolute;
+}
+
+[data-ui="pill"] legend {
+    clip-path: inset(50%);
+}
+
+/* The chosen item before the script, and the marker after it: the same cap. */
+[data-ui="pill"]:not(.is-ui) :is([aria-current]:not([aria-current="false"]), [aria-selected="true"], label:has(:checked)),
+[data-ui="pill"] > .wing-own > i {
+    border-radius: var(--ui-round);
+    color: var(--wing-on-cap);
+    background: linear-gradient(165deg, var(--wing-light), transparent 60%) var(--wing-cap);
+    box-shadow: inset 0 1px var(--wing-light), 0 1px 2px var(--wing-shade), 0 5px 10px -5px var(--wing-shade);
+}
+
+[data-ui="pill"] > .wing-own {
+    inset: 4px;
+}
+
+[data-ui="pill"] > .wing-own > *,
+[data-ui="pill"] > .wing-own > div > * {
+    position: absolute;
+    color: var(--wing-on-cap);
+}
+
+[data-ui="pill"] > .wing-own > div {
+    inset: 0;
+}
+
+@media (forced-colors: active) {
+    [data-ui="pill"] {
+        --wing-cap: Highlight;
+        --wing-on-cap: HighlightText;
+        border: 1px solid;
+        forced-color-adjust: none;
+    }
 }
