@@ -6,7 +6,7 @@
  *
  * The text: data-text, or else what data-copy="#id" points to, or else the <pre> or <code> in the same parent. ui:run comes before the job:
  * preventDefault() stops it, detail.text may be replaced, also by a promise, detail.wait(promise) waits for that instead of copying. Then ui:done or
- * ui:fail. The label is HTML and stays the name of the button; only the icon is a picture.
+ * ui:fail. The label is HTML and stays the name of the button; only the icon is a picture. An <svg> of the author in the button is the idle icon.
  */
 import { icon } from './icon.js';
 
@@ -17,13 +17,13 @@ const WORDS = { done: 'Copied', fail: 'Not copied', busy: 'Working' };
 // ---------- the plain icon, in a frame of 20 by 20; what moves is in copy-scene.js ----------
 const FRAME = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">';
 const SHEETS = '<path d="M4.2 13.17A2 2 0 0 1 2.75 11.25v-6.5a2 2 0 0 1 2-2h6.5a2 2 0 0 1 1.92 1.45M6.75 8.75a2 2 0 0 1 2-2h6.5a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2h-6.5a2 2 0 0 1-2-2"/>';
-const mark = d => `<path d="${d}" stroke="var(--wing-mark)" stroke-width="2"/>`;
-const plain = (state, still) => ({
-    idle: SHEETS + mark('M6.75 8.75v6.5'),
+const mark = (d, more = '') => `<path d="${d}" stroke="var(--wing-mark)" stroke-width="2" ${more}/>`;
+/** still: nothing may move; drawn: a tick or a cross appears with one stroke, because no scene shows how it comes. */
+const plain = (state, still, drawn) => ({
     // A spinner that may not turn would look broken, so three dots stand for it.
     busy: still ? mark('M4.5 10h0M10 10h0M15.5 10h0') : `<circle cx="10" cy="10" r="7" stroke-width="2" stroke-opacity=".25"/>${mark('M5.985 15.734A7 7 0 0 1 5.985 4.266')}`,
-    done: mark('M4.11 10.71L8 14.6L15.96 5.76'),
-    fail: mark('M5.62 5.62L14.38 14.38M5.62 14.38L14.38 5.62'),
+    done: mark('M4.11 10.71L8 14.6L15.96 5.76', drawn),
+    fail: mark('M5.62 5.62L14.38 14.38M5.62 14.38L14.38 5.62', drawn),
 })[state];
 
 // ---------- the job ----------
@@ -57,12 +57,16 @@ export default (box, options, page) => {
         return box.lastElementChild;
     };
 
-    const label = [...box.children].find(node => !node.matches('.wing-own'));
-    const it = icon(box, `${FRAME}${plain(state)}</svg>`, page, {
+    const label = [...box.children].find(node => !node.matches('.wing-own, svg'));
+    const given = box.querySelector(':scope > svg')?.cloneNode(true);
+    for (const side of ['width', 'height']) given?.setAttribute(side, 20);
+    const sheets = given?.outerHTML ?? SHEETS;
+    const paint = drawn => (state === 'idle' ? sheets + (given ? '' : mark('M6.75 8.75v6.5')) : plain(state, calm(), drawn));
+    const it = icon(box, `${FRAME}${paint()}</svg>`, page, {
         async scene() {
             const { motion } = await import('./copy-scene.js');
             film ??= motion(box, it, body, label ? [[label, () => !box.matches('.is-said, .is-small')], [word, () => box.matches('.is-said')]] : [], signal);
-            return film.scene(FRAME, SHEETS);
+            return film.scene(FRAME, sheets, given);
         },
         show() { film.stand(state); },
         ready() { film.begin(); },
@@ -78,7 +82,7 @@ export default (box, options, page) => {
             if (said) word.textContent = text(to);
             box.classList.toggle('is-said', said);
             box.classList.toggle('is-small', !!body && to === 'busy' && !calm());
-            it.plain.innerHTML = plain(to, calm());
+            it.plain.innerHTML = paint(it.ready || calm() ? '' : 'pathLength="1"');
         };
         if (it.ready) film.go(to, change); else { change(); it.sync(); }
         it.busy = to !== 'idle';
@@ -140,7 +144,7 @@ export default (box, options, page) => {
         colours: it.colours,
         calm(on) {
             it.calm(on);
-            it.plain.innerHTML = plain(state, on);
+            it.plain.innerHTML = paint();
         },
     };
 };

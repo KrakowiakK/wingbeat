@@ -6,6 +6,24 @@ export interface UiElement {
     update(): void;
 }
 
+/** The event ui:run of a Copy button, before its job. preventDefault() stops it. */
+export interface UiRun {
+    /** What will be copied; it may be replaced, also by a promise. */
+    text: string | undefined | PromiseLike<string>;
+    /** Waits for this instead of copying; several promises are waited for together. */
+    wait(job: PromiseLike<unknown>): void;
+}
+
+declare global {
+    interface HTMLElementEventMap {
+        'ui:run': CustomEvent<UiRun>;
+        /** detail: what the job gave; an array when it came through wait(). */
+        'ui:done': CustomEvent<unknown>;
+        /** detail: the error. */
+        'ui:fail': CustomEvent<unknown>;
+    }
+}
+
 /** What does not fit into an attribute. */
 export interface UiOptions {
     [name: string]: unknown;
