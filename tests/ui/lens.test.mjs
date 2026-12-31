@@ -21,6 +21,8 @@ async function where(t, empty, left = 24) {
     for (let y = 0; y < now.h; y += 1) for (let x = 0; x < now.w; x += 1) if (Math.max(...now.at(x, y).map((v, i) => Math.abs(v - empty.at(x, y)[i]))) > 60) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
     return [(x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2, x1 - x0, x0].map(v => v / now.scale);
 }
+const PHOTO = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240">${PLAIN}</svg>`)}`;
+const photo = (more = '', inside = '') => `<figure data-ui="lens"><img src="${PHOTO}" width="400" height="240" alt="Lines" ${more}>${inside}</figure>`;
 tests({
     async 'the picture stays as the author wrote it: one group at its end, and it goes with the element'(t) {
         await t.open(`${figure()}<p>x</p>`); await t.ready(); await t.sleep(900);
@@ -120,6 +122,16 @@ tests({
             const parts = [(px - 52.8) / 294.4, (py - 52.8) / 134.4].map(v => 100 * v); // the field for the middle of a glass of 96 px
             if (Math.abs((dir === 'ltr' ? x : 100 - x) - parts[0]) > 1 || Math.abs(y - parts[1]) > 1) t.fail(`${dir}: the ranges say ${x} ${y}, the glass lies at ${parts}`);
             if ((heard.match(/cx/g) ?? []).length !== 1 || !/ix/.test(heard) || active !== 'x') t.fail(`${dir}: events ${heard}, focus on ${active}`);
+        }
+    },
+    async 'in CSS columns the glass lies on its photo, and the photo is not cut in two'(t) {
+        const text = '<p>One line of text to fill the first column.</p>'.repeat(3);
+        for (const box of [photo(), photo('', '<figcaption>A caption</figcaption>'), figure()]) for (const dir of ['ltr', 'rtl']) {
+            await t.open(`<div style="columns:2;column-gap:20px;width:700px">${text}<p>x</p>${box}${text}</div>`, { dir, css: 'figure{inline-size:300px}p{margin:0 0 12px}' });
+            await t.ready(); await t.sleep(700);
+            const [photo_, own, canvas, parts] = await t.run("(()=>{const box=el=>{const r=el.getBoundingClientRect();return [r.left,r.top,r.width,r.height]},p=document.querySelector('figure>img,figure>svg');return [box(p),box(document.querySelector('figure>.wing-own')),box(document.querySelector('figure canvas')),p.getClientRects().length+document.querySelector('figure').getClientRects().length]})()");
+            for (const [what, r] of Object.entries({ ours: own, 'the canvas': canvas })) if (r.some((v, i) => Math.abs(v - photo_[i]) > 1)) t.fail(`${dir}: the photo lies at ${photo_}, ${what} at ${r}`);
+            if (parts > 2) t.fail(`${dir}: the photo or its box is cut into ${parts} pieces`);
         }
     },
     async 'a photo: ours lies exactly over the <img>, cut and rounded like it'(t) {

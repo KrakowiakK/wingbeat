@@ -4,6 +4,7 @@
     grid-template-columns: minmax(0, 1fr);
     margin: 0;
     overflow-wrap: anywhere;
+    break-inside: avoid;
 }
 
 :where([data-ui="lens"] > picture) {
@@ -18,10 +19,12 @@
     block-size: auto;
 }
 
+/* In the flow, because in CSS columns Chrome puts what is absolute beside the photo; without a size of its own, so the photo alone makes the row. */
 [data-ui="lens"] > .wing-own {
     grid-area: 1 / 1 / 2 / 2;
-    position: absolute;
-    inset: 0;
+    place-self: stretch;
+    position: relative;
+    contain: size;
 }
 
 [data-ui="lens"] > .wing-own > svg {
