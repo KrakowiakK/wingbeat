@@ -62,9 +62,7 @@ export default (box, options, { signal, engine, calm }) => {
         own.innerHTML = `<svg viewBox="0 0 240 240"><defs>
 <linearGradient id="${id}-along" x1="40" x2="200" y1="150" y2="90" gradientUnits="userSpaceOnUse"><stop class="wing-from"/><stop class="wing-to" offset="1"/></linearGradient>
 <radialGradient id="${id}-across" cx="120" cy="120" r="88" gradientUnits="userSpaceOnUse"><stop class="wing-clear" offset=".83"/><stop class="wing-lit" offset=".93"/><stop class="wing-clear" offset="1"/></radialGradient>
-<pattern id="${id}" width="240" height="240" patternUnits="userSpaceOnUse"><path fill="url(#${id}-along)" d="M0 0H240V240H0z"/><path fill="url(#${id}-across)" d="M0 0H240V240H0z"/></pattern>
-<linearGradient id="${id}-fade" x2="0" y2="1"><stop/><stop offset=".2" stop-color="#fff"/><stop offset=".8" stop-color="#fff"/><stop offset="1"/></linearGradient>
-<mask id="${id}-soft" maskUnits="userSpaceOnUse" x="50" y="88" width="140" height="65"><path fill="url(#${id}-fade)" d="M50 88H190V153H50z"/></mask></defs>
+<pattern id="${id}" width="240" height="240" patternUnits="userSpaceOnUse"><path fill="url(#${id}-along)" d="M0 0H240V240H0z"/><path fill="url(#${id}-across)" d="M0 0H240V240H0z"/></pattern></defs>
 <g class="wing-ticks">${scale()}</g><path class="wing-track" d="${arc(80)}"/><g class="wing-now"></g><text x="120" y="${BASE}">0</text><path class="wing-grip" d="${arc(92)}"/></svg>`;
         const [, , , now_, text_, grip] = own.firstElementChild.children;
         [now, text] = [now_, text_];
@@ -72,24 +70,27 @@ export default (box, options, { signal, engine, calm }) => {
         // From digit to digit in whole pixels of the screen, so that they are sharp where they stop: across, half a digit, and down a wheel, where the
         // next one is just out of sight, also in a tall typeface.
         const [half, down] = [wide / 2, 58].map(v => Math.round(v * size * devicePixelRatio) / size / devicePixelRatio);
-        const strip = (x, i) => signs.map((sign, k) => (k < i ? '' : `<text x="${x}" y="${BASE + k * down}">${sign}</text>`)).join('');
 
         /** What moves, for the engine, or plainly at a part of the scale. */
         art = (at) => {
             const live = at === undefined;
             const led = (name, keys, inside, here) => (live ? `<g data-move="keys" data-lead="${name}" data-origin="120 120" data-keys="${keys}">${inside}</g>` : `<g transform="${here}">${inside}</g>`);
-            const drawn = (brush = '') => (live ? `data-move="keys" data-lead="value" data-draw="${brush}"` : '');
-            const [ones, tens] = [control.value % 10, Math.floor(control.value / 10)];
-            return (live ? `<defs><path id="${id}-brush" stroke-width="16" d="${arc(106, 1, thin / 2)}"/></defs>` : '')
-                + `<g class="wing-ticks wing-done" ${drawn(`#${id}-brush`)}>${scale(at)}</g>`
+            const sign = (x, y, text_) => `<text x="${x}" y="${BASE + y * down}">${text_}</text>`;
+            /** A wheel with its digits under each other, plainly only the one that is seen. least: the first digit that shows. */
+            const wheel = (x, digit, least) => (live ? signs.map((text_, k) => (k < least ? '' : sign(x, k, text_))).join('') : sign(x, 0, digit < least ? '' : signs[digit]));
+            const tens = Math.floor(control.value / 10);
+            return (live ? `<defs><path id="${id}-brush" stroke-width="44" d="${arc(92, 1, thin / 2)}"/>
+<linearGradient id="${id}-fade" x2="0" y2="1"><stop/><stop offset=".2" stop-color="#fff"/><stop offset=".8" stop-color="#fff"/><stop offset="1"/></linearGradient>
+<mask id="${id}-soft" maskUnits="userSpaceOnUse" x="50" y="88" width="140" height="65"><path fill="url(#${id}-fade)" d="M50 88H190V153H50z"/></mask></defs>` : '')
                 // The round start of the ring is a dot of its own: data-draw would cut it out of a closed ring like stairs.
                 + led('value', '0 alpha:0; 1; 100', at === 0 ? '' : `<path class="wing-ring wing-root" stroke="url(#${id})" d="${arc(80, 1e-4)}"/>`)
-                + `<path class="wing-ring" stroke="url(#${id})" ${drawn()} d="${arc(80, at)}"/>`
+                // One pen draws the ring and the scale, so they are one bitmap.
+                + `<g ${live ? `data-move="keys" data-lead="value" data-draw="#${id}-brush"` : ''}><g class="wing-ticks wing-done">${scale(at)}</g><path class="wing-ring" stroke="url(#${id})" d="${arc(80, at)}"/></g>`
                 + led('value', `0 turn:${from}; 100 turn:${from + by}`, '<path class="wing-hand" d="M119 8h2V27.2a3 3 0 0 1 2 2.8V50a3 3 0 0 1-6 0V30a3 3 0 0 1 2-2.8z"/>', `rotate(${from + by * at} 120 120)`)
-                + (rolls ? `<g mask="url(#${id}-soft)"><g transform="translate(${120 - (unit && wide / 4)} 0)">${led('tens', `0; 10 x:${half}; 90 x:${half}; 100 x:${2 * half}`,
-                    led('ones loop', `0; 100 y:${-10 * down}`, strip(0, 0), `translate(0 ${-ones * down})`)
-                    + led('tens', `0; 100 y:${-10 * down}`, strip(-2 * half, 1), `translate(0 ${-tens * down})`)
-                    + led('tens', `0; 90; 100 y:${-down}`, `<text x="${-4 * half}" y="${BASE + down}">${signs[1]}</text>`, `translate(0 ${tens > 9 ? -down : 0})`)
+                + (rolls ? `<g ${live ? `mask="url(#${id}-soft)"` : ''}><g transform="translate(${120 - (unit && wide / 4)} 0)">${led('tens', `0; 10 x:${half}; 90 x:${half}; 100 x:${2 * half}`,
+                    led('ones loop', `0; 100 y:${-10 * down}`, wheel(0, control.value % 10, 0), '')
+                    + led('tens', `0; 100 y:${-10 * down}`, wheel(-2 * half, tens, 1), '')
+                    + led('tens', `0; 90; 100 y:${-down}`, sign(-4 * half, +live, live || tens > 9 ? signs[1] : ''), '')
                     + `<text class="wing-unit" x="${half + 2}" y="115.5">${new Option(unit).innerHTML}</text>`, `translate(${(control.value.toString().length - 1) * half} 0)`)}</g></g>` : '');
         };
         if (!control.matches('input')) grip.remove();
