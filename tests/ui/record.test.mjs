@@ -29,7 +29,10 @@ tests({
         let turned = 0;
         for (const ms of [0, 310, 470]) { await t.sleep(ms); turned = Math.max(turned, (await t.shot('', { of: label })).differs(still)); }
         if (turned < 1500) t.fail(`the label does not turn: ${turned} pixels`);
-        await t.until('the full speed', `${SONG}.playbackRate===1`, 3000);
+        const time = () => t.run(`[${SONG}.currentTime,performance.now()/1000]`);
+        const [song, clock] = await time(); await t.sleep(1000);
+        const [then, now] = await time();
+        if (Math.abs((then - song) / (now - clock) - 1) > .2) t.fail(`the song went on ${(then - song).toFixed(2)} s in ${(now - clock).toFixed(2)} s`);
         await press(t); await t.sleep(3600);
         if ((await t.shot('', { of: groove })).differs(free) > 20) t.fail('the arm did not go home');
         const at = await t.run(DRAWN); await t.sleep(600);

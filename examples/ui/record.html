@@ -140,7 +140,6 @@
         disc = (disc + speed * time / TURN) % 1;
         // The dots under the lamp of the mains: faster and faster, then as if they went back, and at the right speed they stand.
         dots = (dots + (speed < .5 ? speed : speed - 1) * time / TURN + 1) % 1;
-        if (down) song.playbackRate = Math.max(.5, speed); // the last bit of speed can be heard
         if (!still()) lead(deck, { disc, dots }, { time: 0 });
         if (speed || to) requestAnimationFrame(turn); else last = 0;
     }
@@ -162,6 +161,7 @@
         lead(deck, { lift: 0 }, { time: .16 });
         await wait(120); if (mine !== order) return;
         down = true;
+        song.playbackRate = 1; // the disc is all but there. Once and not in every frame: many changes in a row stop the player of Safari for good
         song.muted = false;
         while (mine === order) { lead(deck, { arm: groove() }, { time: .6 }); await wait(400); }
     }
@@ -174,7 +174,7 @@
         await wait(550); if (mine !== order) return;
         lead(deck, { lift: 0 }, { time: .2 });
     }
-    song.preservesPitch = false;
+    song.preservesPitch = false; // Safari cannot stretch a sound as far as .1 and would not find its way back
     song.addEventListener('play', play);
     song.addEventListener('pause', stop);
     song.addEventListener('seeking', () => { if (down) play(); });
