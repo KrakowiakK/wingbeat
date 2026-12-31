@@ -134,7 +134,7 @@
         target.disabled = true;
         load.value = 0;
         const more = setInterval(() => {
-            load.value += 4 + Math.random() * 16;
+            load.value += Math.round(4 + Math.random() * 16);
             if (load.value === load.max) { clearInterval(more); target.disabled = false; }
         }, 700);
     });
