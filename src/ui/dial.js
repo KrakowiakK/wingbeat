@@ -8,41 +8,58 @@
  *   data-arc      where the scale begins and how far it goes, in degrees clockwise from the top: "-135 270"; "0 360" is a full circle
  *   data-ticks    how many parts the scale has; by itself it fits the steps of the control and the size of the box
  *
+ * What it shows for a control is decided in one place, build(): the ends as the browser understands them, and whether the digits roll. They do when the
+ * ends, the step and the number of this moment are whole and from 0 to 100. Any other number is a text, which is right at every moment.
+ *
  * What moves is drawn twice from one template: plainly, which is there at once and is right without the engine, and as a scene, which takes its place
  * when it is ready. The ring, the scale and the mark are led by the painter, the digits by the counter in dial-move.js, where the finger is too.
  */
 const BASE = 139.5; // the line the digits stand on
+/** What a screen reader hears, and a note that it is ours, which a copy of the page has too: another text is the author's, and stays. */
+const SAID = ['aria-valuetext', 'data-wing-said'];
 let count = 0;
 let moves; // the promise of the file for the finger and the digits; one for all the dials, see mount() in ui.js
+const whole = v => Number.isInteger(v) && v >= 0 && v <= 100;
 
 /** The interface of an element is described at the top of ui.js. */
 export default (box, options, { signal, engine, calm }) => {
     const control = box.querySelector('input, meter, progress');
-    const spoken = control.matches('input:not([aria-valuetext])');
+    const turns = control.matches('input'); // the others only show
     box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"></div>');
     const own = box.lastElementChild;
     const id = `wing-dial-${count += 1}`;
     let [close, look, wing, svg] = []; // whether the box is near the screen, what the drawing was made for, the engine, our scene
-    let [low, high, from, by, rolls, write, unit, art, now, text, wide] = []; // see build
-    let [later, digits, held] = [0]; // see move
+    let [low, high, from, by, rolls, write, unit, art, now, text, wide, fit, value] = []; // see build
+    let [later, wheels, digits, held] = [0]; // see move
 
-    const part = () => Math.max(0, Math.min(1, (control.value - low) / (high - low) || 0));
-    const shape = () => [control.min, control.max, control.step, ...['unit', 'arc', 'ticks'].map(name => box.dataset[name])].join();
-    const move = (moves ??= import('./dial-move.js')).then(({ wheels, turning }) => {
+    const part = () => Math.max(0, Math.min(1, (value - low) / (high - low) || 0));
+    const shape = () => [control.min, control.max, control.step, control.position < 0, ...['unit', 'arc', 'ticks'].map(name => box.dataset[name])].join();
+    const move = (moves ??= import('./dial-move.js')).then((file) => {
         if (signal.aborted) return;
-        digits = wheels(Number(control.value), (numbers) => { wing?.lead(svg, numbers, { time: 0 }); });
-        if (control.matches('input')) held = turning(own, control, signal, () => [from, by, low, high], update);
+        wheels = () => file.wheels(value, (numbers) => { wing?.lead(svg, numbers, { time: 0 }); });
+        if (turns) held = file.turning(own, control, signal, () => [from, by, low, high], update);
     });
 
     function build() {
         look = shape();
-        [low, high] = [Number(control.min || 0), Number(control.max || 100)]; // an <input> without them says '', and a <progress> has no min at all
+        digits?.stop();
+        digits = undefined;
+        value = Number(control.value);
+        // As the browser reads them: '' is an end that is not there, a word none at all, and when they stand upside down, the lower one is both.
+        low = Number(control.min) || 0;
+        high = Math.max(low, control.max === '' || Number.isNaN(Number(control.max)) ? 100 : control.max);
         [from, by] = (box.dataset.arc ?? '-135 270').split(' ').map(Number);
         unit = box.dataset.unit ?? '';
-        const step = Number(control.step || 1); // NaN for any
-        const places = { minimumFractionDigits: `${step}`.split('.')[1]?.length ?? 0 };
-        write = value => Number(value).toLocaleString(box.closest('[lang]')?.lang || undefined, places);
-        rolls = [low, high, step].every(v => Number.isInteger(v) && v >= 0 && v <= 100); // the others are a text
+        const any = /^any$/i.test(control.step);
+        // 0 = none: any, and what only shows on a scale of 0 to 1. On a longer one that counts in ones.
+        const step = any || (!turns && high - low <= 1) ? 0 : control.step > 0 ? Number(control.step) : 1;
+        rolls = step && !(control.position < 0) && [low, high, step, value].every(whole);
+        // As many decimals as the step has. With any it is a thousandth of the scale, so that the number does not change its length under a finger.
+        const fine = Math.max(0, Math.ceil(3 - Math.log10(high - low || 1)));
+        const least = any ? fine : `${step}`.split('.')[1]?.length ?? 0;
+        const numbers = lang => new Intl.NumberFormat(lang, { minimumFractionDigits: least, maximumFractionDigits: Math.max(any ? 0 : 3, fine, least) }).format;
+        write = numbers(box.closest('[lang]')?.lang || undefined);
+        fit = Math.min(54, ...[low, high].map(v => 200 / (write(v) + unit).length));
         const signs = Array.from({ length: 11 }, (_, i) => write(i % 10));
 
         const point = (r, turn) => `${(120 + r * Math.sin(turn * Math.PI / 180)).toFixed(2)} ${(120 - r * Math.cos(turn * Math.PI / 180)).toFixed(2)}`;
@@ -75,11 +92,11 @@ export default (box, options, { signal, engine, calm }) => {
         /** What moves, for the engine, or plainly at a part of the scale. */
         art = (at) => {
             const live = at === undefined;
-            const led = (name, keys, inside, here) => (live ? `<g data-move="keys" data-lead="${name}" data-origin="120 120" data-keys="${keys}">${inside}</g>` : `<g transform="${here}">${inside}</g>`);
+            const led = (name, keys, inside, here = '') => (live ? `<g data-move="keys" data-lead="${name}" data-origin="120 120" data-keys="${keys}">${inside}</g>` : `<g transform="${here}">${inside}</g>`);
             const sign = (x, y, text_) => `<text x="${x}" y="${BASE + y * down}">${text_}</text>`;
             /** A wheel with its digits under each other, plainly only the one that is seen. least: the first digit that shows. */
             const wheel = (x, digit, least) => (live ? signs.map((text_, k) => (k < least ? '' : sign(x, k, text_))).join('') : sign(x, 0, digit < least ? '' : signs[digit]));
-            const tens = Math.floor(control.value / 10);
+            const tens = Math.floor(value / 10);
             // The pen begins a little before the scale and ends a little after it, otherwise a pixel past its end would shift the moments of all others.
             const spare = by < 360 ? thin : thin / 2; // where a circle closes, what lies before the beginning is seen at once
             const skip = 100 * spare / (by + 2 * spare);
@@ -92,12 +109,13 @@ export default (box, options, { signal, engine, calm }) => {
                 + `<g ${live ? `data-move="keys" data-lead="value" data-draw="#${id}-brush" data-keys="0 draw:${skip}; 100 draw:${100 - skip}"` : ''}><g class="wing-ticks wing-done">${scale(at)}</g><path class="wing-ring" stroke="url(#${id})" d="${arc(80, at)}"/></g>`
                 + led('value', `0 turn:${from}; 100 turn:${from + by}`, '<path class="wing-hand" d="M119 8h2V27.2a3 3 0 0 1 2 2.8V50a3 3 0 0 1-6 0V30a3 3 0 0 1 2-2.8z"/>', `rotate(${from + by * at} 120 120)`)
                 + (rolls ? `<g ${live ? `mask="url(#${id}-soft)"` : ''}><g transform="translate(${120 - (unit && wide / 4)} 0)">${led('tens', `0; 10 x:${half}; 90 x:${half}; 100 x:${2 * half}`,
-                    led('ones loop', `0; 100 y:${-10 * down}`, wheel(0, control.value % 10, 0), '')
-                    + led('tens', `0; 100 y:${-10 * down}`, wheel(-2 * half, tens, 1), '')
-                    + led('tens', `0; 90; 100 y:${-down}`, sign(-4 * half, +live, live || tens > 9 ? signs[1] : ''), '')
-                    + `<text class="wing-unit" x="${half + 2}" y="115.5">${new Option(unit).innerHTML}</text>`, `translate(${(control.value.toString().length - 1) * half} 0)`)}</g></g>` : '');
+                    led('ones loop', `0; 100 y:${-10 * down}`, wheel(0, value % 10, 0))
+                    + led('tens', `0; 100 y:${-10 * down}`, wheel(-2 * half, tens, 1))
+                    + led('tens', `0; 90; 100 y:${-down}`, sign(-4 * half, +live, live || tens > 9 ? signs[1] : ''))
+                    + `<text class="wing-unit" x="${half + 2}" y="115.5">${new Option(unit).innerHTML}</text>`, `translate(${(`${value}`.length - 1) * half} 0)`)}</g></g>` : '');
         };
-        if (!control.matches('input')) grip.remove();
+        if (!turns) grip.remove();
+        tell();
         still();
         if (close) wake();
     }
@@ -107,10 +125,23 @@ export default (box, options, { signal, engine, calm }) => {
         text.style.fontSize = '';
         return text.getComputedTextLength() || 34;
     }
+    /** The number, for the eye and for the ear. */
+    function tell() {
+        const words = control.position < 0 ? '' : write(value) + unit;
+        text.textContent = rolls ? '' : words || '…';
+        text.style.fontSize = `${fit = Math.min(fit, 200 / text.textContent.length)}px`;
+        speak(unit && words);
+    }
+    function speak(words) {
+        const [old, ours] = SAID.map(name => control.getAttribute(name));
+        if (old !== null && old !== ours) return;
+        for (const name of SAID) if (words) control.setAttribute(name, words); else control.removeAttribute(name);
+    }
+    /** What lies under the scene. It has to be right only when the scene is put away. */
     function still() {
+        clearTimeout(later);
+        later = 0;
         now.innerHTML = art(held?.()?.[0] ?? part());
-        text.textContent = rolls ? '' : write(control.value) + unit;
-        text.style.fontSize = `${Math.min(54, 200 / text.textContent.length)}px`;
     }
     async function wake() {
         try { [wing] = await Promise.all([engine(), move]); } catch { return; } // the plain drawing does without it
@@ -128,16 +159,16 @@ export default (box, options, { signal, engine, calm }) => {
     function update(time = .6) {
         if (signal.aborted) return; // by a listener of the page, in the middle of a drag
         const finger = held?.();
-        if (!finger && look !== shape()) { build(); return; }
+        value = Number(control.value);
+        if (!finger && (look !== shape() || (rolls && !whole(value)))) { build(); return; }
         let at = part();
         if (finger) [at, time] = finger;
         const scene = svg?.matches('.is-motion');
         if (!scene || calm()) time = 0;
-        if (spoken && unit) control.setAttribute('aria-valuetext', write(control.value) + unit);
-        digits?.to(Number(control.value), time, finger && Math.ceil);
+        tell();
+        if (rolls && whole(value)) (digits ??= wheels?.())?.to(value, time, finger && Math.ceil);
         wing?.lead(svg, { value: at }, { time });
-        clearTimeout(later);
-        if (scene) later = setTimeout(still, 1000); else still(); // under the scene it has to be right only when the scene is put away
+        if (scene) later ||= setTimeout(still, 1000); else still();
     }
 
     control.addEventListener('input', () => { update(.3); }, { signal });
@@ -145,10 +176,10 @@ export default (box, options, { signal, engine, calm }) => {
     watch.observe(control, { attributes: true, attributeFilter: ['value', 'min', 'max', 'step'] });
     build();
     // The font of the page may come later, with digits of another width.
-    document.fonts.addEventListener('loadingdone', () => { if (width() !== wide) look = ''; still(); update(); }, { signal });
+    document.fonts.addEventListener('loadingdone', () => { if (width() !== wide) look = ''; update(); }, { signal });
     return {
         update,
-        release() { watch.disconnect(); clearTimeout(later); digits?.stop(); },
+        release() { watch.disconnect(); clearTimeout(later); digits?.stop(); speak(''); },
         near(on) { close = on; if (on && !svg) return wake(); },
         colours: () => wing?.refresh(svg),
     };

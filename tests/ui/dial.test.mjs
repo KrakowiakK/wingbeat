@@ -286,6 +286,78 @@ tests({
         await turn(t, -81, 60, 200);
         if (await value(t) !== '20') t.fail('a disabled dial was turned');
     },
+    async 'every scale a control can have: what is shown, what is heard, where the mark points'(t) {
+        const all = [ // the control, the number, the part of the scale; the unit is °
+            ['input min="-10" max="10" value="-5"', '-5°', .25],
+            ['input min="-300" max="-100" step="50" value="-150"', '-150°', .75],
+            ['input min="0" max="1" step=".25" value=".5"', '0.50°', .5],
+            ['input min="0" max="100" step="any" value="12.3456789"', '12.3°', .123],
+            ['input min="0" max="0.00001" step="any" value="0.0000025"', '0.00000250°', .25],
+            ['input min="5" max="5" value="7"', '5°', 0],
+            ['input min="50" max="10" value="30"', '50°', 0], // the browser takes the lower end for both
+            ['input min="0" max="100" step="0" value="25"', '25°', .25], // and 1 for a step that makes no sense
+            ['input min="none" max="" step="-2" value="25"', '25°', .25],
+            ['input min="0" max="1000000000000" value="500000000000"', '500,000,000,000°', .5],
+            ['meter min="-10" max="0" value="-5"', '-5°', .5],
+            ['meter value="0.5"', '0.5°', .5],
+            ['meter min="0" max="100" value="36.65"', '36.65°', .3665],
+            ['meter min="0" max="0.001" value="0.00025"', '0.00025°', .25],
+            ['meter min="0" max="100" low="30" high="70" optimum="50" value="80"', '80°', .8],
+            ['progress value="0.5"', '0.5°', .5],
+            ['progress max="3" value="1"', '1°', 1 / 3],
+            ['progress max="100"', '…', 0, null], // nobody knows how far it is
+        ];
+        for (const engine of [false, true]) for (const [control, number, part, words = number] of all) {
+            const html = `<div data-ui="dial" data-unit="°"><${control} aria-label="Level">${control.startsWith('input') ? '' : `</${control.split(' ')[0]}>`}</div>`.replace('<input', '<input type="range"');
+            await t.open(html, { engine });
+            if (engine) { await t.ready(); await t.sleep(150); } else await t.sleep(250);
+            const got = [await shown(t), await heard(t), await at(t)];
+            if (got[0] !== number || got[1] !== words || off(got[2], -135 + 270 * part) > 1) t.fail(`${control}${engine ? '' : ', without the engine'}: shows ${got[0]}, says ${got[1]}, the mark at ${got[2].toFixed(1)} instead of ${(-135 + 270 * part).toFixed(1)}`);
+        }
+        t.logs();
+    },
+    async 'a scale of a million millions: from one end to the other at once, and by hand'(t) {
+        await open(t, dial(0).replace('max="100"', 'max="1000000000000"'));
+        await t.run(set(1e12));
+        await t.sleep(1200);
+        if (await shown(t) !== '1,000,000,000,000%' || off(await at(t), 135) > 1) t.fail(`${await shown(t)}, the mark at ${await at(t)}`);
+        await turn(t, 130, 0, 300);
+        await t.sleep(400);
+        if (!Number(await value(t)) || await shown(t) !== `${Number(await value(t)).toLocaleString('en')}%`) t.fail(`by hand: ${await value(t)}, shown ${await shown(t)}`);
+    },
+    async 'a number between whole ones, or the end of not knowing: the digits give way to a text and nothing is undefined'(t) {
+        await open(t, '<div data-ui="dial" data-unit="%"><progress max="100" aria-label="Load"></progress></div>');
+        const go = async (value, number) => {
+            await t.run(`document.querySelector('progress').${value === null ? "removeAttribute('value')" : `value=${value}`}`);
+            await t.sleep(300); await t.ready(); await t.sleep(900);
+            const goal = -135 + 2.7 * value;
+            if (await shown(t) !== number || await heard(t) !== (value === null ? null : number) || off(await at(t), goal) > 1) t.fail(`${value}: shows ${await shown(t)}, says ${await heard(t)}, the mark at ${await at(t)}`);
+            if (/undefined|NaN/.test(await t.run("document.querySelector('.wing-own').innerHTML"))) t.fail(`${value}: undefined in the drawing`);
+        };
+        await go(40, '40%'); await go(41, '41%'); await go(52.5, '52.5%'); await go(60, '60%'); await go(null, '…'); await go(7, '7%');
+    },
+    async 'a number that is a plain text is right at every moment: updates without a break, under a finger, in reduced motion'(t) {
+        const stairs = () => t.run("(async()=>{const {update}=await import('/wingbeat/ui/ui.js'),box=document.querySelector('[data-ui]'),i=box.querySelector('input'),wrong=[];for(let v=-50;v<=50;v+=10){i.value=v;update(box);const now=box.querySelector('.wing-own > svg > text').textContent;if(now!==v+'%')wrong.push(v+': '+now);await new Promise(r=>setTimeout(r,120))}return wrong.join()})()");
+        await open(t, dial(-50).replace('min="0" max="100"', 'min="-50" max="50"'));
+        if (await stairs()) t.fail(`updates: ${await stairs()}`);
+        await t.run("window.wrong=[],document.querySelector('input').addEventListener('input',e=>requestAnimationFrame(()=>{const now=document.querySelector('.wing-own > svg > text').textContent;if(now!==e.target.value+'%')wrong.push(e.target.value+': '+now)}))");
+        await turn(t, 130, -100, 1300);
+        if (await t.run('wrong.length')) t.fail(`under the finger: ${await t.run('wrong.join()')}`);
+        if (t.kind === 'firefox') return;
+        await t.media({ calm: true });
+        await t.sleep(400);
+        if (await stairs()) t.fail(`reduced motion: ${await stairs()}`);
+        await t.media({});
+        await t.sleep(500);
+    },
+    async 'the size of a text number does not jump while it is turned'(t) {
+        for (const [ends, step] of [['min="0" max="8000"', 50], ['min="0" max="10"', '"any"']]) {
+            await open(t, dial(1).replace('min="0" max="100"', `${ends} step=${step}`));
+            await t.run("window.sizes=new Set,document.querySelector('input').addEventListener('input',()=>requestAnimationFrame(()=>sizes.add(getComputedStyle(document.querySelector('.wing-own > svg > text')).fontSize)))");
+            await turn(t, -130, 130, 600);
+            if (await t.run('sizes.size') !== 1) t.fail(`${ends}: ${await t.run("[...sizes].join(' ')")}`);
+        }
+    },
     async 'a second pointer changes nothing: it does not turn the dial and does not end the drag'(t) {
         await open(t, dial(40));
         await t.run(NOTE);
@@ -366,6 +438,56 @@ tests({
             if (off(await at(t), -67.5) > 1) t.fail(`engine ${engine}, let go: ${await at(t)}`);
         }
         t.logs();
+    },
+    async 'what a screen reader hears: from the start, after every change, and nothing of ours is left behind'(t) {
+        await t.open(dial(68), { engine: false });
+        await t.sleep(200);
+        if (await heard(t) !== '68%') t.fail(`before anything has moved: ${await heard(t)}`);
+        await t.run("document.querySelector('[data-ui]').dataset.unit=' per cent'");
+        await t.run(set(70));
+        if (await heard(t) !== '70 per cent') t.fail(`another unit: ${await heard(t)}`);
+        await t.run("delete document.querySelector('[data-ui]').dataset.unit");
+        await t.run(set(71));
+        if (await heard(t) !== null) t.fail(`without a unit: ${await heard(t)}`);
+        await t.run("document.querySelector('[data-ui]').dataset.unit='%'");
+        await t.run("import('/wingbeat/ui/ui.js').then(m=>m.mount(document.querySelector('[data-ui]'))).then(()=>{})");
+        await t.run(set(72));
+        if (await heard(t) !== '72%') t.fail(`made again: ${await heard(t)}`);
+        // A page put away and brought back as a copy (Turbo, the cache of a router), with the value of the beginning.
+        await t.run("(b=>b.outerHTML=b.outerHTML)(document.querySelector('[data-ui]'))");
+        await t.sleep(200);
+        await t.run(set(73));
+        if (await heard(t) !== '73%') t.fail(`a copy: ${await heard(t)}`);
+        await t.run("(window.old=document.querySelector('[data-ui]'),old.remove())");
+        await t.sleep(100);
+        const left = await t.run("[old.querySelector('input').getAttributeNames().join(' '),old.querySelectorAll('.wing-own').length,old.className].join('|')");
+        if (left !== 'type min max value aria-label|0|') t.fail(`left behind: ${left}`);
+        await t.open(dial(20, { more: 'aria-valuetext="cool"' }), { engine: false });
+        await t.sleep(200);
+        await t.run(set(30));
+        if (await heard(t) !== 'cool') t.fail(`the text of the author is gone: ${await heard(t)}`);
+        await t.open(dial(20), { engine: false });
+        await t.sleep(200);
+        await t.run("document.querySelector('input').setAttribute('aria-valuetext','warm')"); // a script of the page takes it over
+        await t.run(set(30));
+        if (await heard(t) !== 'warm') t.fail(`the text of a script is gone: ${await heard(t)}`);
+        t.logs();
+    },
+    async 'another control in the same box: nothing holds the old one'(t) {
+        await open(t, dial(40), { head: `<script>window.broken=[];document.addEventListener('securitypolicyviolation',e=>{if(e.effectiveDirective!=='style-src-elem')broken.push(e.effectiveDirective+' '+e.sourceFile+':'+e.lineNumber)})</script><meta http-equiv="Content-Security-Policy" content="style-src 'self'">` });
+        await t.run(set(50)); // the digits, the ring and the drawing under the scene are on their way
+        await turn(t, 0, 27, 100, { hold: true });
+        await t.run(`(async()=>{const {mount}=await import('/wingbeat/ui/ui.js'),box=document.querySelector('[data-ui]'),old=box.querySelector('input'),next=old.cloneNode();next.value=20;window.old=new WeakRef(old);old.replaceWith(next);await mount(box);window.log=[];next.addEventListener('input',()=>log.push('input'))})()`);
+        await turn2(t, 27, 90); // the finger is still down, but what it held is gone
+        await t.lift(point(t, 90));
+        await t.ready(); await t.sleep(300);
+        if (await value(t) !== '20' || off(await at(t), -81) > 1 || await t.run('log.length')) t.fail(`the new one: ${await value(t)}, the mark at ${await at(t)}`);
+        await turn(t, -81, -27, 200);
+        await t.sleep(1200);
+        if (await value(t) !== '40' || await heard(t) !== '40%') t.fail(`the new one, turned: ${await value(t)}, ${await heard(t)}`);
+        if (await t.run('broken.length')) t.fail(await t.run('broken.join()')); // styles only from files: nothing of ours is refused
+        if (!t.kind.startsWith('chrome')) return;
+        await t.until('the old control to be collected', async () => { await t.b.send('HeapProfiler.collectGarbage'); return t.run('!old.deref()'); }, 4000);
     },
 }, { width: 500, height: 420 });
 
