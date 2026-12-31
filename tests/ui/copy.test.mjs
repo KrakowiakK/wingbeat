@@ -370,6 +370,22 @@ tests({
         await t.run("(document.querySelectorAll('button').forEach(b=>{b.className='of-the-page'}),1)"); await t.sleep(250);
         if (await t.run(look) !== before) t.fail(`${await t.run(look)}, before ${before}`);
     },
+    async 'a fifth icon takes the place of the one idle for longest, never of one that somebody is using'(t) {
+        await t.open(Array.from({ length: 6 }, (_, i) => `<p style="--ui-accent:#${i}${i}a">${button(`id="n${i}" data-text="x"`)}</p>`).join(''), { head: HEAD }); // colours of their own, so no scene can be handed over
+        const send = (i, type) => t.run(`(document.querySelector('#n${i}').dispatchEvent(new ${type.startsWith('focus') ? 'Focus' : 'Pointer'}Event('${type}',{bubbles:${type.startsWith('focus')}})),1)`);
+        const awake = () => t.run("[...document.querySelectorAll('button')].filter(b=>b.querySelector('.is-scene')).map(b=>b.id).join()");
+        const wake = async (i, type) => { await send(i, type); await t.until(`a scene of ${i}`, `document.querySelector('#n${i} .is-scene')`); };
+        await wake(0, 'focusin'); // with the keys
+        for (const i of [1, 2, 3]) await wake(i, 'pointerenter');
+        await send(4, 'pointerenter'); await t.sleep(500);
+        if (await awake() !== 'n0,n1,n2,n3') t.fail(`all four are in use, and a fifth has taken a place: ${await awake()}`);
+        await send(4, 'pointerleave'); await send(2, 'pointerleave');
+        await wake(4, 'pointerenter');
+        if (await awake() !== 'n0,n1,n3,n4') t.fail(`only n2 was free: ${await awake()}`);
+        await send(0, 'focusout');
+        await wake(5, 'pointerenter');
+        if (await awake() !== 'n1,n3,n4,n5') t.fail(`only n0 was free: ${await awake()}`);
+    },
     async 'a drawing of the page in a box with a class like ours stays visible'(t) {
         await t.open('<div class="is-scene"><svg width="20" height="20"><rect width="20" height="20"/></svg></div>', { ui: false });
         if ((await t.shot('', { of: '.is-scene svg', spare: 0 })).count(r => r < 40) < 300) t.fail('it has gone');
