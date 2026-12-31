@@ -19,6 +19,11 @@ const seen = (picture) => {
 };
 const film = async (t, name, work, tail = 900) => (await t.film(name, work, { of: box, spare: 20, tail })).map(picture => ({ ms: picture.ms, ...seen(picture) }));
 const awake = async (t) => { await t.move([5, 5]); await t.move(t.at(box)); await t.ready(); await t.sleep(120); };
+/**
+ * How it stands in the end. Asked anew and not taken from the last picture of a film: Firefox without a window sometimes stands still for ten seconds
+ * while it is photographed.
+ */
+const ends = (t, what, test) => t.until(what, async () => test((await t.shot('', { of: box, spare: 20 }).then(seen)).heart), 15000);
 const FULL = 260; // px of a full heart, a little less than it has
 const most = (frames, what) => Math.max(...frames.map(f => f[what]));
 /** Once it has been full, it stays full: nobody sees it filled, empty and filled again. */
@@ -41,7 +46,7 @@ tests({
         await awake(t);
         const back = await film(t, 'heart-back', () => t.click(box), 700);
         if (most(back, 'beyond')) t.fail('marks when the like was taken back');
-        if (back.at(-1).heart) t.fail('it is still red');
+        await ends(t, 'nothing red any more', heart => !heart);
         await t.sleep(1000); // a change soon after a press counts as the answer to it
         const page = await film(t, 'heart-page', () => t.run("(document.querySelector('input').checked=true,import('/wingbeat/ui/ui.js').then(m=>m.update(document.querySelector('[data-ui]'))))"), 700);
         once(t, page);
@@ -52,14 +57,14 @@ tests({
         await t.open(HEART, PLACE);
         await t.sleep(700);
         const frames = await film(t, 'heart-tap', () => t.click(box, { finger: t.kind !== 'webkit' }), 1200);
-        if (t.kind !== 'firefox') once(t, frames); // without a window it sometimes stands still for ten seconds when it is photographed
-        if (seen(await t.shot('', { of: box, spare: 20 })).heart < FULL) t.fail('it is not full');
+        if (t.kind !== 'firefox') once(t, frames);
+        await ends(t, 'a full heart', heart => heart >= FULL);
     },
     async 'fast clicks turn the pen back where it is, and the last one counts'(t) {
         await t.open(HEART, PLACE);
         await awake(t);
         const frames = await film(t, 'heart-fast', async () => { for (let i = 0; i < 5; i += 1) { await t.click(box); await t.sleep(130); } }, 1000);
-        if (frames.at(-1).heart < FULL) t.fail('five clicks end with a like');
+        await ends(t, 'a like after five clicks', heart => heart >= FULL);
         const leap = Math.max(...frames.slice(1).map((f, i) => Math.abs(f.heart - frames[i].heart) / Math.max(1, (f.ms - frames[i].ms) / 16.7)));
         if (t.kind.startsWith('chrome') && leap > 110) t.fail(`${Math.round(leap)} px changed in one frame`);
     },
