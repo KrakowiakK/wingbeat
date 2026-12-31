@@ -5,6 +5,7 @@
 const hash = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 const snap = (x) => x * x * (3 - 2 * x);
 const GRAIN = Float32Array.from({ length: 1024 }, (_, i) => hash(i, 21));
+const first = new Uint32Array(65537); // how many pixels have each moment; one for all the pieces, because it takes 256 KB
 // Separate, because the browser compiles such a short loop quickly, while inside a huge function it computes slowly for a long time.
 const pile = (list) => { for (let i = 1; i < list.length; i += 1) list[i] += list[i - 1]; };
 const speckle = (x, y) => {
@@ -22,7 +23,7 @@ const speckle = (x, y) => {
  * separately from the colour.
  */
 export function unfold(px, w, h, { node, by, box, lines, glow }, [x0, y0, kx, ky], kernel) {
-    const when = new Float32Array(w * h).fill(-1); // -1: not known yet
+    let when = new Float32Array(w * h).fill(-1); // -1: not known yet
     let all = 1; // the moment at which everything is visible
     let soft = .15; // the width of the soft edge, in the same units
     const each = (f) => { for (let y = 0, i = 0; y < h; y += 1) for (let x = 0; x < w; x += 1, i += 1) if (px[i]) f(i, x, y); };
@@ -35,7 +36,7 @@ export function unfold(px, w, h, { node, by, box, lines, glow }, [x0, y0, kx, ky
             const [xa, ya, xb, yb, xc, yc, xd, yd] = c.map((v, i) => (i % 2 ? (v - y0) / ky : (v - x0) / kx));
             const r = half / zoom;
             const end = bars.at(-1);
-            const first = !end || Math.hypot(end.x + end.dx * end.long - xa, end.y + end.dy * end.long - ya) > .01;
+            const fresh = !end || Math.hypot(end.x + end.dx * end.long - xa, end.y + end.dy * end.long - ya) > .01;
             const way = Math.hypot(xb - xa, yb - ya) + Math.hypot(xc - xb, yc - yb) + Math.hypot(xd - xc, yd - yc);
             const n = Math.ceil(3 * Math.sqrt(Math.max(0, way - Math.hypot(xd - xa, yd - ya))) + way / (16 + 8 * r)) || 1; // arcs more densely than straight lines
             for (let i = 1, x = xa, y = ya; i <= n; i += 1) {
@@ -43,8 +44,8 @@ export function unfold(px, w, h, { node, by, box, lines, glow }, [x0, y0, kx, ky
                 const mix = (a, b, e, f) => u * u * u * a + 3 * t * u * u * b + 3 * t * t * u * e + t * t * t * f;
                 const [p, q] = [mix(xa, xb, xc, xd), mix(ya, yb, yc, yd)];
                 const long = Math.hypot(p - x, q - y);
-                bars.push({ x, y, dx: long ? (p - x) / long : 1, dy: long ? (q - y) / long : 0, long, at: all, r, round, first: i < 2 && first });
-                if (i < 2 && first) head = bars.at(-1);
+                bars.push({ x, y, dx: long ? (p - x) / long : 1, dy: long ? (q - y) / long : 0, long, at: all, r, round, first: i < 2 && fresh });
+                if (i < 2 && fresh) head = bars.at(-1);
                 all += long;
                 if (Math.hypot(p - head.x, q - head.y) < .01) head.shut = all; // a closed shape: the corner at the start belongs to the end
                 [x, y] = [p, q];
@@ -104,7 +105,7 @@ export function unfold(px, w, h, { node, by, box, lines, glow }, [x0, y0, kx, ky
     }
     // A counting sort, with moments as 0..65535. We store a pixel as y << 16 | x, because both the address and the field come out of that most
     // cheaply.
-    const first = new Uint32Array(65537);
+    first.fill(0);
     each((i) => { when[i] = Math.min(65535, Math.round(when[i] / all * 65535)); first[when[i] + 1] += 1; });
     pile(first);
     const n = first[65536];
@@ -116,6 +117,7 @@ export function unfold(px, w, h, { node, by, box, lines, glow }, [x0, y0, kx, ky
         ink[k] = px[i];
         time[k] = by === 'noise' ? k / n * 65535 : when[i]; // noise has mostly middle values, yet it should disappear at an even pace
     });
+    when = when.buffer.transfer?.(0); // show() below lives as long as the picture and would keep the whole map: the memory goes back at once
     px.fill(0);
     soft *= 65535 / all;
     const across = Math.ceil(w / 16);

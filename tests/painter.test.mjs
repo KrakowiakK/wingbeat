@@ -806,6 +806,18 @@ const TESTS = {
         for (let k = 240; k >= 0; k -= 1) veil.show({ draw: 100 * (k / 240) ** 3 });
         if (px.some(v => v >>> 24)) fail('something remained after reversing');
     },
+    async 'map of moments: a piece keeps only its pixels in order, and unfolds the same after another one'() {
+        const { unfold } = await import(url('draw.js'));
+        const px = () => bitmap(600, 400, (x, y) => (x < 40 && y < 40 ? [200, x, y, 255] : [0, 0, 0, 0]));
+        const film = (one, veil) => [20, 60, 100].map((draw) => { veil.show({ draw }); return one.slice(); });
+        const [alone, others] = [px(), Array.from({ length: 8 }, px)];
+        const first = film(alone, unfold(alone, 600, 400, { by: 'noise', box: [0, 0, 600, 400] }, [0, 0, 1, 1]));
+        const before = process.memoryUsage().arrayBuffers;
+        const veils = others.map(one => unfold(one, 600, 400, { by: 'noise', box: [0, 0, 600, 400] }, [0, 0, 1, 1]));
+        const more = process.memoryUsage().arrayBuffers - before; // 1,600 pixels and the fields of 16 x 16
+        if (more > 8 * 40e3) fail(`${(more / 8e3).toFixed(0)} KB kept for each of the pieces`);
+        others.forEach((one, i) => film(one, veils[i]).forEach((shot, k) => { if (shot.some((v, j) => v !== first[k][j])) fail(`piece ${i} differs from the first one`); }));
+    },
     async 'a small sprite does not disappear on a wide image'() {
         for (const kind of ['s', 'sx']) {
             const s = await show(scene(2560, 420, NIGHT, [{ x: 2100, y: 10, w: 400, h: 400, fill: RED, node: 0 }], [node('keys', { every: 1, origin: [2300, 210], keys: keys([0, { [kind]: 0 }], [1, { [kind]: 1 }]) })]));
