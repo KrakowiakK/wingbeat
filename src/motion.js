@@ -261,6 +261,19 @@ function hire(i) {
     if (rolling) one.tell({ do: 'roll', on: true });
     return greet(one.tell);
 }
+/**
+ * A worker left without a scene goes after a few seconds, because it would keep what the last ones used: with nothing to do it never collects its
+ * garbage. The next scene hires another.
+ */
+let idle = 0;
+const retire = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => {
+        const all = [...scenes.values()];
+        if (asked.size || all.some(s => s.making)) { retire(); return; } // somebody waits for an answer or is about to send a scene
+        crew.forEach((c, i) => { if (all.every(s => s.tell !== c?.tell)) { c?.fire(); crew[i] = null; } });
+    }, 5000);
+};
 /** Who packs the images that belong to no scene. */
 const clerk = () => (workerBroken ? mainPainter() : crew.find(Boolean)?.tell || hire(0));
 const painters = () => [...crew.map(c => c?.tell), local_].filter(Boolean);
@@ -448,9 +461,10 @@ const attrMatrix = once((el) => {
     return m === IDENTITY ? null : m;
 });
 const inset = (el) => mul([1, 0, 0, 1, el.x.baseVal.value, el.y.baseVal.value], el.viewBox.baseVal?.width ? fit(el, el.width.baseVal.value, el.height.baseVal.value, 1).view : IDENTITY);
+/** From el up to svg; a guide in another picture of the page counts in the coordinates of that one, however large it is shown. */
 const place = (el, svg) => {
     let m = IDENTITY;
-    for (let e = el; e && e !== svg; e = e.parentElement) { const own = attrMatrix(e); if (own) m = mul(own, m); }
+    for (let e = el; e?.ownerSVGElement && e !== svg; e = e.parentElement) { const own = attrMatrix(e); if (own) m = mul(own, m); }
     return m;
 };
 const IDENTITY = [1, 0, 0, 1, 0, 0];
@@ -1509,16 +1523,16 @@ async function atlas(pieces, view, svg, pen, fine) {
     for (const c of keen) cells.push({ ...c, to: c.to.fine = {}, w: 2 * c.w, h: 2 * c.h, content: c.content.map(e => e.cloneNode(true)) });
     // Roughly a square: tall, narrow elements one under another exceeded the largest canvas height.
     const width = Math.ceil(Math.max(0, Math.sqrt(area(cells)), ...cells.map(c => 1.6 * c.w))) + 4;
-    let [x, y, row] = [0, 0, 0];
+    let [x, y, row, used] = [0, 0, 0, 0];
     for (const c of cells.sort((a, b) => b.h - a.h)) {
         const { to, w, h } = c;
         if (x + w > width) { x = 0; y += row + 1; row = 0; }
         Object.assign(c, { x, y });
         Object.assign(to, { sx: x, sy: y, sw: w, sh: h });
         x += w + 1;
-        row = Math.max(row, h);
+        [row, used] = [Math.max(row, h), Math.max(used, x)];
     }
-    return raster(cells, width, y + row, svg, pen);
+    return raster(cells, used, y + row, svg, pen); // only as wide as needed: beside one long line a third of the bitmap would stay empty
 }
 
 // A planet's map and the shapes of a swarm: a <symbol id="…" viewBox="…"> drawn separately.
@@ -2367,7 +2381,7 @@ class Scene {
         this.image?.remove();
         this.svg.classList.remove('is-motion');
         this.canvas = this.image = undefined;
-        if (!kept) this.tell = undefined;
+        if (!kept) { this.tell = undefined; retire(); }
         this.size = '';
         this.weight = 0;
     }

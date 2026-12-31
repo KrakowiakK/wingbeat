@@ -234,11 +234,10 @@ function riding({ rest: m, origin: [x, y] }, w) {
  * Waving on a plain canvas: the bitmap is bent on a separate canvas, strip by strip, and only then turned as a whole, so there are no seams between
  * the strips. A strip has a slanted edge, because the pixel painter computes it the same way: as a straight line between the same points.
  */
-function ripple({ sheet, view }, p, n) {
+function ripple({ view }, p, n) {
     const side = upright(n);
     const [total, per] = side ? [p.sw, view[3]] : [p.sh, view[0]];
     const pad = Math.ceil(crest(n) * per) + 1;
-    const from = p.page?.canvas || sheet;
     const [w, h] = side ? [p.sw, p.sh + 2 * pad] : [p.sw + 2 * pad, p.sh];
     const g = p.bent ||= sketch(w, h);
     const hop = Math.max(1, Math.floor(total / (64 * Math.max(1, n.waves ?? 1))));
@@ -252,7 +251,7 @@ function ripple({ sheet, view }, p, n) {
         const v = swell(p.knots[k], o) * per * n.force;
         const lean = (swell(p.knots[k + 1], o) * per * n.force - v) / size;
         if (side) g.setTransform(1, lean, 0, 1, 0, v - lean * i + pad); else g.setTransform(1, 0, lean, 1, v - lean * i + pad, 0);
-        if (side) g.drawImage(from, p.sx + i, p.sy, size, p.sh, i, 0, size, p.sh); else g.drawImage(from, p.sx, p.sy + i, p.sw, size, 0, i, p.sw, size);
+        if (side) g.drawImage(p.art, i, 0, size, p.sh, i, 0, size, p.sh); else g.drawImage(p.art, 0, i, p.sw, size, 0, i, p.sw, size);
         if (lamp) lamp.addColorStop(i / total, `rgba(0,0,0,${1 - crease(p.knots[k], o) / 256})`);
     }
     if (lamp) {
@@ -378,14 +377,14 @@ const enter = (w, on, { view, w: wide, h: high }) => {
     g.drawImage(on.g.canvas, on.x - x, on.y - y);
     return { g, x, y, w };
 };
-const leave = ({ g, x, y, w }, on, { sheet }) => {
+const leave = ({ g, x, y, w }, on) => {
     const { width, height } = g.canvas;
     const to = on.g;
     for (const c of [g, to]) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; }
-    if (w.sw) { g.globalCompositeOperation = 'destination-in'; g.drawImage(sheet, w.sx, w.sy, w.sw, w.sh, 0, 0, w.sw, w.sh); }
+    if (w.sw) { g.globalCompositeOperation = 'destination-in'; g.drawImage(w.art, 0, 0); }
     to.globalAlpha = w.alpha;
     to.globalCompositeOperation = 'destination-out';
-    if (w.sw) to.drawImage(sheet, w.sx, w.sy, w.sw, w.sh, x - on.x, y - on.y, w.sw, w.sh); else to.fillRect(0, 0, width, height);
+    if (w.sw) to.drawImage(w.art, x - on.x, y - on.y); else to.fillRect(0, 0, width, height);
     to.globalCompositeOperation = 'lighter';
     to.drawImage(g.canvas, x - on.x, y - on.y);
 };
@@ -403,7 +402,7 @@ let rolling = false;
 /** The fallback without the pixel painter: the whole image anew on a plain canvas, but only when something has stirred enough to be seen. */
 function paste(scene, exact) {
     if (scene.rest) return; // there is a thumbnail on the canvas
-    const { ctx, time, data: { sheet, nodes, pieces, view, w, h, dots } } = scene;
+    const { ctx, time, data: { nodes, pieces, view, w, h, dots } } = scene;
     const list = [];
     const loose = scene.until > time ? 0 : 1; // in motion we wait for a tenth of a pixel, but the pose in which the scene stops is exact
     let drawn = false; // more of a line has been drawn, or a shape has changed
@@ -438,7 +437,7 @@ function paste(scene, exact) {
     const look = (glass) => {
         let n = 0;
         while (glass[n] && open[n + 1]?.w === glass[n]) n += 1;
-        while (open.length > n + 1) leave(open.pop(), open.at(-1), scene.data);
+        while (open.length > n + 1) leave(open.pop(), open.at(-1));
         for (; n < glass.length; n += 1) open.push(enter(glass[n], open.at(-1), scene.data));
     };
     for (const { p, m, alpha } of list) {
@@ -447,8 +446,7 @@ function paste(scene, exact) {
         const own = p.glass || [];
         const from = nodes[p.flip]?.hidden && own.at(-1) === open[own.length]?.w ? own.length : -1;
         if (from < 0) look(own);
-        const { sx, sy, sw, sh } = bitmap(p, m, view);
-        const art = p.wave >= 0 ? ripple(scene.data, p, nodes[p.wave]) : [p.page?.canvas || sheet, sx, sy, sw, sh, p.x, p.y, p.w, p.h];
+        const art = p.wave >= 0 ? ripple(scene.data, p, nodes[p.wave]) : [bitmap(p, m, view).art, p.x, p.y, p.w, p.h];
         for (const { g, x, y } of open.slice(from)) {
             g.globalAlpha = alpha;
             g.globalCompositeOperation = p.blend === 'plus-lighter' ? 'lighter' : p.blend || 'source-over';
@@ -541,6 +539,17 @@ function stack(layers) {
     for (const l of layers) { g.drawImage(l, 0, 0); l.close(); }
     g.getImageData(0, 0, 1, 1); // WebKit waits for the drawing to finish only within the same frame, and we read the sprites later: without this they were sometimes empty
     return g;
+}
+/**
+ * A plain canvas keeps the bitmap of every piece and window by itself, because much of the common one is empty room between them, and whatever is
+ * drawn bit by bit or changes its shape has a canvas of its own. Returns how much they take, and what lets go of them all. Cut out by the browser,
+ * because Safari pastes a bitmap that was painted here half as fast.
+ */
+async function carve({ sheet, pieces, panes = [] }) {
+    const all = [...pieces, ...pieces.map(p => p.fine), ...panes].filter(o => o?.sw && !o.art);
+    await Promise.all(all.map(async (o) => { o.art = await createImageBitmap(sheet, o.sx, o.sy, o.sw, o.sh); }));
+    sheet?.close();
+    return { width: all.reduce((sum, { sw, sh }) => sum + sw * sh, 0), height: 1, close: () => { for (const { art } of all) art.close(); } };
 }
 /** Raw pixels { data, width, height }. The canvas gives its memory back at once, without waiting for the browser to clean up. */
 const read = (g) => { const px = g.getImageData(0, 0, g.canvas.width, g.canvas.height); g.canvas.width = 0; return px; };
@@ -678,7 +687,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         // A fast screen: light scenes go at full frequency, heavier ones every second (fourth) tick, never below 60.
         const step = every(now);
         if (step > 1 && now - last < (step - .5) * beat) return;
-        const dt = last ? Math.min(.1, (now - last) / 1000) : 1 / 60;
+        const dt = last ? Math.max(0, Math.min(.1, (now - last) / 1000)) : 1 / 60; // the time of a tick may be older than the message that ended the nap
         last = now;
         pace.frames += 1;
         if (hush) return;
@@ -876,18 +885,19 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                 }
             } else {
                 if (data.glued) s.glue ||= createGlue(s.canvas, (...why) => problem(id, ...why));
-                if (s.glue) data.sheet = s.glue.load(data.sheet); else s.ctx ||= s.canvas.getContext('2d');
+                if (!s.glue) s.ctx ||= s.canvas.getContext('2d');
                 for (const p of data.pieces) if (p.draw || p.morph) {
                     const place = [p.x, p.y, p.w / p.sw, p.h / p.sh, .1 * Math.max(1, data.dots)];
                     p.page = sketch(p.sw, p.sh, { willReadFrequently: !p.morph });
                     p.page.drawImage(data.sheet, p.sx, p.sy, p.sw, p.sh, 0, 0, p.sw, p.sh);
-                    p.sx = p.sy = 0;
+                    p.art = p.page.canvas;
                     if (p.morph) { p.veil = data.reshape(p.page, p.sw, p.sh, p.morph, place); continue; }
                     p.image = p.page.getImageData(0, 0, p.sw, p.sh);
                     const px = new Uint32Array(p.image.data.buffer);
                     p.veil = data.unfold(px, p.sw, p.sh, p.draw, place);
                     p.page.putImageData(p.image, 0, 0);
                 }
+                data.sheet = s.glue ? s.glue.load(data.sheet) : await carve(data);
             }
             if (stale()) return;
             wake();

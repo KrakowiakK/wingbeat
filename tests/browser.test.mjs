@@ -1490,6 +1490,47 @@ const TESTS = {
             quiet(b);
         }
     },
+    async 'data-draw="#id" and data-along: a guide in another <svg> counts in its own coordinates, however large that one is shown'(b) {
+        const step = 'data-every="10" data-keys="0 linear; 100"';
+        const inner = `<g data-move="keys" ${step} data-draw="#way"><rect x="20" y="95" width="360" height="50" fill="#0a5"/></g><g data-move="path" ${step} data-along="#way"><circle r="12" fill="#fd0"/></g>`;
+        const way = '<g transform="translate(0 20)"><path id="way" d="M20 100C120 70 260 140 380 100" fill="none"/></g>';
+        await start(b, dark(`<defs>${way}</defs>${inner}`)); await load(b); await staged(b); await seek(b, 3); const own = await b.shot();
+        for (const size of ['width="0" height="0"', 'viewBox="0 0 400 300" width="0" height="0"', 'viewBox="0 0 400 300" width="100" height="90"', 'viewBox="-50 0 800 300" width="1600" height="600"']) {
+            await start(b, `${dark(inner)}<svg ${size} style="position:absolute;left:0;top:700px">${way}</svg>`); await load(b); await staged(b); await seek(b, 3);
+            await near(b, own, await b.shot(), .1, .001, size);
+            quiet(b);
+        }
+    },
+    async 'a worker left without a picture goes after a few seconds, and the next picture gets another'(b) {
+        const [one, two] = ['#fd0', '#0a5'].map(fill => dark(`<circle data-move="spin" data-every="4" cx="200" cy="60" r="30" fill="${fill}"/>`));
+        await start(b, one + two);
+        await b.run('(()=>{window.crew=[];const W=Worker;window.Worker=class extends W{constructor(...a){super(...a);crew.push(1)}terminate(){crew[crew.indexOf(1)]=0;super.terminate()}}})()');
+        await load(b); await staged(b, 2);
+        const alive = () => b.run('crew.filter(Boolean).length');
+        const moves = async () => { const [a, c] = [await b.run('api.stats()'), (await sleep(300), await b.run('api.stats()'))]; if (!(c.drawn > a.drawn)) fail('the picture stands still'); return c.crew.length; };
+        const all = await alive();
+        await b.run("(document.querySelectorAll('.box')[1].remove(),1)");
+        await sleep(3000);
+        if (await alive() !== all) fail('it went at once');
+        await sleep(3500);
+        if (all > 1 && await alive() !== 1) fail(`${await alive()} of ${all} workers for one picture`);
+        if (await moves() !== 1) fail('stats() counts those that went');
+        await b.run("(document.querySelector('.box').remove(),1)");
+        await sleep(6500);
+        if (await alive()) fail('one is left on an empty page');
+        await b.run(`(show(${JSON.stringify(two)}),api.scan(),1)`); await staged(b);
+        await moves();
+        await expect(b, 'the new picture', [300, 90, GREEN]);
+        quiet(b);
+    },
+    async 'the bitmap of the moving parts is only as wide as they are'(b) {
+        await start(b, dark('<path data-move="float" d="M20 60H380V70H20Z" fill="#fd0"/><circle data-move="float" cx="200" cy="200" r="20" fill="#0a5"/>'));
+        await b.run('(()=>{window.sheets=[];const make=createImageBitmap;window.createImageBitmap=async(...a)=>{const map=await make(...a);sheets.push([map.width,map.height]);return map}})()');
+        await load(b); await staged(b);
+        const sheets = (await b.run('sheets')).filter(([, h]) => h < 200); // the higher one is the background
+        if (sheets.length !== 1 || sheets[0][0] > 640) fail(`a line of 540 and a disc of 60 lie on ${JSON.stringify(sheets)}`);
+        await expect(b, 'the picture', [300, 98, YELLOW], [300, 300, GREEN]);
+    },
     async 'data-draw: draws on a signal and goes back, and without motion the whole shows'(b) {
         const inner = '<path data-move="cue" data-cue="draw" data-every=".3" data-draw d="M40 60H360" stroke="#fd0" stroke-width="20"/><path data-move="scroll" data-draw="left" d="M40 120H360" stroke="#0a5" stroke-width="20"/><path data-move="keys" data-every="3" data-keys="0 draw:0; 50 draw:100; 100 wipe:100" data-draw d="M40 180H360" stroke="#00e" stroke-width="20"/>';
         const ends = (row, color) => [[80, row * 1.5, color], [520, row * 1.5, color]];

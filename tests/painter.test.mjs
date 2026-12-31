@@ -26,6 +26,9 @@ Object.assign(globalThis, {
         }
     },
 });
+/** A piece of a bitmap remembers where it lay (from), and open counts those that nobody has closed. */
+globalThis.createImageBitmap = async (image, ...from) => { createImageBitmap.open += 1; return { ...cutout(image, ...from), from, close() { createImageBitmap.open -= 1; } }; };
+createImageBitmap.open = 0;
 const cutout = ({ data, width }, x, y, w, h) => { const out = new Uint32Array(w * h); const px = new Uint32Array(data.buffer); for (let r = 0; r < h; r += 1) out.set(px.subarray((y + r) * width + x, (y + r) * width + x + w), r * w); return { data: new Uint8ClampedArray(out.buffer), width: w, height: h }; };
 const url = (file) => (process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/${file}`) : new URL(`../src/${file}`, import.meta.url)).href;
 const engine = await import(url('painter.js'));
@@ -93,7 +96,7 @@ function stage(painter) {
         // A plain canvas: the image is a list of what has been pasted since the last clearing.
         setTransform(...m) { this.m = m; },
         clearRect(...area) { canvas.puts += 1; canvas.px = area; },
-        drawImage(_sheet, ...where) { canvas.px.push(this.globalAlpha, ...this.m, ...where); },
+        drawImage({ from = [] }, ...where) { canvas.px.push(this.globalAlpha, ...this.m, ...from, ...where); }, // where the bitmap lay in the common one, and its place
         fillRect() {},
     });
     let fresh = true;
@@ -806,6 +809,28 @@ const TESTS = {
         for (let k = 240; k >= 0; k -= 1) veil.show({ draw: 100 * (k / 240) ** 3 });
         if (px.some(v => v >>> 24)) fail('something remained after reversing');
     },
+    async 'map of moments: a piece keeps only its pixels in order, and unfolds the same after another one'() {
+        const { unfold } = await import(url('draw.js'));
+        const px = () => bitmap(600, 400, (x, y) => (x < 40 && y < 40 ? [200, x, y, 255] : [0, 0, 0, 0]));
+        const film = (one, veil) => [20, 60, 100].map((draw) => { veil.show({ draw }); return one.slice(); });
+        const [alone, others] = [px(), Array.from({ length: 8 }, px)];
+        const first = film(alone, unfold(alone, 600, 400, { by: 'noise', box: [0, 0, 600, 400] }, [0, 0, 1, 1]));
+        const before = process.memoryUsage().arrayBuffers;
+        const veils = others.map(one => unfold(one, 600, 400, { by: 'noise', box: [0, 0, 600, 400] }, [0, 0, 1, 1]));
+        const more = process.memoryUsage().arrayBuffers - before; // 1,600 pixels and the fields of 16 x 16
+        if (more > 8 * 40e3) fail(`${(more / 8e3).toFixed(0)} KB kept for each of the pieces`);
+        others.forEach((one, i) => film(one, veils[i]).forEach((shot, k) => { if (shot.some((v, j) => v !== first[k][j])) fail(`piece ${i} differs from the first one`); }));
+    },
+    async 'map of moments: past the end of a guide only the way along the pen counts, so one pixel at the side does not shift all the others'() {
+        const { unfold } = await import(url('draw.js'));
+        for (const [turn, at] of [[0, 99.75], [1, 100.25]]) { // the guide ends 2 pixels before the edge, or begins 2 pixels after it
+            const px = bitmap(200, 60, RED);
+            const curve = turn ? [2, 30, 60, 30, 140, 30, 200, 30] : [0, 30, 60, 30, 140, 30, 198, 30];
+            unfold(px, 200, 60, { by: '#guide', glow: 0, lines: [{ half: 4, round: false, curves: [curve] }] }, [0, 0, 1, 1]).show({ draw: 50 });
+            const reach = Array.from({ length: 60 }, (_, y) => { let sum = 0; for (let x = 0; x < 200; x += 1) sum += (px[y * 200 + x] >>> 24) / 255; return sum; });
+            if (reach.some(x => Math.abs(x - at) > 1.5)) fail(`half of the way at ${Math.min(...reach).toFixed(1)}..${Math.max(...reach).toFixed(1)}, not at ${at}`);
+        }
+    },
     async 'a small sprite does not disappear on a wide image'() {
         for (const kind of ['s', 'sx']) {
             const s = await show(scene(2560, 420, NIGHT, [{ x: 2100, y: 10, w: 400, h: 400, fill: RED, node: 0 }], [node('keys', { every: 1, origin: [2300, 210], keys: keys([0, { [kind]: 0 }], [1, { [kind]: 1 }]) })]));
@@ -1473,6 +1498,23 @@ const TESTS = {
             if (more.length && steps.some(d => d < 0 || d > 2)) fail(`${what}: uneven steps of the other motion: ${steps}`);
         }
     },
+    async 'the first frame after a sleep never steps back, although the time of its tick is older than the message that woke the painter'() {
+        for (const pixels of [undefined, null]) for (const older of [4, 14]) {
+            clean();
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) })], pixels === null ? { pixels } : {}));
+            run(30); // it is asleep, and the message comes between two ticks
+            clock += 500;
+            s.tell('lead', { to: { n: 1 }, time: .5 });
+            const way = Array.from({ length: 60 }, () => {
+                const now = [...ticks.values()];
+                ticks.clear();
+                for (const { f } of now) f(clock - older);
+                clock += 1000 / 60;
+                return pixels === null ? s.px[9] : spot(s.px, 400, red).x - 10;
+            });
+            if (way.some((x, i) => x < (way[i - 1] ?? 0)) || way.at(-1) !== 300) fail(`${pixels === null ? 'a plain canvas' : 'pixels'}, ${older} ms: ${way.slice(0, 9)}`);
+        }
+    },
     async 'a scene taken over from another painter: every frame as if it had never been given up, also after cues that came in the meantime'() {
         // Two independent motions on a cue, and sparks. The cue comes before the scene is given up, right after the scene (the page held it while
         // waiting for the old painter), during the build, or to a painter that is about to give the scene up itself.
@@ -1621,6 +1663,21 @@ const TESTS = {
                 if (s.canvas.width !== 200 || !whole(s.canvas.px)) fail(`${kind}, moving ${on}: an incomplete image on a canvas of ${s.canvas.width} px`);
             }
         }
+    },
+    async 'a plain canvas keeps the bitmaps of the pieces and not the room between them, and lets go of them with the scene'() {
+        const [line, post] = [{ x: 0, y: 0, w: 200, h: 4, fill: RED, node: 0 }, { x: 20, y: 0, w: 4, h: 200, fill: GREEN, fine: GREEN, node: 0 }];
+        const panes = [{ x: 0, y: 0, w: 100, h: 10, fill: [0, 0, 0, 255] }];
+        const s = stage();
+        const make = () => ({ ...scene(200, 200, NIGHT, [{ ...line, pane: 0 }, { ...post }], [node('float')], { panes }), pixels: null });
+        const before = createImageBitmap.open;
+        for (let i = 0; i < 2; i += 1) { // the second time it is built again
+            await s.build(make());
+            const bytes = s.paint({ do: 'count' }).bytes - 200 * 200 * 4; // without the canvas itself
+            if (bytes !== (200 * 4 + 4 * 200 + 8 * 400 + 100 * 10) * 4) fail(`${bytes} bytes`);
+            if (createImageBitmap.open - before !== 4) fail(`${createImageBitmap.open - before} bitmaps are open`);
+        }
+        s.tell('drop');
+        if (createImageBitmap.open !== before) fail('bitmaps stay open after the scene');
     },
     async 'Firefox with a card: WebGL gets the same pieces as a plain canvas'() {
         const data = (glued) => {
