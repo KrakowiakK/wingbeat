@@ -315,6 +315,8 @@ export function match(a, b, rule) {
 }
 
 // ---------- how it is drawn ----------
+/** The fill and the stroke of an element are two pieces with one list of shapes, and it is matched once: otherwise they could go different ways. */
+const matched = new WeakMap();
 const JOINS = { round: 1, bevel: 2 }; // miter: 0
 const CAPS = { round: 1, square: 2 }; // butt: 0
 const MOST = 24; // runs in a row of the bitmap at most, as in kernel.c
@@ -322,15 +324,16 @@ const LIMIT = 6; // while the shape moves, a pixel may differ by this many level
 /**
  * The piece holds only paint: a fill or the colour of a stroke, over the whole rectangle that any of the shapes may reach. It stays in place, and the
  * bitmap of the sprite is that paint cut out by the present shape.
- * px: w × h pixels as a Uint32Array, or the context of a canvas on the plain route; node, line, rule, forms, steps: the plan from motion.js; x0, y0, kx,
- * ky: the corner of the bitmap and the side of a pixel in the coordinates of the piece; nudge: a movement that nobody can see, in pixels.
+ * px: w × h pixels as a Uint32Array, or the context of a canvas on the plain route; node, line, rule, forms, m, steps: the plan from shape.js, m: from
+ * the coordinates of the shapes to those of the piece; x0, y0, kx, ky: the corner of the bitmap and the side of a pixel in the coordinates of the
+ * piece; nudge: a movement that nobody can see, in pixels.
  * kernel: { K, memory, alloc, at, runs }, when the bitmap lies at the address at in the kernel's memory; runs: whether the row segments of the sprite are
  * to follow the shape.
  */
-export function reshape(px, w, h, { node, line, rule, forms, steps }, [x0, y0, kx, ky, nudge], kernel) {
+export function reshape(px, w, h, { node, line, rule, forms, m = [1, 0, 0, 1, 0, 0], steps }, [x0, y0, kx, ky, nudge], kernel) {
     const half = line ? line.half / sqrt(kx * ky) : 0;
     const swing = line?.join === 'miter' ? half * line.miter : half; // so far from its line an edge may lie, and it turns with the line
-    const scaled = list => list.map((v, i) => (i % 2 ? (v - y0) / ky : (v - x0) / kx));
+    const scaled = list => list.map((v, i) => (i % 2 ? (m[1] * list[i - 1] + m[3] * v + m[5] - y0) / ky : (m[0] * v + m[2] * list[i + 1] + m[4] - x0) / kx));
     /**
      * Two outlines and what lies between them. span: how many pixels the furthest place goes, grow: for a subpath that is a point at the start (above
      * zero) or at the end (below zero), see grown(); its stroke has the whole width as soon as the subpath is that large, or at its other end.
@@ -360,9 +363,10 @@ export function reshape(px, w, h, { node, line, rule, forms, steps }, [x0, y0, k
         return { from: a, to: b, span, loose: strands.some(p => (line ? p.grow : !p.closed)), parts: strands };
     };
     // At a keyframe the shape itself is drawn, not the matched one: its subpaths are whole and close where the author closed them.
-    const stills = forms.map(form => pair(match(form, form)));
-    const moves = forms.slice(1).map((form, k) => pair(match(forms[k], form, rule)));
-    const draw = (kernel ? cutter : painter)(px, w, h, { half, line, rule, all: [...stills, ...moves] }, kernel);
+    if (!matched.has(forms)) matched.set(forms, [...forms.map(form => match(form, form)), ...forms.slice(1).map((form, k) => match(forms[k], form, rule))]);
+    const all = matched.get(forms).map(pair);
+    const [stills, moves] = [all.slice(0, forms.length), all.slice(forms.length)];
+    const draw = (kernel ? cutter : painter)(px, w, h, { half, line, rule, all }, kernel);
     let [last, was, rough] = [null, 0, false]; // what is on the bitmap; rough: not to the last level
     return {
         node,

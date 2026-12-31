@@ -628,7 +628,7 @@ function curvesOf(track, d = track.getAttribute('d')) {
                 [cx, cy] = kind === 'Q' ? at : /[QT]/.test(last) ? mirror : [x, y];
                 c = [x + (cx - x) * 2 / 3, y + (cy - y) * 2 / 3, ex + (cx - ex) * 2 / 3, ey + (cy - ey) * 2 / 3];
             }
-            const more = kind === 'A' ? bow(x, y, p.map((v, k) => (k < 2 ? Math.abs(v) : v)), ex, ey) : x !== ex || y !== ey || kind !== 'Z' ? [[x, y, ...c, ex, ey]] : []; // closing on the spot covers no distance
+            const more = kind === 'A' ? bow(x, y, p.map((v, k) => (k < 2 ? Math.abs(v) : v)), ex, ey) : [[x, y, ...c, ex, ey]];
             if (!part && more.length) parts.push(part = { kin: '', closed: false, curves: [] });
             part?.curves.push(...more);
             if (part) part.kin += ({ M: 'L', H: 'L', V: 'L', S: 'C', T: 'Q' }[kind] || kind) + more.length;
@@ -1852,7 +1852,7 @@ class Scene {
     late() {
         if (!this.svg.getClientRects().length) return false;
         const shapes = !forge && this.svg.querySelector(SHAPES);
-        if (shapes) import('./shape.js').then((file) => { forge ||= file.createForge({ find, hint, listed, curvesOf, carry, join, spread, invert, bbox, attrMatrix, make }); }, error => hint(this.svg, error.message)).then(() => {
+        if (shapes) import('./shape.js').then((file) => { forge ||= file.createForge({ find, hint, curvesOf, carry, join, spread, invert, bbox, attrMatrix, make }); }, error => hint(this.svg, error.message)).then(() => {
             if (scenes.get(this.svg) !== this) return;
             if (forge) this.build(); else this.fail();
         });

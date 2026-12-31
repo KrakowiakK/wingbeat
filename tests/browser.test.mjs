@@ -1580,6 +1580,51 @@ const TESTS = {
         await start(b, dark(`<g transform="rotate(30) scale(9)"><defs><circle id="unit" r="20" transform="translate(100 100) scale(3)"/></defs></g>${ring(9, 'data-move="keys" data-keys="0 shape:#unit"')}`)); await load(b); await staged(b); await seek(b, 1);
         await near(b, plain, await b.shot(), .1, .002, 'a scaled target');
     },
+    async 'shape: per cent from CSS, a radius of zero, any transform of the target, an outline closed by hand'(b) {
+        const css = '<style>.round{cx:12.5%;cy:16.6667%;r:10%}.box{x:5%;y:10%;width:15%;rx:5%}.turned{transform:rotate(45deg);transform-origin:50px 50px}</style>';
+        const look = 'fill="#fd0" stroke="#e00" stroke-width="2%"';
+        const BOX = 'd="M20 20H80V80H20z"';
+        const list = [ // the element, its target, and what is seen at the start and at the end
+            ['circle class="round"', `path ${BOX}`, 'circle cx="50" cy="50" r="35.3553"', `path ${BOX}`],
+            [`path ${BOX}`, 'circle class="round"', `path ${BOX}`, 'circle cx="50" cy="50" r="35.3553"'],
+            [`path ${BOX}`, 'rect class="box" height="50"', `path ${BOX}`, 'rect x="20" y="30" width="60" height="50" rx="20"'],
+            ['rect x="20" y="20" width="60" height="60" rx="0" ry="12"', 'rect x="20" y="30" width="60" height="40" rx="9" ry="0"', `path ${BOX}`, 'path d="M20 30H80V70H20z"'],
+            [`path ${BOX}`, 'rect x="30" y="40" width="40" height="20" transform="rotate(90)" transform-origin="50 50"', `path ${BOX}`, 'rect x="40" y="30" width="20" height="40"'],
+            [`path ${BOX}`, 'rect class="turned" x="30" y="30" width="40" height="40"', `path ${BOX}`, 'rect x="30" y="30" width="40" height="40" transform="rotate(45 50 50)"'],
+            [`path ${BOX}`, 'line x1="5%" y1="10%" x2="20%" y2="25%"', `path ${BOX}`, 'line x1="20" y1="30" x2="80" y2="75"'],
+        ];
+        const page = (draw, defs = '') => css + dark(`${defs}${list.map((names, i) => cell(i, draw(names, i))).join('')}`);
+        const ends = [];
+        for (const k of [2, 3]) { await start(b, page(names => `<${names[k]} ${look}/>`)); ends.push(await b.shot()); }
+        // In a <symbol> nothing is ever laid out, and Safari then does not know what a per cent is.
+        for (const tag of ['defs', 'symbol']) {
+            await start(b, page(([own], i) => `<${own} ${look} data-move="keys" data-every="10" data-keys="0 linear; 100 shape:#to${i}"/>`, `<${tag}>${list.map(([, to], i) => `<${to} id="to${i}"/>`).join('')}</${tag}>`)); await load(b); await staged(b);
+            for (const [t, want] of [[0, 0], [9.999, 1]]) { await seek(b, t); await near(b, ends[want], await b.shot(), .35, .006, `${tag} at ${t} s`); }
+            quiet(b);
+        }
+        // Both have the commands M L L C z, only the second comes back to its start before the z. Point by point it must go anyway, as in CSS.
+        const [from, to] = ['M20 20L80 20 80 80C60 90 40 90 20 80z', 'M50 10L90 50 50 90C20 80 20 20 50 10z'];
+        await start(b, dark(`<path d="${midway(from, to, .5)}" ${look}/>`)); const want = await b.shot();
+        await start(b, dark(`<defs><path id="to" d="${to}"/></defs><path d="${from}" ${look} data-move="keys" data-every="10" data-keys="0 linear; 100 shape:#to"/>`)); await load(b); await staged(b); await seek(b, 5);
+        await near(b, want, await b.shot(), .1, .002, 'an outline closed by hand');
+    },
+    async 'shape: the fill and its line stay together, however the group is stretched'(b) {
+        // A round shape becomes a star. The way between them is the same as without a group, and stretched afterwards.
+        const lines = points => points.flatMap(([x, y], i) => { const [u, v] = points[(i + 1) % points.length]; return [x, y, x + (u - x) / 3, y + (v - y) / 3, u + (x - u) / 3, v + (y - v) / 3, u, v]; });
+        const star = lines(STAR.match(/-?[\d.]+/g).reduce((all, v, i) => (i % 2 ? (all.at(-1).push(+v), all) : [...all, [+v]]), []));
+        const k = 22.0914;
+        const ball = [[50, 10, 50 + k, 10, 90, 50 - k, 90, 50], [90, 50, 90, 50 + k, 50 + k, 90, 50, 90], [50, 90, 50 - k, 90, 10, 50 + k, 10, 50], [10, 50, 10, 50 - k, 50 - k, 10, 50, 10]].flat();
+        const path = c => `M${c.slice(0, 2)}${c.flatMap((_, i) => (i % 8 ? [] : [`C${c.slice(i + 2, i + 8)}`])).join('')}z`;
+        const { match } = await import(engine('morph.js'));
+        const way = match(...[ball, star].map((curves, i) => ({ kin: `${i}`, parts: [{ closed: true, curves }] })), 'nonzero');
+        const look = 'fill="#06c" stroke="#fd0" stroke-width="4"';
+        const page = inner => dark(`<g transform="scale(3 1.2) translate(10 50)">${inner}</g>`);
+        for (const mode of ['', 'canvas']) for (const u of [.3, .5, .7]) {
+            await start(b, page(`<path d="${path([...way.from].map((v, i) => v + (way.to[i] - v) * u))}" ${look}/>`)); const want = await b.shot();
+            await start(b, page(`<defs><path id="to" d="${path(star)}"/></defs><path d="${path(ball)}" ${look} data-move="keys" data-every="10" data-keys="0 linear; 100 shape:#to"/>`).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b); await seek(b, u * 10);
+            await near(b, want, await b.shot(), .2, .003, `${mode || 'pixels'} at ${u}`);
+        }
+    },
     async 'shape: a matched pair leaves the first shape and reaches the second without a jump, whatever is left over'(b) {
         const line = 'fill="none" stroke="#fd0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"';
         const both = 'fill="#06c" stroke="#fd0" stroke-width="5"';
@@ -1787,6 +1832,7 @@ const TESTS = {
         for (const [defs, inner, text] of [
             [TO, `<g ${step}>${box()}</g>`, 'shape: works on a path'],
             [TO, `<g ${step} data-each=".1">${box()}</g>`, 'does not work with data-each'],
+            [TO, `<g ${step.replace('0 linear', '0 linear shape:#to')}>${box()}</g>`, 'shape: works on a path'],
             ['', box(step), 'shape:#to is not the #id'],
             [dent('M10 10L20'), box(step), 'shape:#to is not the #id'],
             [`<g id="to">${box()}</g>`, box(step), 'shape:#to is not the #id'],
