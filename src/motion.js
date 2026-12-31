@@ -54,11 +54,14 @@ const SIMD = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 
 export const modules = [
     () => import('./pixels.js'), () => import('./fields.js'), () => import('./effects.js'), () => import('./swarm.js'), () => import('./fluid.js'),
     () => import('./water.js'), () => import('./globe.js'), () => import('./relief.js'), () => import('./snowflake.js'), () => import('./draw.js'),
+    () => import('./morph.js'),
 ];
 const urlOf = file => import.meta.resolve?.(file) ?? file;
 let pixelsUrl = !masked && 'OffscreenCanvas' in window && import.meta.resolve && window.WebAssembly?.validate(SIMD) ? urlOf('./pixels.js') : null;
+const SHAPES = '[data-keys*="shape:"]';
+let forge; // shape.js, when a picture has them
 /** Extras, downloaded only by pages whose pictures use them. */
-const extraUrls = (kinds, draw) => extras(kinds, draw).map(name => urlOf(`./${name}.js`));
+const extraUrls = (...uses) => extras(...uses).map(name => urlOf(`./${name}.js`));
 let floor = -1; // 0 once we know full mode is too much: there is no card, or an attempt to return has already failed
 const change = (next) => {
     const dots = density();
@@ -397,7 +400,7 @@ function scribe(type, tired, pause, need) {
         return c;
     }
     return {
-        type, tired, pause, need, top, style, inherited, dress, shell, copy,
+        type, tired, pause, need, top, style, inherited, cite, dress, shell, copy,
         /** A symbol gets inherited styles only at the place of use, so we do not write them in. */
         lend: (el, refs) => { used = el; ruling = null; try { return copy(el, inherited(el.parentElement), refs); } finally { used = null; } },
         /** A bitmap of this build: when the scene fails, free() returns the memory at once, also of those still being painted. */
@@ -556,12 +559,12 @@ const keyframes = (text) => {
         if (Number.isNaN(key.at)) throw new Error(`data-keys: keyframe "${part}" has to start with a percentage, e.g. "40 y:-20"`);
         for (const word of rest) {
             const [, name, value, ease] = word.match(/^([^:]*):([^/]*)\/?(.*)$/) || [0, '', '', word];
-            // far is an internal name, measured along the path; authors write at.
-            const field = { at: 'far', far: '' }[name] ?? name;
+            // far and form are internal names: a place on the path and the number of a shape. Authors write at and shape.
+            const field = { at: 'far', far: '', shape: 'form', form: '' }[name] ?? name;
             if (ease && !Object.hasOwn(EASE, ease)) wrong(ease, Object.keys(EASE));
             if (!name) key.ease = ease;
-            else if (!Object.hasOwn(REST, field) || !value || !Number.isFinite(Number(value))) wrong(word, Object.keys(REST).map(one => `${one === 'far' ? 'at' : one}:number`));
-            else key[field] = value / (name === 'at' ? 100 : 1);
+            else if (!Object.hasOwn(REST, field) || !value || (name !== 'shape' && !Number.isFinite(Number(value)))) wrong(word, Object.keys(REST).map(one => ({ far: 'at:number', form: 'shape:#id' }[one] || `${one}:number`)));
+            else key[field] = name === 'shape' ? value : value / (name === 'at' ? 100 : 1);
             if (name && ease) (key.own ||= {})[field] = ease;
         }
         return key;
@@ -597,12 +600,14 @@ function bow(x, y, [rx, ry, lean, large, sweep], ex, ey) {
 }
 const NUMBER = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?';
 const ARC = new RegExp(`((?:${NUMBER}[\\s,]*){3}[01])[\\s,]*([01])[\\s,]*((?:${NUMBER}[\\s,]*){2})`, 'gi'); // arc flags may be glued together: a5 5 0 0110 10
-/** The path as cubic curves: [x0, y0, x1, y1, x2, y2, x3, y3]. Invalid data and other shapes (null) are left to the browser. */
-function curvesOf(track) {
-    const d = track.getAttribute('d') || '';
-    if (track.localName !== 'path' || !/^\s*m[amlhvcsqtz\d\s,.+e-]*$/i.test(d)) return null;
-    const curves = [];
-    let [x, y, sx, sy, cx, cy, last] = [0, 0, 0, 0, 0, 0, ''];
+/**
+ * The path as cubic curves, [x0, y0, x1, y1, x2, y2, x3, y3], in parts, one for every stroke of the pen. kin: the commands they come from, without
+ * shorthand, and how many curves each gave. Invalid data and other shapes (null) are left to the browser.
+ */
+function curvesOf(track, d = track.getAttribute('d')) {
+    if (!/^\s*m[amlhvcsqtz\d\s,.+e-]*$/i.test(d)) return null;
+    const parts = [];
+    let [x, y, sx, sy, cx, cy, last, part] = [0, 0, 0, 0, 0, 0, ''];
     for (const [, letter, list] of d.matchAll(/([a-z])((?:[^a-z]|e[-+]?\d)*)/gi)) {
         const kind = letter.toUpperCase();
         const n = ((kind === 'A' ? list.replace(ARC, '$1 $2 $3 ') : list).match(new RegExp(NUMBER, 'gi')) || []).map(Number);
@@ -613,7 +618,7 @@ function curvesOf(track) {
             const [ox, oy] = letter === kind ? [0, 0] : [x, y];
             const at = kind === 'H' ? [p[0] + ox, y] : kind === 'V' ? [x, p[0] + oy] : kind === 'A' ? [p[5] + ox, p[6] + oy] : p.map((v, k) => v + (k % 2 ? oy : ox));
             const [ex, ey] = kind === 'Z' ? [sx, sy] : at.slice(-2);
-            if (kind === 'M' && !i) { [x, y, sx, sy, last] = [ex, ey, ex, ey, 'M']; continue; }
+            if (kind === 'M' && !i) { [x, y, sx, sy, last, part] = [ex, ey, ex, ey, 'M']; continue; }
             const mirror = [2 * x - cx, 2 * y - cy];
             let c = [x + (ex - x) / 3, y + (ey - y) / 3, x + (ex - x) * 2 / 3, y + (ey - y) * 2 / 3];
             if (kind === 'C') c = at.slice(0, 4);
@@ -623,19 +628,25 @@ function curvesOf(track) {
                 [cx, cy] = kind === 'Q' ? at : /[QT]/.test(last) ? mirror : [x, y];
                 c = [x + (cx - x) * 2 / 3, y + (cy - y) * 2 / 3, ex + (cx - ex) * 2 / 3, ey + (cy - ey) * 2 / 3];
             }
-            if (kind === 'A') curves.push(...bow(x, y, p.map((v, k) => (k < 2 ? Math.abs(v) : v)), ex, ey));
-            else if (x !== ex || y !== ey || kind !== 'Z') curves.push([x, y, ...c, ex, ey]); // closing on the spot covers no distance
+            const more = kind === 'A' ? bow(x, y, p.map((v, k) => (k < 2 ? Math.abs(v) : v)), ex, ey) : x !== ex || y !== ey || kind !== 'Z' ? [[x, y, ...c, ex, ey]] : []; // closing on the spot covers no distance
+            if (!part && more.length) parts.push(part = { kin: '', closed: false, curves: [] });
+            part?.curves.push(...more);
+            if (part) part.kin += ({ M: 'L', H: 'L', V: 'L', S: 'C', T: 'Q' }[kind] || kind) + more.length;
+            if (part && kind === 'Z') { part.closed = true; part = null; }
             [x, y, last] = [ex, ey, kind];
         }
     }
-    return curves;
+    return parts;
 }
+const curvesIn = track => (track.localName === 'path' ? curvesOf(track)?.flatMap(part => part.curves) : null);
+/** Numbers x, y, x, y… moved by a matrix. */
+const carry = (list, m) => list.map((v, i) => (i % 2 ? m[1] * list[i - 1] + m[3] * v + m[5] : m[0] * v + m[2] * list[i + 1] + m[4]));
 /**
  * 121 points, each the same distance further. getPointAtLength computes the length of the path anew for every question (up to 9 ms per path, 60 on an
  * old computer), so we measure ordinary paths ourselves.
  */
 export function route(track) {
-    const curves = curvesOf(track);
+    const curves = curvesIn(track);
     if (!curves) return along(track, 120);
     const point = ([x0, y0, x1, y1, x2, y2, x3, y3], t) => {
         const [a, b, c, e] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
@@ -672,13 +683,13 @@ function plan(by, el, svg, matrix, p, pen) {
         const css = pen.style(s);
         if (!by) glow = Math.max(glow, overhang({ stroke: 'none', filter: css.filter }, svg) * .7); // the glow at the end of a line fades gradually instead of breaking off at the stroke
         if (!(s instanceof SVGGeometryElement) || (!by && (css.display === 'none' || s.closest('defs, symbol, clipPath, mask, pattern, marker')))) continue;
-        let curves = curvesOf(s);
+        let curves = curvesIn(s);
         if (!curves) { // short straight lines between the points; anything further than a step is the next stroke of the pen
             const step = s.getTotalLength() / 230;
             curves = along(s, 240).map((b, i, list) => [list[i - 1] || b, b]).filter(([a, b], i) => i && Math.hypot(b.x - a.x, b.y - a.y) < step).map(([a, b]) => [a.x, a.y, a.x, a.y, b.x, b.y, b.x, b.y]);
         }
         const m = mul(inner, by ? place(s, svg) : mul(matrix, place(s, el)));
-        curves = curves.map(c => c.map((v, i) => (i % 2 ? m[1] * c[i - 1] + m[3] * v + m[5] : m[0] * v + m[2] * c[i + 1] + m[4])));
+        curves = curves.map(c => carry(c, m));
         if (curves.length) lines.push({ curves, half: parseFloat(css.strokeWidth) / 2 * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])), round: css.strokeLinecap === 'round' });
     }
     if (lines.length) return { by, lines, glow };
@@ -724,6 +735,7 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
     if (names.includes('keys') && !custom[kind] && (kind !== 'path' || dataset.keys !== undefined)) {
         const draw = p.draw !== undefined;
         p.keys = keyframes(dataset.keys || (draw ? '0; 100' : ''));
+        p.forms = p.keys.some(k => k.form) && forge.forms(el, svg, p.keys);
         const shown = p.keys.some(k => 'draw' in k || 'wipe' in k);
         if (shown && !draw) hint(el, 'data-keys: draw and wipe work only with data-draw');
         // With reduced motion nothing waits for scrolling or for its turn in the loop: everything is visible at once.
@@ -875,7 +887,7 @@ async function dissect(svg, effects, pen) {
     for (const el of [...svg.querySelectorAll(':not(defs *, symbol *)'), ...anchors.keys()]) if (el && (special(el) || mixing(el))) for (let e = el.parentElement; e && e !== svg && !holds.has(e); e = e.parentElement) holds.add(e);
     // A rotation inside a flattened group (the disc of a galaxy, a coin): the bitmap is made before the flattening, because turning an already
     // flattened one would stretch blurred pixels. frame: from the coordinates of the bitmap to those of the picture.
-    const texture = (node) => {
+    const texture = (node, side) => {
         let turns = false;
         for (let i = node; i >= 0; i = nodes[i].parent) {
             if (RIGID.test(nodes[i].kind)) return null;
@@ -886,7 +898,7 @@ async function dissect(svg, effects, pen) {
         const half = (a * a + b * b + c * c + d * d) / 2;
         const gap = Math.sqrt(Math.max(0, half * half - (a * d - b * c) ** 2));
         const [long, short] = [Math.sqrt(half + gap), Math.sqrt(Math.max(0, half - gap))];
-        const flat = turns && short > 0 && long / short > 1.2;
+        const flat = (turns || side === 'stroke') && short > 0 && long / short > (side ? 1.01 : 1.2); // the pen that outlines a changing shape is round
         if (!flat && density === 1) return null;
         const k = density * long;
         return flat ? [a / k, b / k, c / k, d / k, e, f] : [1 / density, 0, 0, 1 / density, 0, 0];
@@ -924,35 +936,41 @@ async function dissect(svg, effects, pen) {
         panes.push(made);
         return made;
     };
-    // chain: the ancestors of the piece, because they carry colours, opacity and transforms; sign: only this letter or word of the text
-    const cut = (els, chain, matrix, node, flip, through, sign) => {
-        const frame = texture(node);
+    // chain: the ancestors of the piece, because they carry colours, opacity and transforms; sign: only this letter or word of the text; side: only the
+    // fill or the stroke of an element that changes its shape, as paint, see dye() in shape.js
+    const cut = (els, chain, matrix, node, flip, through, sign, side) => {
+        const frame = texture(node, side);
         const unframe = frame && invert(frame);
         if (frame) matrix = mul(unframe, matrix);
         let box = EMPTY;
         let pad = 1;
+        let paint;
         const refs = new Set();
         const under = chain.length ? pen.inherited(chain.at(-1)) : pen.top;
         for (const el of els) {
             const b = bbox(el);
-            if (!b.width && !b.height) continue;
+            if (!b.width && !b.height && !side) continue; // a shape may grow from a point
             const own = attrMatrix(el);
             const m = own ? mul(matrix, own) : matrix;
-            box = join(box, sign ? spread(sign.box, m) : overlap(framed(el, m, b), hole(svg, m, pen.style(el))));
+            if (side) { paint = forge.dye(el, side, m, node, nodes[node], chain, pen); pad += paint.over; }
+            box = join(box, sign ? spread(sign.box, m) : overlap(paint?.box || framed(el, m, b), hole(svg, m, pen.style(el))));
+            if (side) continue;
             const zoom = Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
             for (const e of [el, ...el.querySelectorAll('*')]) pad = Math.max(pad, (overhang(pen.style(e), svg) + (sign?.over || 0)) * zoom + 1);
         }
         if (box[2] < box[0] || box[3] < box[1]) return; // empty, or entirely outside its clip-path
-        pad += chain.reduce((sum, el) => sum + (pen.style(el).filter === 'none' ? 0 : overhang(pen.style(el), svg)), 0);
+        if (!side) pad += chain.reduce((sum, el) => sum + (pen.style(el).filter === 'none' ? 0 : overhang(pen.style(el), svg)), 0);
+        const area = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
         const bare = []; // copies of the elements that are windows, without the window's properties
         /** A copy of the element that contains the piece; whatever its window took over stays in the window. */
         const wrap = (el, make) => { const o = panes.find(q => q.el === el); const c = make(o?.skip); if (o) bare.push([o, c]); return [c]; };
-        let content = sign ? wrap(els[0], skip => sign.draw(under, refs, skip)) : els.map(el => pen.copy(el, under, refs));
+        let content = sign || side ? wrap(els[0], skip => (sign ? sign.draw(under, refs, skip) : paint.draw(area, refs, skip))) : els.map(el => pen.copy(el, under, refs));
         for (let i = chain.length - 1; i >= 0; i -= 1) content = wrap(chain[i], (skip) => {
             const el = chain[i];
             if (!shells.has(el)) { const own = new Set(); shells.set(el, [pen.shell(el, [], i ? pen.inherited(chain[i - 1]) : pen.top, own, skip), own]); }
             const [shell, own] = shells.get(el);
             const c = shell.cloneNode();
+            if (side) c.style.filter = 'none';
             c.append(...content);
             for (const id of own) refs.add(id);
             return c;
@@ -964,7 +982,7 @@ async function dissect(svg, effects, pen) {
             g.append(...content);
             content = [g];
         }
-        const piece = { el: els[0], content, refs, node, flip, frame, soft: !frame && softens(node), pane: through, bare, blend, anchor: -1, x: box[0] - pad, y: box[1] - pad, w: box[2] - box[0] + pad * 2, h: box[3] - box[1] + pad * 2 };
+        const piece = { el: els[0], content, refs, node, flip, frame, soft: !frame && !side && softens(node), pane: through, bare, blend, anchor: -1, x: area[0], y: area[1], w: area[2] - area[0], h: area[3] - area[1], morph: paint?.morph };
         pieces.push(piece);
         return piece;
     };
@@ -1046,6 +1064,11 @@ async function dissect(svg, effects, pen) {
             if (set?.each || set?.kind === 'frames') { yield* team(set, el, chain, matrix, at, n, f, through, late); continue; }
             if (set) { n = enlist(set, el, at, n); if (el.dataset.behind) f = n; }
             if (holds.has(el) && !(set && solid(el, set))) yield* walk(el.children, [...chain, el], at, n, f, pane(el, at, n, through), late);
+            else if (set?.forms) {
+                const sides = forge.sides(pen.style(el));
+                const glass = sides[1] && pen.style(el).opacity < 1 ? pane(el, at, n, through) : through; // the fill and the stroke fade as one
+                for (const side of sides) cut([el], chain, matrix, n, f, glass, null, side);
+            }
             else reveal(cut([el], chain, matrix, n, f, through), el, at, set ? n : -1);
         }
         flush();
@@ -1071,7 +1094,7 @@ async function dissect(svg, effects, pen) {
         p.anchor = anchors.get(nodes[p.flip].behind);
         if (p.anchor >= 0) first = Math.min(first, p.anchor);
     }
-    for (const n of nodes) delete n.behind;
+    for (const n of nodes) { delete n.behind; delete n.forms; }
     const gust = Number(svg.dataset.gust);
     const { x: left, width: wide } = svg.viewBox.baseVal;
     if (gust) for (const n of nodes) if (/^(sway|wave)$/.test(n.kind) && !custom[n.kind]) Object.assign(n, { gust, far: Math.max(0, Math.min(1, ((n.box ? n.box[0] + n.box[2] / 2 : n.rest[0] * n.origin[0] + n.rest[2] * n.origin[1] + n.rest[4]) - left) / wide)) });
@@ -1822,16 +1845,22 @@ class Scene {
     bare() { if (this.svg.classList.contains('is-waiting') && !this.distance()) { this.frame(); this.svg.classList.remove('is-waiting'); } }
 
     /**
-     * Photos and typefaces are downloaded beside the queue: meanwhile other scenes go on being built, and this one returns when it has everything.
+     * Photos, typefaces and shape.js are downloaded beside the queue: meanwhile other scenes go on being built, and this one returns when it has
+     * everything.
      * A photo with data-href starts only here. A hidden picture (display: none) needs nothing yet: there will be no scene until it shows.
      */
     late() {
         if (!this.svg.getClientRects().length) return false;
+        const shapes = !forge && this.svg.querySelector(SHAPES);
+        if (shapes) import('./shape.js').then((file) => { forge ||= file.createForge({ find, hint, listed, curvesOf, carry, join, spread, invert, bbox, attrMatrix, make }); }, error => hint(this.svg, error.message)).then(() => {
+            if (scenes.get(this.svg) !== this) return;
+            if (forge) this.build(); else this.fail();
+        });
         for (const el of this.svg.querySelectorAll('image[data-href]')) { el.setAttribute('href', el.dataset.href); delete el.dataset.href; }
         const urls = [...this.svg.querySelectorAll('image')].map(address).filter(u => u && !arrived.has(u));
         const words = this.type ? [] : texts(this.svg);
         if (urls.length || words.length) this.fetch(urls, words);
-        return urls.length + words.length > 0;
+        return !!shapes || urls.length + words.length > 0;
     }
 
     /**
@@ -2131,7 +2160,7 @@ class Scene {
                 Object.assign(el.style, { position: 'absolute', margin: 0, left: `${left + px + a.x / dots}px`, top: `${top + py + a.y / dots}px`, width: `${a.w / dots}px`, height: `${a.h / dots}px`, zIndex: css.position === 'static' ? '' : css.zIndex, borderRadius: a.w === full.w && a.h === full.h ? css.borderRadius : 0, display });
             };
             if (bare) bed.style.position = 'relative';
-            const glued = glue && !pixels && !this.plain && !this.onMain && area.w * area.h > GLUE && pieces.every(p => !views(p).length && !(p.wave >= 0) && !p.draw && ['', 'plus-lighter', 'screen'].includes(p.blend || ''));
+            const glued = glue && !pixels && !this.plain && !this.onMain && area.w * area.h > GLUE && pieces.every(p => !views(p).length && !(p.wave >= 0) && !p.draw && !p.morph && ['', 'plus-lighter', 'screen'].includes(p.blend || ''));
             // A canvas is opaque or transparent, plain or WebGL, for good. A new one arrives, and the old image lies on top of it until its first
             // frame.
             if (this.canvas && (leaving || this.pixels !== pixels || this.glued !== glued)) { this.old.push(this.canvas, this.image); this.canvas = this.image = undefined; }
@@ -2163,7 +2192,7 @@ class Scene {
             this.pin = this.scrolls && pinned(svg);
             this.scrolled = this.scrolls ? this.progress() : 0;
             const grown = Math.max(...pieces.map(p => (p.fx === 'snowflake' ? 1.1 * p.every - p.delay : 0))); // what may not move from the start shows a finished crystal
-            const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.map(p => p.fx), pieces.some(p => p.draw)), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still ?? grown), past };
+            const data = { job, pixels: pixels ? pixelsUrl : null, extras: extraUrls(pieces.map(p => p.fx), pieces.some(p => p.draw), pieces.some(p => p.morph)), card, glued, dots, sheet, pieces, nodes, panes: glass, x: area.x, y: area.y, w: area.w, h: area.h, view: moved, state: svg.dataset.state, cues: { ...signals.get(svg) }, bed: this.asleep, scrolls: this.scrolls, scrolled: this.scrolled, still: Number(svg.dataset.still ?? grown), past };
             // A painter in the main thread shows the first frame before tell() returns, so reveal() has to know all this already.
             this.aside = still ? still.area.w * still.area.h * 4 : 0;
             this.pixelCount = full.w * full.h;
@@ -2336,20 +2365,21 @@ export function scan() {
         else hint(svg, 'a picture with data-motion needs viewBox="x y width height"');
     }
     for (const [svg, far, folded] of fresh) scenes.set(svg, new Scene(svg, far, folded));
-    // The worker of the nearest scene also takes the extras of the neighbouring scenes. A plain canvas needs draw.js at most.
+    // The worker of the nearest scene also takes the extras of the neighbouring scenes. A plain canvas needs draw.js and morph.js at most.
     if (!pixelsUrl || workerBroken || !fresh.length) return;
     const kinds = [];
     const near = innerHeight * 1.5;
     let first, limit = near;
-    let pixels = null, draw = false;
+    let pixels = null, draw = false, morph = false;
     for (const [svg, far] of fresh) if (far < near) {
         if (far < limit) { first = svg; limit = far; }
         draw ||= !!svg.querySelector('[data-draw]');
+        morph ||= !!svg.querySelector(SHAPES);
         if (svg.dataset.motion === 'canvas') continue;
         pixels = pixelsUrl;
         for (const el of svg.querySelectorAll('[data-move]')) kinds.push(el.dataset.move.trim());
     }
-    if (first) hire(seatFor(scenes.get(first)))({ do: 'warm', pixels, extras: extraUrls(kinds, draw) });
+    if (first) hire(seatFor(scenes.get(first)))({ do: 'warm', pixels, extras: extraUrls(kinds, draw, morph) });
 }
 /** After a change of the picture or its colours (e.g. switching the theme): draws the bitmaps anew. */
 export const refresh = (svg) => { for (const s of svg ? [scenes.get(svg)] : scenes.values()) if (s) { s.type = null; if (s.wait) s.wait.old = true; s.build(true); } };

@@ -18,9 +18,9 @@ export const EASE = {
 };
 /**
  * The fields of a keyframe from data-keys and their values in the picture. To add a new field, add it here. far: the position on a path, written as
- * at in data-keys, form: the number of a shape on the list of the piece (shape:#id).
+ * at in data-keys; form: the number of the shape that the author wrote as shape:#id, see morph.js.
  */
-export const REST = { x: 0, y: 0, turn: 0, s: 1, sx: 1, sy: 1, alpha: 1, time: 0, far: 0, draw: 100, wipe: 0, form: 0 };
+export const REST = { x: 0, y: 0, turn: 0, s: 1, sx: 1, sy: 1, alpha: 1, time: 0, far: 0, form: 0, draw: 100, wipe: 0 };
 /**
  * Keyframes from data-keys: (progress 0..1) => pose. A curve given with a keyframe (ease) or with one of its values (own) applies to the segment that
  * starts there.
@@ -263,7 +263,7 @@ function ripple({ sheet, view }, p, n) {
     }
     return [g.canvas, 0, 0, w, h, p.x - (side ? 0 : pad / view[0]), p.y - (side ? pad / view[3] : 0), w / view[0], h / view[3]];
 }
-const SOFT = ['x', 'y', 'turn', 'sx', 'sy', 'alpha'];
+const SOFT = ['x', 'y', 'turn', 'sx', 'sy', 'alpha', 'form'];
 /**
  * A motion on a cue: moves the progress on and returns the pose. Time gained on the way (time) stays with the group for good, so nothing jumps back.
  * was: the pose from before a repeated signal. The motion starts again, and the element reaches it from that pose over 0.12 s.
@@ -283,7 +283,10 @@ function advance(n, dt) {
     const p = n.kind === 'burst' ? {} : n.move(n.at);
     if (n.was) {
         n.was.left -= dt / .12;
-        if (n.was.left > 0) for (const name of SOFT) p[name] += (n.was[name] - p[name]) * snap(n.was.left); else n.was = null;
+        if (n.was.left > 0) {
+            for (const name of SOFT) p[name] += (n.was[name] - p[name]) * snap(n.was.left);
+            p.part = Math.max(0, n.keys.findLastIndex(key => (key.form || 0) <= p.form)); // back through the shapes on the way
+        } else n.was = null;
     }
     return { ...p, time: n.run?.way > 0 ? p.time : 0, still: n.run || n.was ? 0 : Infinity };
 }
@@ -979,11 +982,11 @@ const families = {
     snowflake: ['fields', 'snowflake'],
 };
 export const EFFECTS = Object.keys(families);
-export const extras = (kinds, draw, shape) => {
+export const extras = (kinds, draw, morph) => {
     const files = new Set();
     for (const kind of kinds) if (EFFECTS.includes(kind)) for (const file of families[kind]) files.add(file);
     if (draw) files.add('draw');
-    if (shape) files.add('morph');
+    if (morph) files.add('morph');
     return [...files];
 };
 
