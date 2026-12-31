@@ -92,8 +92,8 @@
 
 [data-ui="copy"]:has(> :not(.wing-own, svg))::before,
 [data-ui="copy"]:has(> :not(.wing-own, svg))::after,
-[data-ui="copy"]:not(.is-said) > .wing-word,
-[data-ui="copy"]:is(.is-said, .is-small) > :not(.wing-own) {
+[data-ui="copy"]:not([data-said]) > .wing-word,
+[data-ui="copy"]:is([data-said], [data-small]) > :not(.wing-own) {
     content: var(--wing-done);
     grid-area: 1 / 1 / 2 / 5;
     padding-inline-end: 1.75em;
@@ -107,22 +107,22 @@
 }
 
 /* No letter and no line leaves the body: it opens quickly, and they come when it is open. At rest it is open already. */
-[data-shrink]:not([data-state="idle"]) {
+[data-ui="copy"][data-shrink]:where(:not([data-state="idle"])) {
     --wing-open: .12s;
     --wing-in: .15s .1s;
     --wing-wait: .1s;
 }
 
-[data-ui="copy"][data-state="busy"]:not(.is-small) > :not(.wing-own) {
+[data-ui="copy"][data-state="busy"]:not([data-small]) > :not(.wing-own) {
     opacity: .55;
 }
 
-[data-ui="copy"].is-small {
+[data-ui="copy"][data-small] {
     --wing-open: .25s;
     grid-template-columns: 1fr 1.25em auto 1fr;
 }
 
-[data-ui="copy"].is-small > .wing-body {
+[data-ui="copy"][data-small] > .wing-body {
     inset: calc(50% - var(--ui-size) / 2);
     border-radius: calc(var(--ui-size) / 2);
 }

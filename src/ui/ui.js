@@ -5,11 +5,12 @@
  *
  * THE INTERFACE OF AN ELEMENT, the same for every file beside this one:
  *
- *   export default (box, options, { signal, say, engine, calm, look }) => ({ update, release, near, colours, calm });
+ *   export default (box, options, { signal, find, say, engine, calm, look }) => ({ update, release, near, colours, calm });
  *
  *   box         the author's element with data-ui; its native control is the box itself or lies in it
  *   options     what the page gave to mount(); {} when the box was found by itself
  *   signal      an AbortSignal for addEventListener: the listeners go away together with the element
+ *   find(name)  what a selector in an attribute leads to: first where the box lies, then in the whole page; null when there is nothing
  *   say(text)   one announcement for screen readers, in the one role="status" of the page
  *   engine()    a promise of the engine (../wingbeat.js), downloaded once; an element made with CSS never asks for it
  *   calm()      whether nothing may move now: reduced motion, the stop button of the page, a computer that cannot keep up
@@ -24,9 +25,10 @@
  *
  * An element adds one node of its own, at the end of the box, with the class wing-own and aria-hidden="true", and keeps its SVG in it: the engine puts
  * its canvas right after the SVG, so the canvas lands in there too. This file takes that node away: before an element is made, because a box copied
- * with innerHTML may hold an old one, and after release(). When a patch from a server has thrown it out, the element is made again. A box whose element
- * works has the class is-ui.
- * An error in these methods, also in a promise they give, is one warning in the console, and the native control works on without the picture.
+ * with innerHTML may hold an old one, and after release(). A box whose element works has the class is-ui.
+ * The element is made again when a patch or a framework has put another node in the place of ours or of the native control, or changed data-ui.
+ * An error while an element is made is one warning in the console, and the native control works on without the picture. An error in these methods, also
+ * in a promise they give, is one warning too.
  * Icons that are a plain SVG at rest and a scene only around the moment they move (copy, heart) share icon.js.
  */
 const FILES = { // whole addresses, so that bundlers, import maps and the tests see them
@@ -42,7 +44,9 @@ const FILES = { // whole addresses, so that bundlers, import maps and the tests 
 const ours = box => box.querySelectorAll(':scope > .wing-own');
 const root = document.documentElement;
 const files = {}; // name -> the promise of its file
-const live = new Map(); // box -> { stop, options, element, near, look, count of our nodes }; without an element while its file is on the way, and after an error
+const live = new Map(); // box -> { name, stop, options, element, near, look, held }; without an element while its file is on the way
+/** What an element holds on to: our nodes, the native controls, the picture of a lens. The pill looks after its items, the radios too, itself. */
+const parts = box => [...box.querySelectorAll(':scope > .wing-own, :is(input:not([type="radio"]), meter, progress):not(.wing-own *)'), ...(box.dataset.ui === 'lens' ? [box.querySelector('img, svg')] : [])];
 
 const told = new WeakSet();
 /** Something is wrong with a box: one warning, and the page goes on. */
@@ -57,9 +61,11 @@ const engine = () => (core ??= import('../wingbeat.js'));
 const news = new Map(); // box -> its last words that nobody has heard yet
 let status;
 let [speaking, free] = [0, 0]; // the timer; from when on the region may change again, so that the last words are not cut short
-/** The region lies in the open modal dialog, because everything outside it is silent. Gives true when it had to be made. */
+const opened = new WeakMap(); // dialog -> its number in the order of opening
+let count = 0;
+/** The region lies in the modal dialog that was opened last, because everything outside it is silent. Gives true when it had to be made. */
 function place() {
-    const home = [...document.querySelectorAll('dialog:modal')].at(-1) ?? document.body;
+    const home = [...document.querySelectorAll('dialog:modal')].sort((a, b) => (opened.get(a) ?? 0) - (opened.get(b) ?? 0)).at(-1) ?? document.body;
     if (status?.parentNode === home) return false;
     status?.remove();
     home.insertAdjacentHTML('beforeend', '<div class="wing-status" role="status"></div>');
@@ -89,23 +95,28 @@ function tell(box, text) {
 }
 
 // ---------- elements ----------
-/** Makes an element out of a box, or makes it again with other options. Gives its object, or undefined when there is none. */
-export async function mount(box, options = {}) {
+async function make(box, options = {}) {
     release(box);
-    const mine = { stop: new AbortController(), options };
-    live.set(box, mine); // also after a mistake, so that it is not tried again and again
+    if (box.isConnected && !document.contains(box)) { hint(box, 'this box stays as it is: it lies in a shadow root or another document'); return; }
+    const { ui: name } = box.dataset;
+    const mine = { name, stop: new AbortController(), options };
+    live.set(box, mine);
     try {
-        const name = box.dataset.ui;
         if (!Object.hasOwn(FILES, name)) throw new Error(`unknown data-ui="${name}" (known: ${Object.keys(FILES).join(', ')})`);
-        const { default: make } = await (files[name] ??= FILES[name]()); // Safari gives the second of two import() of one file before the file has run
+        const { default: element } = await (files[name] ??= FILES[name]()); // Safari gives the second of two import() of one file before the file has run
         if (live.get(box) !== mine) return; // it has left the page, or was made again, while the file was on the way
-        mine.element = make(box, options, { signal: mine.stop.signal, say: (text) => { tell(box, text); }, engine, calm, look });
+        const find = selector => box.getRootNode().querySelector(selector) ?? document.querySelector(selector);
+        mine.element = element(box, options, { signal: mine.stop.signal, find, say: (text) => { tell(box, text); }, engine, calm, look });
         mine.look = look(box);
-        mine.count = ours(box).length;
+        mine.held = parts(box);
         box.classList.add('is-ui');
+        page.observe(box, { attributeFilter: ['class'] });
         sight.observe(box);
-    } catch (problem) { hint(box, problem); }
-    return mine.element;
+    } catch (problem) {
+        hint(box, problem);
+        if (live.get(box) === mine) release(box); // whatever it has done until then
+    }
+    return mine.element && { update() { renew(box); } }; // not the element itself: the frame may make another one at any time
 }
 
 function release(box) {
@@ -118,8 +129,14 @@ function release(box) {
     box.classList.remove('is-ui');
 }
 
+const renew = (box) => { call(box, 'update'); };
+
+/** Another copy of this script on the page would make everything twice, so the first one works for all of them. */
+const first = document[Symbol.for('wingbeat ui')] ??= { mount: make, update: renew };
+/** Makes an element out of a box, or makes it again with other options. Gives its object, or undefined when there is none. */
+export const mount = (box, options) => first.mount(box, options);
 /** After a change that the browser does not announce: input.value or input.checked set by a script, new data-* on the box. */
-export const update = (box) => { call(box, 'update'); };
+export const update = (box) => { first.update(box); };
 
 const sight = new IntersectionObserver((list) => {
     for (const { target, isIntersecting: on } of list) {
@@ -154,23 +171,35 @@ const skin = new MutationObserver(recolour);
 /** Turbo and the like bring a new <body>. Watching the same one again changes nothing. */
 const watch = () => { for (const node of [root, document.body]) skin.observe(node, { attributes: true }); };
 
-const find = (node) => { for (const box of [node, ...node.querySelectorAll('[data-ui]')]) if (box.matches?.('[data-ui]') && !live.has(box)) mount(box); };
-function start() {
-    find(document);
+const search = (node) => { for (const box of [node, ...node.querySelectorAll('[data-ui]')]) if (box.matches?.('[data-ui]:not(.wing-own *)') && !live.has(box)) make(box); };
+const times = new WeakMap(); // box -> how often it has been put right since the browser had time for something else
+/** Puts a box right. Somebody who undoes it every time gets his box back, otherwise the two of us would go on for ever. */
+const mend = (box, work) => {
+    const count = times.get(box) ?? 0;
+    times.set(box, count + 1);
+    setTimeout(() => { times.delete(box); });
+    if (count < 9) work(); else { hint(box, 'this box stays as it is: another script keeps changing it'); release(box); }
+};
+/** What happens to the page, before it is painted. */
+const page = new MutationObserver((list) => {
     watch();
-    new MutationObserver((list) => {
-        watch();
-        for (const box of live.keys()) if (!box.isConnected) release(box);
-        for (const { target, addedNodes } of list) {
-            for (const node of addedNodes) if (node.matches && node.isConnected) find(node);
-            const it = live.get(target);
-            if (it && ours(target).length < it.count) mount(target, it.options);
-        }
-    }).observe(document, { childList: true, subtree: true });
+    for (const [box, it] of live) if (!document.contains(box)) release(box); else if (it.held?.some(node => !box.contains(node))) mend(box, () => { make(box, it.options); });
+    for (const { target, addedNodes, attributeName: name } of list) {
+        // A framework that writes the whole class takes ours along.
+        if (name === 'class') { if (live.get(target)?.element && !target.matches('.is-ui')) mend(target, () => { target.classList.add('is-ui'); }); }
+        else if (name === 'open') opened.set(target, count += 1);
+        else if (name && live.get(target)?.name !== target.dataset.ui) { release(target); search(target); }
+        for (const node of addedNodes) if (node.matches && document.contains(node)) search(node);
+    }
+});
+function start() {
+    search(document);
+    watch();
+    page.observe(document, { childList: true, subtree: true, attributeFilter: ['data-ui', 'open'] });
     for (const query of [LESS, ...MEDIA]) query.addEventListener('change', recolour);
-    // A form that was reset has its old values back only after the event.
-    document.addEventListener('reset', ({ target }) => { setTimeout(() => { for (const box of live.keys()) if (target.contains(box)) update(box); }); });
+    // A form that was reset has its old values back only after the event. Its controls may lie outside it.
+    document.addEventListener('reset', ({ target }) => { setTimeout(() => { for (const box of live.keys()) if ([...box.querySelectorAll('input')].some(el => el.form === target)) renew(box); }); });
     // Not at once, because a bundler or a slow page may bring the styles after the script.
     setTimeout(() => { if (live.size && !getComputedStyle(root).getPropertyValue('--ui-size')) console.warn('wingbeat ui: ui.css is missing from <head>'); }, 3000);
 }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+if (first.mount === make) if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

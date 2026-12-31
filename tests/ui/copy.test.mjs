@@ -9,7 +9,7 @@ const COPY = button('data-text="npm run build"');
  */
 const HEAD = `<script>
 window.copied = []; window.states = []; window.events = []; window.free = [];
-Object.defineProperty(navigator, 'clipboard', { value: {
+Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
     writeText: async (t) => { copied.push(t); },
     write: async ([item]) => { copied.push(await (await item.getType('text/plain')).text()); },
 } });
@@ -309,5 +309,87 @@ tests({
         await t.rests(600);
         await t.move([1, 1]);
         await t.until('all of them asleep again', async () => (await t.scenes()).canvases === 0, 9000);
+    },
+    async 'a page without https: the old way hears only its own copying, and says whether it worked'(t) {
+        // The real command would write into the clipboard of the computer. how: 'yes' = the browser sends the event, 'deaf' = it says yes and sends none, 'no'.
+        const old = `${HEAD}<script>Object.defineProperty(navigator,'clipboard',{value:undefined});window.how='yes';window.send=()=>{const e=new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});document.body.dispatchEvent(e);return [e.defaultPrevented,e.clipboardData.getData('text/plain')].join()};
+            document.execCommand=()=>{if(how==='yes')copied.push(send());return how!=='no'}</script>`;
+        await t.open(COPY, { head: old });
+        // The page adds a line of its own to whatever is copied from it.
+        await t.run("(document.addEventListener('copy',e=>{e.clipboardData.setData('text/plain','from our site');e.preventDefault()}),1)");
+        await t.click('button'); await t.until('done', `${state()}==='done'`);
+        if (`${await t.run('copied')}` !== 'true,npm run build') t.fail(`copied: ${await t.run('copied')}`);
+        for (const how of ['no', 'deaf']) {
+            await t.run(`(window.how='${how}',1)`); await t.click('button'); await t.until(`fail (${how})`, `${state()}==='fail'`);
+            if (await t.run('send()') !== 'true,from our site') t.fail(`the next copying of the visitor (${how}): ${await t.run('send()')}`);
+        }
+        await t.run(`(window.how='yes',document.querySelector('button').addEventListener('ui:run',e=>{e.detail.text=Promise.resolve('later')}),1)`);
+        await t.click('button'); await t.until('done', `${state()}==='done'`);
+        if ((await t.run('copied')).at(-1) !== 'true,later') t.fail(`a promised text: ${await t.run('copied')}`);
+    },
+    async 'a promised text in a browser that cannot take a promise, and one that turns out to be nothing'(t) {
+        await t.open(COPY, { head: `${HEAD}<script>const all=navigator.clipboard;Object.defineProperty(all,'write',{value:undefined,writable:true});addEventListener('ui:run',e=>{e.detail.text=new Promise(go=>setTimeout(go,20,text))});window.text='later'</script>` });
+        await t.click('button'); await t.until('done', `${state()}==='done'`);
+        if (`${await t.run('copied')}` !== 'later') t.fail(`copied: ${await t.run('copied')}`);
+        await t.run('(window.text=undefined,1)'); await t.click('button'); await t.until('fail', `${state()}==='fail'`);
+        if ((await t.run('copied')).length > 1) t.fail(`copied: ${await t.run('copied')}`);
+    },
+    async 'a source that is no HTML, is no field, or cannot be read as a selector'(t) {
+        await t.open(`<svg width="99" height="20"><text id="svg" y="15">of a drawing</text></svg><ul><li id="item">an item</li></ul>
+            ${['#" data-text="its own', '#svg', '#item', '#'].map((copy, i) => button(`id="b${i}" data-copy="${copy}"`)).join('')}`, { head: HEAD });
+        for (const i of [0, 1, 2]) { await t.click(`#b${i}`); await t.until(`a copy (${i})`, `copied.length===${i + 1}`); }
+        if (await t.run('copied.join()') !== 'its own,of a drawing,an item') t.fail(`copied: ${await t.run('copied')}`);
+        await t.click('#b3'); await t.until('fail', `${state('#b3')}==='fail'`);
+        const lines = t.logs();
+        if (lines.length !== 1 || !/selector/.test(lines[0]) || await t.run("events.filter(e=>e==='fail').length") !== 1) t.fail(`the console: ${lines}; events: ${await t.run('events')}`);
+        await t.run("(document.querySelector('#b3').addEventListener('ui:run',e=>{e.detail.text='of a script'}),1)");
+        await t.click('#b3'); await t.until('done, because the page gave a text', `${state('#b3')}==='done'`);
+    },
+    async 'a button that the page makes again in ui:run: the old one does nothing more'(t) {
+        await t.open(button('id="x"'), { head: HEAD });
+        await t.run("import('/wingbeat/ui/ui.js').then(({mount})=>{document.querySelector('#x').addEventListener('ui:run',e=>{e.detail.wait(new Promise(()=>{}));mount(e.target)},{once:true})})");
+        await t.click('#x'); await t.sleep(1700);
+        if (await t.run(state()) !== 'idle' || (await t.run('said')).length) t.fail(`${await t.run(state())}, said: ${await t.run('said')}`);
+        await t.run("(document.querySelector('#x').dataset.text='x',1)");
+        await t.click('#x'); await t.until('the new one to work', "copied.length===1&&document.querySelector('.is-scene')"); // the next page would hear of a file that was still on the way
+    },
+    async 'a page that is stopped in the middle of a job: nothing goes on behind the picture'(t) {
+        await t.open(button('data-job="-1"'), { head: `${HEAD}<script>window.beats=0;const wait=setTimeout;window.setTimeout=(work,ms,...rest)=>wait(()=>{if(ms===120)beats+=1;work(...rest)},ms)</script>` });
+        const beats = async () => { await t.sleep(200); await t.run('(window.beats=0,1)'); await t.sleep(800); return t.run('beats'); };
+        await t.click('button'); await t.until('a spinner', `${state()}==='busy'&&document.querySelector('.is-scene')`);
+        if (await beats() < 3) t.fail('the spinner is not led'); // so the test sees what it wants to see
+        await t.run("(document.documentElement.style.setProperty('--ui-accent','#00f'),1)"); await t.until('another scene', "document.querySelector('.is-scene')"); await t.sleep(300);
+        const once = await beats();
+        if (once > 7) t.fail(`${once} calls in 0.8 s: the spinner of the old scene goes on beside the new one`);
+        await t.run("(document.documentElement.classList.add('motion-paused'),1)"); await t.until('no scene', "!document.querySelector('.is-scene')");
+        if (await beats()) t.fail('the spinner turns on without a scene');
+    },
+    async 'a class written anew by a framework keeps the outcome'(t) {
+        await t.open(`${button('id="a" data-text="x"')} ${button('id="b" data-job="-1" data-shrink')}`, { head: HEAD });
+        await t.click('#b'); await t.click('#a'); await t.until('both', `${state('#a')}==='done'&&${state('#b')}==='busy'`); await t.sleep(450);
+        const look = "['#a .wing-word','#a > span','#b .wing-body','#b > span'].map(s=>{const e=document.querySelector(s);return [getComputedStyle(e).opacity,e.offsetWidth].join()}).join(' | ')";
+        const before = await t.run(look);
+        await t.run("(document.querySelectorAll('button').forEach(b=>{b.className='of-the-page'}),1)"); await t.sleep(250);
+        if (await t.run(look) !== before) t.fail(`${await t.run(look)}, before ${before}`);
+    },
+    async 'a fifth icon takes the place of the one idle for longest, never of one that somebody is using'(t) {
+        await t.open(Array.from({ length: 6 }, (_, i) => `<p style="--ui-accent:#${i}${i}a">${button(`id="n${i}" data-text="x"`)}</p>`).join(''), { head: HEAD }); // colours of their own, so no scene can be handed over
+        const send = (i, type) => t.run(`(document.querySelector('#n${i}').dispatchEvent(new ${type.startsWith('focus') ? 'Focus' : 'Pointer'}Event('${type}',{bubbles:${type.startsWith('focus')}})),1)`);
+        const awake = () => t.run("[...document.querySelectorAll('button')].filter(b=>b.querySelector('.is-scene')).map(b=>b.id).join()");
+        const wake = async (i, type) => { await send(i, type); await t.until(`a scene of ${i}`, `document.querySelector('#n${i} .is-scene')`); };
+        await wake(0, 'focusin'); // with the keys
+        for (const i of [1, 2, 3]) await wake(i, 'pointerenter');
+        await send(4, 'pointerenter'); await t.sleep(500);
+        if (await awake() !== 'n0,n1,n2,n3') t.fail(`all four are in use, and a fifth has taken a place: ${await awake()}`);
+        await send(4, 'pointerleave'); await send(2, 'pointerleave');
+        await wake(4, 'pointerenter');
+        if (await awake() !== 'n0,n1,n3,n4') t.fail(`only n2 was free: ${await awake()}`);
+        await send(0, 'focusout');
+        await wake(5, 'pointerenter');
+        if (await awake() !== 'n1,n3,n4,n5') t.fail(`only n0 was free: ${await awake()}`);
+    },
+    async 'a drawing of the page in a box with a class like ours stays visible'(t) {
+        await t.open('<div class="is-scene"><svg width="20" height="20"><rect width="20" height="20"/></svg></div>', { ui: false });
+        if ((await t.shot('', { of: '.is-scene svg', spare: 0 })).count(r => r < 40) < 300) t.fail('it has gone');
     },
 });

@@ -27,26 +27,33 @@ const plain = (state, still, drawn) => ({
 })[state];
 
 // ---------- the job ----------
-/** The text of another place: the value of a field, otherwise what a reader sees there. */
-function source({ dataset: { text, copy }, parentNode }) {
-    const from = copy ? document.querySelector(copy) : parentNode.querySelector(':scope > pre, :scope > code');
-    return text ?? from?.value ?? from?.innerText.replace(/\n$/, '');
+/** The text of the box, or of another place: the value of a field, otherwise what a reader sees there. The value of an <li> is a number. */
+function source({ dataset: { text, copy }, parentNode }, find) {
+    if (text !== undefined) return text;
+    const from = copy ? find(copy) : parentNode.querySelector(':scope > pre, :scope > code');
+    return typeof from?.value === 'string' ? from.value : (from?.innerText ?? from?.textContent)?.replace(/\n$/, '');
 }
 /** Has to begin in the click itself: Safari allows nothing later, so a text that is yet to come goes in as a promise. */
-function write(text) {
+async function write(text) {
     const { clipboard } = navigator;
-    if (typeof text !== 'string' && clipboard?.write) return clipboard.write([new ClipboardItem({ 'text/plain': Promise.resolve(text).then(t => new Blob([t], { type: 'text/plain' })) })]);
+    if (typeof text !== 'string') {
+        const late = Promise.resolve(text).then((t) => { if (t == null) throw new Error('nothing to copy'); return `${t}`; });
+        if (clipboard?.write) return clipboard.write([new ClipboardItem({ 'text/plain': late.then(t => new Blob([t], { type: 'text/plain' })) })]);
+        text = await late; // a browser that takes no promise remembers the click for a few seconds
+    }
     if (clipboard) return clipboard.writeText(text);
-    // A page without https has only this.
-    document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', text); e.preventDefault(); }, { once: true });
-    return document.execCommand('copy') ? Promise.resolve() : Promise.reject(new Error('copying is not allowed here'));
+    // A page without https has only this. Heard before the page, which may add something to whatever is copied, and only now: the next one is the visitor's.
+    let done;
+    const hear = (e) => { e.clipboardData.setData('text/plain', text); e.preventDefault(); e.stopImmediatePropagation(); done = true; };
+    document.addEventListener('copy', hear, true);
+    try { if (!document.execCommand('copy') || !done) throw new Error('copying is not allowed here'); } finally { document.removeEventListener('copy', hear, true); }
 }
 const sleep = ms => new Promise((go) => { setTimeout(go, ms); });
 let scenes; // the promise of the file with the scene, one for all the buttons, see mount() in ui.js
 
 /** The interface of an element is described at the top of ui.js. */
 export default (box, options, page) => {
-    const { signal, calm, say } = page;
+    const { signal, find, calm, say } = page;
     let state = 'idle';
     let locked = false; // from the accepted click until its outcome is visible
     let timers = [];
@@ -66,7 +73,7 @@ export default (box, options, page) => {
     const it = icon(box, `${FRAME}${paint()}</svg>`, page, {
         async scene() {
             const { motion } = await (scenes ??= import('./copy-scene.js'));
-            film ??= motion(box, it, body, label ? [[label, () => !box.matches('.is-said, .is-small')], [word, () => box.matches('.is-said')]] : [], signal);
+            film ??= motion(box, it, body, label ? [[label, () => !box.matches('[data-said], [data-small]')], [word, () => box.matches('[data-said]')]] : [], signal);
             return film.scene(FRAME, sheets, given);
         },
         show() { film.stand(state); },
@@ -81,8 +88,9 @@ export default (box, options, page) => {
             state = box.dataset.state = to;
             const said = !!(word && SHOWN[to] && text(to)); // data-done="" keeps the label
             if (said) word.textContent = text(to);
-            box.classList.toggle('is-said', said);
-            box.classList.toggle('is-small', !!body && to === 'busy' && !calm());
+            // Attributes and not classes, because a framework writes the whole class anew.
+            box.toggleAttribute('data-said', said);
+            box.toggleAttribute('data-small', !!body && to === 'busy' && !calm());
             it.plain.innerHTML = paint(it.ready || calm() ? '' : 'pathLength="1"');
         };
         if (it.ready) film.go(to, change); else { change(); it.sync(); }
@@ -99,8 +107,12 @@ export default (box, options, page) => {
         if (e.defaultPrevented || locked) return;
         stop();
         const jobs = [];
-        const detail = { text: source(box), wait: (job) => { jobs.push(job); } };
-        if (!tell('run', detail)) {
+        const detail = { wait: (job) => { jobs.push(job); } };
+        let why = new Error('nothing to copy, give data-text, data-copy="#id" or a <pre> beside the button');
+        try { detail.text = source(box, find); } catch (problem) { why = problem; } // no selector; the page may still give a text
+        const go = tell('run', detail);
+        if (signal.aborted) return; // the page has made the button again
+        if (!go) {
             if (state !== 'idle') show('idle');
             return;
         }
@@ -111,8 +123,8 @@ export default (box, options, page) => {
         let [end, result] = ['done'];
         try {
             if (!jobs.length && detail.text == null) {
-                console.warn('wingbeat ui: nothing to copy, give data-text, data-copy="#id" or a <pre> beside the button', box);
-                throw new Error('nothing to copy');
+                console.warn('wingbeat ui:', why.message, box);
+                throw why;
             }
             result = await (jobs.length ? Promise.all(jobs) : write(detail.text));
         } catch (error) {
@@ -138,8 +150,7 @@ export default (box, options, page) => {
         update() {},
         release() {
             it.release();
-            box.classList.remove('is-said', 'is-small');
-            delete box.dataset.state;
+            for (const name of ['state', 'said', 'small']) delete box.dataset[name];
         },
         near: it.near,
         colours: it.colours,

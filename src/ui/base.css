@@ -93,7 +93,7 @@
 }
 
 @media screen {
-    .is-scene > svg {
+    .wing-icon.is-scene > svg {
         opacity: 0;
     }
 }

@@ -5,6 +5,11 @@ const DIAL = '<div data-ui="dial"><input type="range" value="20" aria-label="Vol
 const COPY = '<button type="button" data-ui="copy" data-text="x" data-done="Copied"><span>Copy</span></button>';
 const UI = "import('/wingbeat/ui/ui.js')";
 const own = "document.querySelectorAll('.wing-own').length";
+const HEART = '<label data-ui="heart"><input type="checkbox" aria-label="Like"></label>';
+/** The clipboard of the computer stays as it is. */
+const CLIP = "<script>window.copied=[];Object.defineProperty(navigator,'clipboard',{value:{writeText:async(t)=>{copied.push(t)}}})</script>";
+/** Whether a heart shows that it is liked, on whatever node its picture is now. */
+const FULL = "document.querySelector('[data-ui=heart] > .wing-own > svg').matches('.is-on')";
 tests({
     async 'boxes added later, copied with innerHTML and taken away'(t) {
         await t.open(DIAL); await t.ready();
@@ -44,6 +49,13 @@ tests({
         const lines = t.logs();
         if (lines.length !== 1 || !/unknown data-ui="dail" \(known: copy, dial/.test(lines[0])) t.fail(`the console: ${lines}`);
     },
+    async 'an element that breaks while it is made leaves the box as the author wrote it'(t) {
+        await t.open('<p></p>');
+        await t.run(`(()=>{const home=document.createElement('div');home.innerHTML=${JSON.stringify(HEART)};window.box=home.firstElementChild;box.addEventListener=()=>{throw new Error('wingbeat: broken')};document.body.append(home)})()`);
+        await t.sleep(300);
+        const now = await t.run("[box.children.length,box.classList.contains('is-ui')].join()");
+        if (now !== '1,false' || t.logs().length !== 1) t.fail(`nodes in the box, the class: ${now}`);
+    },
     async 'without the file of the engine the native control works on'(t) {
         await t.open(DIAL, { engine: false }); await t.sleep(700);
         // The browser itself says that the file is missing; an element may add one line or be silent.
@@ -66,8 +78,7 @@ tests({
         if (await t.run('made') !== 1) t.fail(`the scene was built again ${await t.run('made')} times`);
     },
     async 'one announcement of several fast clicks, inside the open modal dialog'(t) {
-        const clip = "<script>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}})</script>";
-        await t.open(`${COPY}<dialog>${COPY.replace('Copied', 'Copied in the dialog')}</dialog>`, { head: clip });
+        await t.open(`${COPY}<dialog>${COPY.replace('Copied', 'Copied in the dialog')}</dialog>`, { head: CLIP });
         for (let i = 0; i < 4; i += 1) { await t.click('[data-ui]'); await t.sleep(40); }
         await t.sleep(500);
         await t.run("(document.querySelector('dialog').showModal(),1)");
@@ -76,8 +87,7 @@ tests({
         if (await t.run("[...document.querySelectorAll('[role=status]')].map(e=>e.parentNode.localName).join()") !== 'dialog') t.fail('the region is not in the dialog');
     },
     async 'outcomes of different buttons are said one after another; a button that left says nothing'(t) {
-        const clip = "<script>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}})</script>";
-        await t.open(['one', 'two', 'three'].map(name => COPY.replace('Copied', `Copied ${name}`).replace('data-ui', `id="${name}" data-ui`)).join(' '), { head: clip });
+        await t.open(['one', 'two', 'three'].map(name => COPY.replace('Copied', `Copied ${name}`).replace('data-ui', `id="${name}" data-ui`)).join(' '), { head: CLIP });
         await t.run("(document.querySelectorAll('button').forEach(b=>b.click()),1)");
         await t.until('the outcomes', "[...document.querySelectorAll('button')].every(b=>b.dataset.state==='done')");
         await t.run("(document.querySelector('#two').remove(),1)");
@@ -108,5 +118,102 @@ tests({
         await t.until('no scene', "!document.querySelector('.is-scene')&&!document.querySelector('canvas')");
         await t.run("(document.documentElement.classList.remove('motion-paused'),1)"); await t.sleep(60);
         await t.move([1, 1]); await t.move(t.at('[data-ui]')); await t.until('a scene again', "document.querySelector('.is-scene')");
+    },
+    async 'a second copy of the script does nothing by itself and hands on to the first one'(t) {
+        await t.open(`${COPY}${HEART}`, { head: CLIP });
+        await t.run("import('/dist/ui/ui.js').then(second=>{window.second=second})"); await t.sleep(300);
+        await t.click('button'); await t.sleep(300);
+        if (await t.run('copied.length') !== 1) t.fail(`one click copied ${await t.run('copied.length')} times`);
+        await t.run("(document.querySelector('input').checked=true,second.update(document.querySelector('label')),1)");
+        await t.until('update() of the second copy', FULL);
+        const given = await t.run("second.mount(document.querySelector('label')).then(it=>typeof it?.update)");
+        if (given !== 'function' || await t.run(own) !== 3) t.fail(`mount() of the second copy gave ${given}, and there are ${await t.run(own)} nodes instead of 3`);
+        if (await t.run("performance.getEntriesByType('resource').filter(e=>/dist.ui.(copy|heart)/.test(e.name)).length")) t.fail('the second copy has brought its own elements');
+    },
+    async 'a control, or a node of ours, whose place another one of its kind has taken'(t) {
+        const pill = '<div data-ui="pill" role="tablist"><button role="tab" aria-selected="true"><svg width="9" height="9"></svg>Day</button><button role="tab">Week</button><label><input type="radio" name="r"></label></div>';
+        await t.open(`${HEART}${DIAL}<div data-ui="wave"><input type="range" aria-label="Volume"></div><figure data-ui="lens"><img alt="" width="90" height="60" src="/examples/ui/tiles.svg"></figure>${pill}`);
+        const fresh = "(()=>{const now=[...document.querySelectorAll('.wing-own:not(.wing-own *)')],old=window.nodes??[];window.nodes=now;return now.map(n=>(old.includes(n)?'':'new ')+n.parentNode.dataset.ui).join()})()";
+        const change = async (what, code, want) => { await t.run(fresh); await t.run(`(${code},1)`); await t.sleep(60); const got = await t.run(fresh); if (got !== want) t.fail(`${what}: ${got}`); };
+        await change('another control in every one', "document.querySelectorAll('input,img').forEach(e=>e.replaceWith(e.cloneNode()))", 'new heart,new dial,new wave,new lens,pill');
+        await t.click('[data-ui=heart]'); await t.until('the heart to hear its new control', FULL);
+        await change('a node of ours that is a copy of the old one', "document.querySelectorAll('.wing-own').forEach(e=>e.replaceWith(e.cloneNode(true)))", 'new heart,new dial,new wave,new lens,new pill');
+        await t.click('[data-ui=heart]'); await t.until('the heart to show it on its new node', `!${FULL}`);
+        await change('other items of the pill, which looks after them itself', "document.querySelector('[role=tab] svg').replaceWith(document.createElementNS('http://www.w3.org/2000/svg','svg')),document.querySelector('[data-ui=pill] label').replaceWith(document.createElement('label'))", 'heart,dial,wave,lens,pill');
+    },
+    async 'data-ui that is added to a box on the page, changed, or taken away'(t) {
+        await t.open('<div id="box"><input type="range" value="20" aria-label="Volume"></div>');
+        const now = "({name:[...box.classList].join(),own:box.querySelectorAll('.wing-own').length,texts:box.querySelectorAll('.wing-own text').length>0,handle:!!box.querySelector('.wing-own > i')})";
+        const look = async (what, want) => { await t.sleep(400); const got = JSON.stringify(Object.values(await t.run(now))); if (got !== want) t.fail(`${what}: ${got}`); };
+        await t.run("(box.dataset.ui='dial',1)"); await look('added', '["is-ui",1,true,false]');
+        await t.run("(window.node=box.querySelector('.wing-own'),box.dataset.ui='dial',1)"); await t.sleep(100);
+        if (!await t.run("node===box.querySelector('.wing-own')")) t.fail('the same name written again makes it again');
+        await t.run("(box.dataset.ui='wave',1)"); await look('another one', '["is-ui",1,false,true]');
+        await t.run("(box.removeAttribute('data-ui'),1)"); await look('taken away', '["",0,false,false]');
+    },
+    async 'a framework that writes the whole class attribute, also one that insists'(t) {
+        await t.open(HEART);
+        const wrote = name => t.run(`(async()=>{const box=document.querySelector('label');box.className='${name}';await new Promise(go=>requestAnimationFrame(go));return box.className})()`);
+        for (const name of ['one', 'two']) if (await wrote(name) !== `${name} is-ui`) t.fail(`before the next paint: ${await t.run("document.querySelector('label').className")}`);
+        // Somebody who insists on his own class, or throws out every node that is not his, gets the box as he wrote it, and the page does not hang.
+        for (const [first, undo, watched] of [["box.className='mine'", "if(box.className!=='mine')box.className='mine'", 'attributes'], ["box.querySelector('.wing-own').remove()", "box.querySelector('.wing-own')?.remove()", 'childList']]) {
+            await t.open(HEART);
+            await t.run(`(window.box=document.querySelector('label'),window.times=0,window.guard=new MutationObserver(()=>{times+=1;${undo}}),guard.observe(box,{${watched}:true}),${first},1)`);
+            await t.sleep(400);
+            const now = await t.run("[times<40,box.children.length,box.classList.contains('is-ui')].join()");
+            const lines = t.logs();
+            if (now !== 'true,1,false' || lines.length !== 1 || !/another script/.test(lines[0])) t.fail(`${watched}: ${now}; the console: ${lines}`);
+            await t.run(`(guard.disconnect(),${UI}.then(({mount})=>mount(box)))`);
+            await t.until('a picture again', "box.querySelector('.wing-icon')&&box.classList.contains('is-ui')");
+        }
+    },
+    async 'a shadow root and another document: one warning, and the native control stays'(t) {
+        await t.open(`<div id="host"></div><iframe id="frame"></iframe>${HEART}`);
+        await t.run(`(()=>{host.attachShadow({mode:'open'}).innerHTML=${JSON.stringify(HEART)};frame.contentDocument.body.innerHTML=${JSON.stringify(HEART)};window.boxes=[host.shadowRoot,frame.contentDocument].map(r=>r.querySelector('label'))})()`);
+        const given = await t.run(`${UI}.then(async({mount})=>{const all=[];for(const box of [...boxes,...boxes])all.push(typeof await mount(box));return all.join()})`);
+        const lines = t.logs();
+        if (given !== 'undefined,undefined,undefined,undefined' || lines.length !== 2 || !lines.every(line => /shadow root/.test(line))) t.fail(`gave ${given}; the console: ${lines}`);
+        if (await t.run("boxes.some(b=>b.className||b.children.length!==1)")) t.fail('the box has changed');
+        // One that goes there later is let go.
+        await t.run("(window.box=document.querySelector('label'),host.shadowRoot.append(box),1)");
+        await t.until('the box to be as the author wrote it', "!box.classList.contains('is-ui')&&box.children.length===1");
+    },
+    async 'a selector is looked for first where the box lies'(t) {
+        await t.open('<p id="says">on the page</p><p id="far">further away</p>', { head: CLIP });
+        await t.run(`(async()=>{const {mount}=await ${UI};for(const id of ['says','far']){const part=document.createElement('div');part.innerHTML='<p id="says">in the part</p><button type="button" data-ui="copy" data-copy="#'+id+'">Copy</button>';await mount(part.lastElementChild);part.lastElementChild.click()}})()`);
+        await t.until('both', 'copied.length===2');
+        if (await t.run('copied.join()') !== 'in the part,further away') t.fail(`copied: ${await t.run('copied')}`);
+    },
+    async 'a form that is reset takes along a control that only belongs to it'(t) {
+        await t.open(`<form id="settings">${HEART.replace('<input', '<input name="elements"')}</form>${HEART.replace('<input', '<input form="settings"')}${HEART}`);
+        const full = "[...document.querySelectorAll('[data-ui=heart] > .wing-own > svg')].map(s=>+s.matches('.is-on')).join()";
+        for (const i of [0, 1, 2]) await t.run(`(document.querySelectorAll('input')[${i}].click(),1)`);
+        await t.until('three hearts', `${full}==='1,1,1'`);
+        await t.run("(document.querySelector('form').reset(),1)"); await t.sleep(300);
+        if (await t.run(full) !== '0,0,1') t.fail(`the hearts after the reset: ${await t.run(full)}`);
+    },
+    async 'the announcement goes to the dialog that was opened last, wherever it stands in the page'(t) {
+        await t.open(`<dialog id="late">${COPY}</dialog><dialog id="early">${COPY}</dialog>`, { head: CLIP });
+        await t.run('(early.showModal(),late.showModal(),document.activeElement.blur(),1)');
+        await t.run("(late.querySelector('button').click(),1)"); await t.until('the announcement', 'said.length===1');
+        const home = "document.querySelector('[role=status]').parentNode.id";
+        if (await t.run(home) !== 'late') t.fail(`it was said in ${await t.run(home)}, which nobody can hear`);
+        await t.run('(late.close(),document.activeElement.blur(),1)');
+        await t.run("(early.querySelector('button').click(),1)"); await t.until('the other announcement', 'said.length===2');
+        if (await t.run(home) !== 'early') t.fail(`then in ${await t.run(home)}`);
+    },
+    async 'nothing inside a node of ours is taken for an element'(t) {
+        await t.open(HEART);
+        await t.run(`(()=>{const own=document.createElement('div');own.className='wing-own';own.innerHTML=${JSON.stringify(HEART)};document.body.append(own);own.append(document.querySelector('label').cloneNode(true));const inner=document.createElement('b');inner.dataset.ui='dail';own.append(inner)})()`);
+        await t.sleep(300);
+        if (await t.run("document.querySelectorAll('.is-ui').length") !== 2) t.fail(`${await t.run("document.querySelectorAll('.is-ui').length")} boxes with the class`); // one of them is the clone
+        if (await t.run("document.querySelectorAll('.wing-icon').length") !== 2) t.fail('an element in a node of ours');
+    },
+    async 'what mount() gave still works after the element was made again'(t) {
+        await t.open(HEART);
+        await t.run(`${UI}.then(({mount})=>mount(document.querySelector('label'))).then(it=>{window.it=it})`);
+        await t.run("(document.querySelector('.wing-own').remove(),1)"); await t.until('another picture', "document.querySelector('.wing-icon')");
+        await t.run("(document.querySelector('input').checked=true,it.update(),1)"); await t.sleep(200);
+        if (!await t.run(FULL)) t.fail('it.update() speaks to the element that has gone');
     },
 });

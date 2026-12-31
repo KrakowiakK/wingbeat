@@ -28,8 +28,9 @@ export { sleep };
 const DIST = new URL('../../dist/', import.meta.url).href;
 const built = new Map([...files].filter(([url]) => url.href.startsWith(DIST)).map(([url, text]) => [url.href.slice(DIST.length), text]));
 const TYPES = { js: 'text/javascript', css: 'text/css', ts: 'text/plain' };
+const BORN = 'the kit: a new page';
 /** Notes down what the status region says, one announcement after another. */
-const EARS = "window.said=[];new MutationObserver(()=>{const now=document.querySelector('[role=status]')?.textContent??'';if(now&&now!==window.heard)said.push(now);window.heard=now}).observe(document,{childList:true,subtree:true,characterData:true})";
+const EARS = `console.log('${BORN}');` + "window.said=[];new MutationObserver(()=>{const now=document.querySelector('[role=status]')?.textContent??'';if(now&&now!==window.heard)said.push(now);window.heard=now}).observe(document,{childList:true,subtree:true,characterData:true})";
 const CORE = "performance.getEntriesByType('resource').some(e=>/\\/motion\\.js/.test(e.name))"; // whether the engine has been asked for
 /** The engine that the page itself uses: its own pages take it from /dist/, the pages of a test from /wingbeat/. The other address would be a second copy, with no scenes of the page and a frame of its own. */
 const OWN = "import(performance.getEntriesByType('resource').map(e=>e.name).find(n=>/\\/motion\\.js/.test(n)).replace('motion.js','wingbeat.js'))";
@@ -76,10 +77,11 @@ ${sheet ? `<link rel="stylesheet" href="${from}ui/ui.css">` : ''}<style>:root{co
         },
         /** A page of the repository, for example /examples/ui/dial.html. */
         async go(path, { wait = true } = {}) {
-            const before = b.logs.length;
+            const was = b.logs.length;
             await b.go(root + path.slice(1));
-            // Safari throws away the pictures of the page that is being left, and a scene in the middle of its building says so.
-            if (kind === 'webkit') b.logs.push(...b.logs.splice(before).filter(line => !/^wingbeat: Loading (error|was canceled)/.test(line)));
+            // What the old page still had on the way breaks off, and it may complain about that: those lines are not a fault of anybody.
+            const born = b.logs.indexOf(BORN, was);
+            if (born >= 0) b.logs.splice(was, born + 1 - was);
             if (wait) await t.until('the elements', "[...document.querySelectorAll('[data-ui]')].every(e=>e.classList.contains('is-ui'))");
         },
         /** Waits until every scene of the engine on the page (or of the selector) shows its first frame. */
