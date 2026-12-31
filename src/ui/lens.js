@@ -23,10 +23,10 @@ addEffect('lens', {
         if (lead && lead !== 'cursor') throw new Error(`data-lead="${lead}": expected cursor`);
         const box = el.getBBox();
         const scale = (x1 - x0) / box.width;
-        // The canvas covers only what the pieces can reach: the shadow, and with a cursor the whole picture.
+        // The canvas covers only what the pieces can reach: the shadow, also when a group enlarges the lens, and with a cursor the whole picture.
         const svg = el.closest('svg[data-motion]');
         const [seen, view] = [svg.getBoundingClientRect(), svg.viewBox.baseVal];
-        const spare = lead ? Math.max(view?.width || seen.width, view?.height || seen.height) : Math.max(box.width, box.height) * scale * .2 + 8;
+        const spare = lead ? Math.max(view?.width || seen.width, view?.height || seen.height) : Math.min(box.width, box.height) * scale * .2 + 6;
         return { round: corners(el, box) * scale, blur: blur * scale, follows: !!lead, spare };
     },
 });
