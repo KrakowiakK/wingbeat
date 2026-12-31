@@ -179,7 +179,7 @@ tests({
         await t.run('(free.shift()(),1)'); await t.sleep(900);
         const left = await t.run("({said:said.join(),events:events.join(),canvases:document.querySelectorAll('canvas').length+box.querySelectorAll('canvas').length,own:box.querySelectorAll('.wing-own').length,classes:box.className,state:box.dataset.state??'none'})");
         if (`${Object.values(left)}` !== ',run,0,0,,none') t.fail(`left behind: ${JSON.stringify(left)}`);
-        if (await t.run("(await import('/wingbeat/wingbeat.js')).stats()").then(s => s.scenes ?? 0)) t.fail('the engine still holds the scene');
+        if (await t.engine('stats()').then(s => s.scenes ?? 0)) t.fail('the engine still holds the scene');
         await t.run("(box.dataset.job=10,document.querySelector('#home').append(box),1)"); await t.until('it to work again', "box.classList.contains('is-ui')");
         await t.click('#x'); await t.until('done', "box.dataset.state==='done'");
     },
@@ -253,11 +253,11 @@ tests({
         await t.until('all done', "[...document.querySelectorAll('button')].every(b=>b.dataset.state==='done')");
     },
     async 'a mouse that goes slowly through a list takes one scene along'(t) {
-        for (const dpr of t.b.view ? [1, 2, 3] : [1]) {
-            if (t.b.view) await t.b.view(500, 420, dpr);
-            // Texts of different lengths, so that the icons lie differently on the pixels; the last one has colours of its own. A density that a test sets
-            // makes the browser lay boxes on whole CSS px, a real one on whole pixels of the screen, so there the icons stand on whole CSS px.
-            const css = `button:hover{--wing-near:0%!important}${dpr > 1 ? 'button{inline-size:140px;padding:10px!important}button>span:first-child{inline-size:50px;white-space:nowrap}#n1{margin-left:7px}#n2{margin-left:12px}' : ''}`;
+        const go = async (dpr, real) => {
+            await t.b.view(500, 420, dpr);
+            // Texts of different lengths, so that the icons lie differently on the pixels; the last one has colours of its own. Where the density is
+            // only imitated, the browser lays boxes on whole CSS px, so there the icons stand on whole CSS px.
+            const css = `button:hover{--wing-near:0%!important}${dpr > 1 && !real ? 'button{inline-size:140px;padding:10px!important}button>span:first-child{inline-size:50px;white-space:nowrap}#n1{margin-left:7px}#n2{margin-left:12px}' : ''}`;
             await t.open(['Copy', 'Copy it', 'Copy this', 'Copy all'].map((text, i) => `<p>${button(`id="n${i}" data-text="x"`, `<span>${text}</span>`)}</p>`).join('') + `<p style="--ui-accent:#0a0">${button('id="n4" data-text="x"')}</p>`, { head: HEAD, css });
             await t.run("(window.made=0,new MutationObserver(list=>{for(const{addedNodes}of list)for(const node of addedNodes)if(node.localName==='canvas')made+=1}).observe(document,{childList:true,subtree:true}),1)");
             for (let i = 0; i < 4; i += 1) {
@@ -277,8 +277,10 @@ tests({
             await t.until('both idle', `${state('#n0')}==='idle'&&${state('#n3')}==='idle'`); await t.sleep(1600);
             await hover(t, '#n4'); await t.until('a scene in other colours', "document.querySelector('#n4 .is-scene')"); await t.sleep(200);
             if ((await t.shot('', { of: '#n4 .wing-icon' })).count(ACCENT)) t.fail('the scene kept the colours of another button');
-        }
-        if (t.b.view) await t.b.view(800, 600, 1);
+        };
+        await go(1);
+        for (const dpr of [2, 3]) if (t.kind === 'webkit') await go(dpr); else await t.dense(dpr, () => go(dpr, true));
+        await t.b.view(t.size.width, t.size.height, t.size.dpr);
     },
     async 'keys, and the name of the button'(t) {
         await t.open(`${button('data-text="x" data-done="In the clipboard"')}`, { head: HEAD });

@@ -234,10 +234,10 @@ tests({
             if (between.length || off(mark(frames.at(-1)), 108) > 1) t.fail(`${name}: ${frames.map(f => mark(f).toFixed(0)).join(' ')}`);
         };
         await open(t, dial(10));
-        await t.run("import('/wingbeat/wingbeat.js').then(m=>m.pause(true))");
+        await t.engine('pause(true)');
         await t.sleep(300);
         await check('paused');
-        await t.run("import('/wingbeat/wingbeat.js').then(m=>m.pause(false))");
+        await t.engine('pause(false)');
         if (t.kind === 'firefox') return;
         await t.media({ calm: true });
         await t.open(dial(10));

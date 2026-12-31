@@ -45,18 +45,20 @@ export function encode({ w, h, px }) {
 }
 
 const DIGITS = ['75557', '26227', '71747', '71717', '55711', '74717', '74757', '71111', '75757', '75717']; // three by five dots: a row of dots in every sign, as a number of three bits
-/** Pictures one after another in rows, each enlarged zoom times without smoothing, with its time (ms) or its number under it. */
+/** Pictures one after another in rows, each enlarged zoom times without smoothing (zoom may be a fraction), with its time (ms) or its number under it. */
 export function sheet(list, { zoom = 1, wide = 1600, gap = 6 } = {}) {
-    const [cw, ch] = [Math.max(...list.map(p => p.w)) * zoom + gap, Math.max(...list.map(p => p.h)) * zoom + gap + 14];
+    const size = v => Math.max(1, Math.round(v * zoom)); // whole pixels, also when size times zoom is not
+    const [cw, ch] = [size(Math.max(...list.map(p => p.w))) + gap, size(Math.max(...list.map(p => p.h))) + gap + 14];
     const columns = Math.max(1, Math.min(list.length, Math.floor(wide / cw)));
     const [w, h] = [columns * cw + gap, Math.ceil(list.length / columns) * ch + gap];
     const px = new Uint8Array(w * h * 3).fill(128);
     const dot = (x, y, r, g, b) => { if (x < w && y < h) px.set([r, g, b], (y * w + x) * 3); };
     list.forEach((p, i) => {
         const [x0, y0] = [gap + (i % columns) * cw, gap + Math.floor(i / columns) * ch];
-        for (let y = 0; y < p.h * zoom; y += 1) for (let x = 0; x < p.w * zoom; x += 1) { const at = (Math.floor(y / zoom) * p.w + Math.floor(x / zoom)) * 3; dot(x0 + x, y0 + y, p.px[at], p.px[at + 1], p.px[at + 2]); }
+        const from = (v, all) => Math.min(all - 1, Math.floor(v / zoom));
+        for (let y = 0; y < size(p.h); y += 1) for (let x = 0; x < size(p.w); x += 1) { const at = (from(y, p.h) * p.w + from(x, p.w)) * 3; dot(x0 + x, y0 + y, p.px[at], p.px[at + 1], p.px[at + 2]); }
         String(Math.max(0, Math.round(p.ms ?? i))).split('').forEach((sign, k) => {
-            for (let r = 0; r < 10; r += 1) for (let c = 0; c < 6; c += 1) if (Number(DIGITS[sign][r >> 1]) >> (2 - (c >> 1)) & 1) dot(x0 + k * 8 + c, y0 + p.h * zoom + 3 + r, 255, 255, 255);
+            for (let r = 0; r < 10; r += 1) for (let c = 0; c < 6; c += 1) if (Number(DIGITS[sign][r >> 1]) >> (2 - (c >> 1)) & 1) dot(x0 + k * 8 + c, y0 + size(p.h) + 3 + r, 255, 255, 255);
         });
     });
     return { w, h, px };

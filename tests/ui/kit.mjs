@@ -12,6 +12,7 @@
  *
  *   node tests/ui/dial.test.mjs [chrome|chrome-gpu|firefox|webkit] [part of a name]      chrome when nothing is given
  *   SHOTS=directory node tests/ui/dial.test.mjs …                                        saves the films and the shots there
+ *   DPR=2 node tests/ui/dial.test.mjs …                                                  the whole file on a screen of density 2, a real one
  *
  * Nobody has to build anything first: /wingbeat/ and /dist/ are built from src in memory when the test starts, and dist on the disk stays as it is.
  * After every test the console has to be empty of warnings of ours and of exceptions; a test that expects them takes them out with t.logs().
@@ -30,15 +31,18 @@ const TYPES = { js: 'text/javascript', css: 'text/css', ts: 'text/plain' };
 /** Notes down what the status region says, one announcement after another. */
 const EARS = "window.said=[];new MutationObserver(()=>{const now=document.querySelector('[role=status]')?.textContent??'';if(now&&now!==window.heard)said.push(now);window.heard=now}).observe(document,{childList:true,subtree:true,characterData:true})";
 const CORE = "performance.getEntriesByType('resource').some(e=>/\\/motion\\.js/.test(e.name))"; // whether the engine has been asked for
+/** The engine that the page itself uses: its own pages take it from /dist/, the pages of a test from /wingbeat/. The other address would be a second copy, with no scenes of the page and a frame of its own. */
+const OWN = "import(performance.getEntriesByType('resource').map(e=>e.name).find(n=>/\\/motion\\.js/.test(n)).replace('motion.js','wingbeat.js'))";
 const text = v => JSON.stringify(v);
 
-/** One browser with one page. size: { width, height, dpr }. */
+/** One browser with one page. size: { width, height, dpr, real }, see open() in browsers.mjs. */
 async function hand(kind, root, pages, traffic, size) {
-    const b = await open(kind, size);
-    await b.before(EARS);
+    const begin = async (more) => { const made = await open(kind, { ...size, ...more }); await made.before(EARS); return made; };
+    let b = await begin();
     let count = 0;
     const t = {
-        kind, b, size, sleep,
+        kind, size, sleep,
+        get b() { return b; },
         fail: (why) => { throw new Error(why); },
         /** Runs code in the page and gives what comes of it, also out of a promise. */
         run: code => b.run(code),
@@ -104,6 +108,18 @@ async function hand(kind, root, pages, traffic, size) {
         /** What the system says: { dark, forced, calm }; every call sets all three. Not in Firefox. */
         media: what => (b.media ?? t.fail('no media() in Firefox'))(what),
 
+        /**
+         * Work in a browser started on a screen of this density, where boxes lie on whole pixels of the screen, as for a visitor. With t.b.view(), or
+         * in WebKit, a density is only imitated and they lie on whole CSS px. Its page is gone afterwards.
+         */
+        async dense(dpr, work) {
+            await b.close();
+            b = await begin({ dpr, real: true });
+            await work();
+            await b.close();
+            b = await begin();
+        },
+
         // ---------- pictures ----------
         /** The part of the page to be cut out: an element with spare px around it, or [x, y, width, height] in CSS px, or nothing = the window. */
         async frame(of, spare = 6) {
@@ -134,7 +150,9 @@ async function hand(kind, root, pages, traffic, size) {
         /** Whether the page has asked for the engine at all. */
         loaded: () => b.run(CORE),
         /** What the engine has painted so far, in frames. Does not download it by asking. */
-        painted: () => b.run(`(async()=>${CORE}?(await (await import('/wingbeat/wingbeat.js')).stats()).drawn:0)()`),
+        painted: () => b.run(`(async()=>${CORE}?(await (await ${OWN}).stats()).drawn:0)()`),
+        /** Runs code with the functions of that engine: t.engine('pause(true)'). It has to be there already, see loaded(). */
+        engine: code => b.run(`${OWN}.then(engine=>engine.${code})`),
         /** Fails when anything is painted within ms, after a moment to calm down. */
         async rests(ms = 1000, before = 500) {
             await sleep(before);
@@ -183,8 +201,8 @@ function keep(kind, name, pictures, zoom) {
     console.log(`  ${path}: ${pictures.length}`);
 }
 
-/** Runs the tests of a file, all in one browser one after another. size: the window, { width, height, dpr }; a test on a dense screen has its own file or opens one with t.b.view(). */
-export async function tests(list, { width = 800, height = 600, dpr = 1 } = {}) {
+/** Runs the tests of a file, all in one browser one after another. size: the window, { width, height, dpr, real }; a test on a dense screen: t.dense(). */
+export async function tests(list, { width = 800, height = 600, dpr = Number(process.env.DPR ?? 1), real = dpr !== 1 } = {}) {
     const [, , kind = 'chrome', part = ''] = process.argv;
     if (!available().includes(kind)) { console.log(`✗ ${kind}: not found on this computer, see CONTRIBUTING.md`); process.exit(1); }
     const pages = new Map();
@@ -195,7 +213,7 @@ export async function tests(list, { width = 800, height = 600, dpr = 1 } = {}) {
         if (name === 'wingbeat.js' && traffic.engine !== true) { if (traffic.engine === false) return { path: '/none' }; await sleep(traffic.engine); }
         return built.has(name) ? { body: built.get(name), headers: { 'content-type': TYPES[name.split('.').pop()] } } : null;
     });
-    const begin = () => hand(kind, root, pages, traffic, { width, height, dpr });
+    const begin = () => hand(kind, root, pages, traffic, { width, height, dpr, real });
     let t = await begin();
     let failed = 0;
     for (const [name, run] of Object.entries(list).filter(([n]) => n.includes(part))) {

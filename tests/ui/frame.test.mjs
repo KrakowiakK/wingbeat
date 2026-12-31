@@ -27,6 +27,17 @@ tests({
         await t.run(`(box.querySelector('input').value=90,${UI}.then(({update})=>update(box)))`); await t.sleep(700);
         if ((await t.shot('', { of: '.wing-own' })).differs(before) < 300) t.fail('update() changed nothing');
     },
+    async 'the kit: on a dense screen a box lies on whole pixels of the screen, not of the page'(t) {
+        const edges = async () => { const { w, scale, at } = await t.shot('', { of: [0, 0, 40, 30] }); const dark = Array.from({ length: w }, (_, x) => at(x, Math.round(20 * scale))[0] < 40); return [w, dark.indexOf(true), dark.lastIndexOf(true) + 1].join(); };
+        const box = () => t.open('<i style="position:fixed;left:10.34px;top:10px;width:9.34px;height:20px;background:#000"></i>', { ui: false });
+        for (const [dpr, want] of t.kind === 'webkit' ? [] : [[2, '80,21,39'], [3, '120,31,59']]) await t.dense(dpr, async () => {
+            await box();
+            if (await t.run('devicePixelRatio') !== dpr) t.fail(`the page learns ${await t.run('devicePixelRatio')} instead of ${dpr}`);
+            if (await edges() !== want) t.fail(`at ${dpr} the width, the left and the right edge are ${await edges()} instead of ${want}`);
+        });
+        await box();
+        if (await edges() !== '40,10,20') t.fail(`afterwards ${await edges()}`); // the usual browser again
+    },
     async 'an unknown name is one warning, and the rest of the page works'(t) {
         await t.open(`<div data-ui="dail">x</div>${DIAL}`, { wait: false }); await t.ready();
         await t.run("(document.body.append(document.createElement('p')),1)"); await t.sleep(100);

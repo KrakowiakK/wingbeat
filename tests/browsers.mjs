@@ -136,14 +136,17 @@ async function openWebkit(width, height, dpr) {
  * dpr: the density of the screen. view() can change it later, but Chrome chooses at the start whether to fit letters to the pixels (on a dense
  * screen it does not), and with a density changed later it does so in an SVG image and not on the page. So a test that compares text on a dense
  * screen opens a browser of its own.
+ * real: the browser itself believes in the density, as on a computer with such a screen, and lays boxes on whole pixels of the screen. With a density
+ * that only a test has set it lays them on whole CSS px. For pixel tests at 2 and 3 in Chrome and Firefox; the WebKit of Playwright knows only the
+ * second way. view() with the same density, or without one, keeps it.
  * colour: Chrome may smooth letters in colour, if the system says so, see GREY.
  * prefs: additional Firefox settings (lines of the user.js file).
  */
-export async function open(kind, { width = 1000, height = 700, dpr = 1, colour = false, prefs = '' } = {}) {
+export async function open(kind, { width = 1000, height = 700, dpr = 1, real = false, colour = false, prefs = '' } = {}) {
     if (kind === 'webkit') return openWebkit(width, height, dpr);
     const dir = mkdtempSync(join(tmpdir(), 'motion-test-'));
     const chrome = kind.startsWith('chrome');
-    if (!chrome) writeFileSync(join(dir, 'user.js'), 'user_pref("remote.active-protocols", 1);user_pref("datareporting.policy.dataSubmissionEnabled", false);user_pref("browser.shell.checkDefaultBrowser", false);' + prefs);
+    if (!chrome) writeFileSync(join(dir, 'user.js'), 'user_pref("remote.active-protocols", 1);user_pref("datareporting.policy.dataSubmissionEnabled", false);user_pref("browser.shell.checkDefaultBrowser", false);' + (real ? `user_pref("layout.css.devPixelsPerPx", "${dpr}");` : '') + prefs);
     const child = spawn(PATHS[kind], chrome
         ? ['--headless=new', ...(colour ? [] : [GREY]), ...(dpr === 1 ? [] : [`--force-device-scale-factor=${dpr}`]), ...(kind === 'chrome' ? ['--disable-gpu'] : []), ...(process.env.COVER ? [NOCACHE] : []), '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--hide-scrollbars', 'about:blank']
         : ['--headless', '--no-remote', '--profile', dir, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -161,6 +164,7 @@ export async function open(kind, { width = 1000, height = 700, dpr = 1, colour =
     const logs = [];
     let frame = null;
     let held = false; // a button of the mouse
+    const own = d => real && (d === undefined || d === dpr); // the density stays as the browser has it
     const on = {};
     ws.onmessage = ({ data }) => {
         const m = JSON.parse(data);
@@ -184,7 +188,7 @@ export async function open(kind, { width = 1000, height = 700, dpr = 1, colour =
     if (chrome) {
         await send('Page.enable'); await send('Runtime.enable');
         if (process.env.COVER) cover = await counters(send, on);
-        const view = (w, h, d) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: d, mobile: false });
+        const view = (w, h, d) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: own(d) ? 0 : d, mobile: false });
         await view(width, height, dpr);
         return {
             kind, logs, close, view, send, pid: child.pid,
@@ -234,7 +238,7 @@ export async function open(kind, { width = 1000, height = 700, dpr = 1, colour =
     await send('session.new', { capabilities: {} });
     await send('session.subscribe', { events: ['log.entryAdded'] });
     const { context } = (await send('browsingContext.getTree')).contexts[0];
-    const view = (w, h, d) => send('browsingContext.setViewport', { context, viewport: { width: w, height: h }, devicePixelRatio: d });
+    const view = (w, h, d) => send('browsingContext.setViewport', { context, viewport: { width: w, height: h }, devicePixelRatio: own(d) ? null : d });
     await view(width, height, dpr);
     const act = (type, id, actions, parameters) => send('input.performActions', { context, actions: [{ type, id, actions, ...(parameters && { parameters }) }] });
     // Firefox sometimes deadlocks on a screenshot with a worker: it stands still for an even 10 s and returns an empty canvas. The next picture

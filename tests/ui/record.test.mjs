@@ -2,7 +2,6 @@
 import { tests } from './kit.mjs';
 
 const PAGE = '/examples/ui/record.html';
-const DRAWN = "import('/dist/wingbeat.js').then(w=>w.stats()).then(s=>s.drawn)"; // the engine of the page; t.painted() would bring a second one
 const SONG = "document.querySelector('#song')";
 const start = async (t) => {
     await t.go(PAGE); await t.ready('#deck');
@@ -18,8 +17,8 @@ tests({
     async 'play: the disc turns, the arm comes over, then the music; pause: everything comes to rest'(t) {
         const { label, groove } = await start(t);
         if (await t.run(`!${SONG}.paused`)) t.fail('it plays without a click');
-        const from = await t.run(DRAWN); await t.sleep(500);
-        if (await t.run(DRAWN) !== from) t.fail('it paints before anybody has pressed the button');
+        const from = await t.painted(); await t.sleep(500);
+        if (await t.painted() !== from) t.fail('it paints before anybody has pressed the button');
         const [still, free] = [await t.shot('', { of: label }), await t.shot('', { of: groove })];
         await press(t); await t.sleep(350);
         if (!await t.run(`${SONG}.muted`)) t.fail('one can hear it before the needle is down');
@@ -35,8 +34,8 @@ tests({
         if (Math.abs((then - song) / (now - clock) - 1) > .2) t.fail(`the song went on ${(then - song).toFixed(2)} s in ${(now - clock).toFixed(2)} s`);
         await press(t); await t.sleep(3600);
         if ((await t.shot('', { of: groove })).differs(free) > 20) t.fail('the arm did not go home');
-        const at = await t.run(DRAWN); await t.sleep(600);
-        if (await t.run(DRAWN) !== at) t.fail('it paints at rest');
+        const at = await t.painted(); await t.sleep(600);
+        if (await t.painted() !== at) t.fail('it paints at rest');
     },
     async 'five fast presses, a jump to the end, and again from the beginning'(t) {
         const { groove } = await start(t);
