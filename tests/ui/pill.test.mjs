@@ -36,6 +36,14 @@ tests({
         await t.run('(writes=0,1)'); await t.sleep(400);
         if (await t.run('writes')) t.fail(`${await t.run('writes')} changes at rest`);
     },
+    async 'a clock of the frames that goes back a little, as in Firefox: the marker does not'(t) {
+        await t.open(`${nav()}${ROUTER}`, { head: '<script>{const frame=requestAnimationFrame;let i=0;window.requestAnimationFrame=work=>frame(now=>work(now-(i++%3===1?25:0)))}</script>' });
+        await t.run("(window.seen=[],new MutationObserver(()=>{seen.push(parseFloat(document.querySelector('.wing-own>i').style.left))}).observe(document.querySelector('.wing-own>i'),{attributes:true}),1)");
+        await t.click('a:nth-child(3)'); await there(t, 'a:nth-child(3)');
+        const seen = await t.run('seen');
+        const back = seen.findIndex((at, i) => at < seen[i - 1] - .01);
+        if (seen.length < 5 || back > 0) t.fail(`from ${seen[back - 1]} to ${seen[back]}`);
+    },
     async 'turned back on the way it keeps its speed, and the second row is cut where the marker is'(t) {
         await t.open(`${nav()}${ROUTER}`);
         await t.run("(window.seen=[],(function look(){const [cap,row]=document.querySelector('.wing-own').children;const r=cap.getBoundingClientRect(),z=row.getBoundingClientRect();const cut=getComputedStyle(row).clipPath;seen.push([r.left-z.left,r.right-z.left,cut]);requestAnimationFrame(look)})(),1)");
@@ -84,6 +92,35 @@ tests({
         await t.run("(document.querySelector('a').removeAttribute('aria-current'),1)"); await t.sleep(300);
         if (await t.run("getComputedStyle(document.querySelector('.wing-own')).opacity") !== '0') t.fail('a marker without a choice');
         await t.click('a:nth-child(2)'); await there(t, 'a:nth-child(2)');
+    },
+    async 'other elements inside: they are no items and look as they do elsewhere, and the copies carry nothing that works'(t) {
+        const inside = `<a href="#a" aria-current="page">First</a><button type="button" data-ui="copy" data-text="x"><span>Copy</span></button><button type="button" data-ui="play" data-for="#s" aria-pressed="false" aria-label="Play"></button><label data-ui="heart"><input type="checkbox" checked><span>Like</span></label><a href="#b"><button type="button" data-ui="copy" data-text="y" aria-label="Copy"></button>Second</a>`;
+        await t.open('<button type="button" data-ui="play" aria-pressed="false" aria-label="Play"></button>');
+        const alone = await t.shot('', { of: 'button', spare: 0 });
+        await t.open(`<audio id="s" controls></audio>${nav(inside)}`, { wait: false }); await t.sleep(900);
+        const found = await t.run("[...document.querySelectorAll('nav>.wing-own *')].filter(e=>e.matches('[data-ui],.is-ui,.wing-own,canvas,input')).map(e=>e.outerHTML.slice(0,80))");
+        if (found.length) t.fail(`in the copies: ${found}`);
+        if (await t.run('s.controls')) t.fail('the play button in the pill does not work');
+        await t.run("(document.querySelector('nav [data-ui=play]').remove(),1)"); await t.sleep(200);
+        if (!await t.run('s.controls')) t.fail('a copy still holds the sound of a button that is gone');
+        await t.open(nav(inside.replace(/ data-for="#s"/, ''))); await t.sleep(900);
+        const off = (await t.shot('pill-others', { of: 'nav [data-ui=play]', spare: 0 })).differs(alone, 60);
+        if (off > 80) t.fail(`the play button looks different in the pill: ${off} pixels`);
+        await there(t, 'nav>a');
+        await t.run("(document.querySelector('nav>a').removeAttribute('aria-current'),document.querySelector('nav>a:last-of-type').setAttribute('aria-current','page'),1)");
+        await there(t, 'nav>a:last-of-type'); // and not on the heart, although it is checked
+    },
+    async 'an icon that is a scene of the engine: under the marker it is there too, as a still picture'(t) {
+        const moving = '<svg data-motion viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect data-move="pulse" data-by=".2" x="4" y="4" width="16" height="16" fill="currentColor"/></svg>';
+        await t.open(`${nav(`<a href="#a" aria-current="page">${moving}<span>First</span></a><a href="#b">${moving}<span>Second</span></a>`)}${ROUTER}<script type="module">import('/wingbeat/wingbeat.js')</script>`);
+        await t.until('the scenes in the items', "document.querySelectorAll('nav>a>svg.is-motion').length===2"); await t.sleep(200);
+        await t.run("(window.made=0,new MutationObserver(l=>{made+=l.length}).observe(document.querySelector('.wing-own>div'),{childList:true}),1)");
+        const seen = (await t.shot('pill-icon', { of: 'nav>a>svg', spare: 0 })).count((r, g, b) => Math.min(r, g, b) > 200);
+        if (seen < 200) t.fail(`the icon under the marker has ${seen} light pixels`);
+        const parts = await t.run("document.querySelectorAll('.wing-own :is(canvas,[data-motion],.is-motion)').length");
+        if (parts) t.fail(`${parts} parts of the engine in the copies`);
+        await t.sleep(500);
+        if (await t.run('made')) t.fail('the copies are made again and again');
     },
     async 'reduced motion: at once'(t) {
         if (t.kind === 'firefox') return; // no media() there

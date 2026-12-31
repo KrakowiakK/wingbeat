@@ -24,7 +24,8 @@
     display: contents;
 }
 
-[data-ui="pill"] :is(a, button, label) {
+/* Another element of the set in the row is no item, and looks as it does elsewhere. */
+[data-ui="pill"] :is(a, button, label):where(:not([data-ui])) {
     position: relative;
     flex: none;
     display: inline-flex;
@@ -48,12 +49,12 @@
     -webkit-tap-highlight-color: transparent;
 }
 
-[data-ui="pill"] :is(a, button, label):hover {
+[data-ui="pill"] :is(a, button, label):where(:not([data-ui])):hover {
     color: var(--ui-ink);
 }
 
 /* The radio lies over its label without a look of its own, so its ring of focus goes round the item. */
-[data-ui="pill"] input {
+[data-ui="pill"] input:where(:not([data-ui="pill"] [data-ui] *)) {
     position: absolute;
     inset: 0;
     margin: 0;

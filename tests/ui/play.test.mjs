@@ -3,8 +3,11 @@ import { tests } from './kit.mjs';
 
 /** Sounds without a file: a quiet tone of some seconds, made in the page. */
 const tones = (...seconds) => `<script>const tone=s=>{const n=8000*s,v=new DataView(new ArrayBuffer(44+n)),w=(at,text)=>{[...text].forEach((c,i)=>v.setUint8(at+i,c.charCodeAt(0)))};w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i+=1)v.setUint8(44+i,128+4*Math.sin(i/6));return URL.createObjectURL(new Blob([v.buffer],{type:'audio/wav'}))};[${seconds}].forEach((s,i)=>{document.querySelector('#s'+(i+1)).src=tone(s)})</script>`;
-const player = (i, attrs = '') => `<audio id="s${i}" controls></audio><button type="button" data-ui="play" id="p${i}" data-for="#s${i}" aria-pressed="false" aria-label="Play" ${attrs}></button>`;
+/** Muted, because WebKit without a window stops for good when the sound card is switched on and off quickly. */
+const player = (i, attrs = '') => `<audio id="s${i}" controls muted></audio><button type="button" data-ui="play" id="p${i}" data-for="#s${i}" aria-pressed="false" aria-label="Play" ${attrs}></button>`;
 const pressed = i => `document.querySelector('#p${i}').getAttribute('aria-pressed')`;
+/** update() of the set, for a button. */
+const update = (i, before = '') => `import('/wingbeat/ui/ui.js').then(ui=>{const b=document.querySelector('#p${i}');${before};ui.update(b);return 1})`;
 const INSIDE = [24 + 20, 24 + 20, 48, 48]; // of a button of 88 px: only the sign on its ground
 const SWITCH = "onclick=\"this.setAttribute('aria-pressed',this.getAttribute('aria-pressed')!=='true')\"";
 tests({
@@ -41,6 +44,54 @@ tests({
         if (await t.run('s3.paused')) t.fail('a sound without a button was paused too');
         await t.run("(document.querySelector('#p2').remove(),1)"); await t.sleep(100);
         if (!await t.run('s2.controls')) t.fail('without the button the controls of the browser did not come back');
+    },
+    async 'several started at once: the last one asked for plays on, and one that was stopped at once stops nobody'(t) {
+        await t.open(`${player(1)}${player(2)}${player(3)}${tones(9, 9, 9)}`);
+        await t.click('#p1'); await t.until('the first', '!s1.paused'); await t.click('#p1'); await t.sleep(200);
+        const PLAYING = "['s1','s2','s3'].filter((id,i)=>{const plays=!window[id].paused;if(plays!==(document.querySelector('#p'+(i+1)).getAttribute('aria-pressed')==='true'))throw new Error(id+' and its button disagree');return plays}).join()";
+        for (const [work, last] of [['s1.play();s2.play()', 's2'], ['s3.play();s1.play();s2.play()', 's2'], ['s1.play();s3.play();s1.pause()', 's3'], ['s3.play();s3.pause();s2.play();s1.play();s1.pause()', 's2']]) {
+            if (t.kind === 'webkit' && work.includes('pause')) break; // without a window it often stops for good after that, also without anything of ours
+            await t.run('(s1.pause(),s2.pause(),s3.pause(),1)'); await t.sleep(100);
+            await t.run(`(${work.replaceAll('play()', "play().catch(()=>{})").replaceAll(';', ',')},1)`); await t.sleep(400);
+            const playing = await t.run(PLAYING);
+            if (playing !== last) t.fail(`${work}: ${playing || 'nothing'} plays`);
+        }
+    },
+    async 'two buttons of one sound: the controls of the browser come back with the last one that hides them'(t) {
+        await t.open(`${player(1)}<button type="button" data-ui="play" id="p2" data-for="#s1" aria-pressed="false" aria-label="Play"></button><button type="button" data-ui="play" id="p3" data-for="#s1" data-keep aria-pressed="false" aria-label="Play"></button>${tones(9)}`);
+        const gone = async (i) => { await t.run(`(document.querySelector('#p${i}').remove(),1)`); await t.sleep(80); return t.run('s1.controls'); };
+        if (await t.run('s1.controls')) t.fail('one of the buttons hides them, and they are there');
+        if (await gone(1)) t.fail('they came back while a button still hides them');
+        if (!await gone(2)) t.fail('they did not come back with the last button that hides them');
+        await t.run(update(3, "b.removeAttribute('data-keep')"));
+        if (await t.run('s1.controls')) t.fail('without data-keep they are there after update()');
+        if (!await gone(3)) t.fail('they did not come back at the end');
+    },
+    async 'update(): another data-for, another sound under the same name; the old one is let go'(t) {
+        await t.open(`${player(1)}<audio id="s2" controls muted></audio>${tones(9, 9)}`);
+        await t.click('#p1'); await t.until('the first', '!s1.paused');
+        await t.run(update(1, "b.dataset.for='#s2'"));
+        if (`${await t.run(`[${pressed(1)},s1.paused,s1.controls,s2.controls]`)}` !== 'false,false,true,false') t.fail(`led to the second: pressed, and the first is paused, controls of both: ${await t.run(`[${pressed(1)},s1.paused,s1.controls,s2.controls]`)}`);
+        await t.run('(s1.pause(),s1.play(),1)'); await t.sleep(200);
+        if (await t.run(pressed(1)) !== 'false') t.fail('it still listens to the first');
+        await t.run('(s1.pause(),1)'); await t.click('#p1'); await t.until('the second', `!s2.paused&&s1.paused&&${pressed(1)}==='true'`);
+        // A framework writes the <audio> anew, under the same id.
+        await t.run(`(window.old=s2,old.replaceWith(Object.assign(old.cloneNode(),{controls:true})),1)`); await t.run(update(1));
+        await t.until('the sign', `${pressed(1)}==='false'`);
+        await t.click('#p1'); await t.until('the new one', `document.querySelector('#s2')!==old&&!document.querySelector('#s2').paused&&old.paused&&${pressed(1)}==='true'`);
+        if (await t.run("document.querySelector('#s2').controls")) t.fail('the new one shows its controls');
+        // Nothing under that name: one warning, a sign at rest, and the next update() finds it again.
+        await t.run(update(1, "b.dataset.for='#none'")); await t.sleep(80);
+        if (await t.run(pressed(1)) !== 'false' || !await t.run("document.querySelector('#s2').controls")) t.fail('without a sound it seems to play, or holds the old one');
+        await t.click('#p1');
+        const lines = t.logs().filter(line => line.startsWith('wingbeat ui:'));
+        if (lines.length !== 1 || !lines[0].includes('#none')) t.fail(`the console: ${lines}`);
+        t.b.logs.length = 0;
+        await t.run("(document.querySelector('#s2').pause(),1)");
+        await t.run(update(1, "b.dataset.for='#s1'")); await t.click('#p1'); await t.until('the first again', `!s1.paused&&${pressed(1)}==='true'`);
+        // Without data-for the page itself has it.
+        await t.run('(s1.pause(),1)'); await t.sleep(80); await t.run(update(1, "b.removeAttribute('data-for');b.setAttribute('aria-pressed','true')")); await t.click('#p1'); await t.sleep(80);
+        if (`${await t.run(`[${pressed(1)},s1.paused]`)}` !== 'true,true') t.fail('without data-for it still plays, or changes what the page has set');
     },
     async 'a file that cannot be played: the sign says so, and the console'(t) {
         await t.open(player(1).replace('controls', 'src="data:audio/wav;base64,AAAA"'));

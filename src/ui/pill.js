@@ -13,7 +13,7 @@
  * the other colour, cut to the marker, so everything changes its colour exactly at the edge. A spring and not a transition of CSS leads the edges:
  * somebody who changes his mind on the way finds the marker turning with the speed it has, and a transition starts every time from standing.
  */
-const ITEM = 'a, button, label';
+const ITEM = ':is(a, button, label):not([data-ui])';
 const CHOSEN = '[aria-current]:not([aria-current="false"]), [aria-selected="true"], :checked';
 const AHEAD = 32; // how hard an edge is drawn to its place: the one ahead arrives in about 0.2 s, the one behind in 0.35 s
 const BEHIND = 20;
@@ -38,7 +38,7 @@ export default (box, options, { signal, calm }) => {
     /** One step of a spring without swinging, exact for any time between two frames. */
     const step = (now) => {
         if (!own.isConnected) return;
-        const time = Math.min(.05, (now - last) / 1000);
+        const time = Math.max(0, Math.min(.05, (now - last) / 1000)); // in Firefox the clock of the frames sometimes goes back a little
         last = now;
         for (const edge of edges) {
             const way = edge.at - edge.to;
@@ -53,7 +53,7 @@ export default (box, options, { signal, calm }) => {
     };
     /** The places of all the items, and the marker goes to the chosen one: at once when it only follows a new layout, or when there was none. */
     const place = () => {
-        const chosen = box.querySelector(CHOSEN)?.closest(ITEM) ?? null;
+        const chosen = items.find(el => el.matches(CHOSEN) || el.querySelector(CHOSEN));
         const zero = own.getBoundingClientRect();
         const spots = items.map(el => { const r = el.getBoundingClientRect(); return [r.left - zero.left, r.top - zero.top, r.right - zero.left, r.bottom - zero.top]; });
         [...copies.children].forEach((copy, i) => { copy.style.left = `${spots[i][0]}px`; copy.style.top = `${spots[i][1]}px`; });
@@ -81,8 +81,12 @@ export default (box, options, { signal, calm }) => {
             const copy = el.cloneNode(true);
             const [from, to] = [el, copy].map(node => [node, ...node.querySelectorAll('*')].filter(part => !part.ownerSVGElement));
             from.forEach((part, i) => { const css = getComputedStyle(part); for (const name of LOOK) to[i].style.setProperty(name, css.getPropertyValue(name)); });
-            for (const part of [copy, ...copy.querySelectorAll('*')]) for (const { name } of [...part.attributes]) if (/^(id|href|name|for|role|tabindex|aria-.*)$/.test(name) && !part.ownerSVGElement) part.removeAttribute(name);
-            for (const part of copy.querySelectorAll('input')) part.remove();
+            // A copy is a picture: no control, no element of the set, no scene of the engine, and nothing that these have put into the item.
+            for (const part of copy.querySelectorAll('input, .wing-own, .motion-layer')) part.remove();
+            for (const part of [copy, ...copy.querySelectorAll('*')]) {
+                part.classList.remove('is-ui', 'is-motion', 'is-waiting');
+                for (const { name } of [...part.attributes]) if (/^(id|href|name|for|role|tabindex|data-ui|data-motion|aria-.*)$/.test(name) && !part.ownerSVGElement) part.removeAttribute(name);
+            }
             return copy;
         });
         copies.replaceChildren(...all);
