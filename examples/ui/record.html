@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Record player · Wingbeat UI</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="stylesheet" href="../../dist/motion.css">
+    <link rel="stylesheet" href="../../dist/ui/ui.css">
+    <link rel="stylesheet" href="stage.css">
+    <script type="module" src="../../dist/ui/ui.js"></script>
+    <style>
+        :root {
+            --page: light-dark(#f4efe6, #14110f); --ink: light-dark(#2b211a, #f1e9df); --soft: light-dark(#6d5d50, #b3a598); --line: light-dark(#dccfbd, #3a312a);
+            --ui-ink: light-dark(#2b211a, #f1e9df); --ui-dim: light-dark(#6d5d50, #b3a598); --ui-line: light-dark(#957f6b, #7d6d5f); --ui-body: light-dark(#fffaf2, #241d18); --ui-accent: light-dark(#c03a1e, #ff8462);
+        }
+        main { max-width: 52rem }
+        #player { position: relative; margin: 1.5rem 0 0; container-type: inline-size }
+        #deck {
+            display: block; inline-size: 100%; block-size: auto;
+            --d-ground: var(--page); --d-shade: light-dark(#0006, #000c); --d-edge: light-dark(#fff8, #ffffff21); --d-side: light-dark(#a9774a, #2a1a11);
+            --d-wood-1: light-dark(#ebc897, #6b4630); --d-wood-2: light-dark(#dfb57e, #553524); --d-wood-3: light-dark(#cd9d66, #3f261a); --d-grain: light-dark(#a06a38, #2a160d);
+            --d-steel-1: light-dark(#ffffff, #dfe3e4); --d-steel-2: light-dark(#d3d8d9, #a3abae); --d-steel-3: light-dark(#8f989b, #596165); --d-dot: light-dark(#4b5356, #2b3134); --d-black: #17191b;
+            --d-label: #e2603f; --d-sun: #ffd9a0; --d-sea: #23505c; --d-print: #2a1410;
+        }
+        /* The start button of the deck is an ordinary button over the picture. */
+        #player > [data-ui="play"] { position: absolute; inset: 82.5% auto auto 87.5%; translate: -50% -50%; --ui-size: max(44px, 9.6cqi); --ui-cap: light-dark(#2b211a, #f1e9df); --ui-on-cap: light-dark(#fffaf2, #2b211a) }
+        #player > [data-ui="play"]:active { translate: -50% calc(-50% + 1px) }
+        #song-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin: 1.25rem 0 .5rem }
+        #song-line h2 { flex: 1; margin: 0; font-size: 1.35rem; letter-spacing: -.01em }
+        #song-line output { color: var(--soft); font-variant-numeric: tabular-nums }
+        #song-line p { flex-basis: 100%; margin: 0 }
+    </style>
+</head>
+<body>
+<main>
+    <nav><a href="./">Wingbeat UI</a> <span class="row"><button id="night" aria-pressed="false">Night</button> <button data-motion-toggle aria-pressed="false">Pause</button></span></nav>
+    <h1>Record player</h1>
+    <p>A scene of the engine beside two elements in CSS: the play button and the waveform. Press the button on the deck. The disc comes up to speed while the arm swings over, and when the needle is down, the music starts. Nothing here is downloaded: a script on the page plays the song into a file.</p>
+    <div id="player">
+<svg data-motion viewBox="0 0 720 548" role="img" aria-label="A record player from above: a wooden deck, a black record with a coral label, an arm of steel" id="deck">
+<defs>
+<linearGradient id="r-wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--d-wood-1)"/><stop offset=".55" stop-color="var(--d-wood-2)"/><stop offset="1" stop-color="var(--d-wood-3)"/></linearGradient>
+<linearGradient id="r-rim" x1=".15" y1=".08" x2=".85" y2=".92"><stop offset="0" stop-color="var(--d-steel-1)"/><stop offset=".45" stop-color="var(--d-steel-2)"/><stop offset="1" stop-color="var(--d-steel-3)"/></linearGradient>
+<linearGradient id="r-lip" x1=".15" y1=".08" x2=".85" y2=".92"><stop offset="0" stop-color="var(--d-steel-3)"/><stop offset="1" stop-color="var(--d-steel-1)"/></linearGradient>
+<radialGradient id="r-vinyl"><stop offset=".3" stop-color="#1d2023"/><stop offset=".8" stop-color="#121416"/><stop offset="1" stop-color="#0b0c0e"/></radialGradient>
+<radialGradient id="r-cap" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="var(--d-steel-1)"/><stop offset=".6" stop-color="var(--d-steel-2)"/><stop offset="1" stop-color="var(--d-steel-3)"/></radialGradient>
+<linearGradient id="r-weight" x1="0" x2="1"><stop offset="0" stop-color="#4a5156"/><stop offset=".3" stop-color="#2b3034"/><stop offset="1" stop-color="#121517"/></linearGradient>
+<linearGradient id="r-shell" x1="0" x2="1"><stop offset="0" stop-color="#3c4348"/><stop offset=".4" stop-color="#23282b"/><stop offset="1" stop-color="#101315"/></linearGradient>
+<radialGradient id="r-glow"><stop offset="0" stop-color="#ffb066" stop-opacity=".95"/><stop offset=".35" stop-color="#ff8a3d" stop-opacity=".4"/><stop offset="1" stop-color="#ff7a2d" stop-opacity="0"/></radialGradient>
+<clipPath id="r-top"><rect x="20" y="14" width="680" height="504" rx="30"/></clipPath>
+<clipPath id="r-ring"><path clip-rule="evenodd" d="M66 268a226 226 0 1 0 452 0a226 226 0 1 0 -452 0zM86 268a206 206 0 1 0 412 0a206 206 0 1 0 -412 0z"/></clipPath>
+<filter id="r-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>
+<filter id="r-near" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter>
+<filter id="r-arm" x="-60%" y="-10%" width="220%" height="120%"><feGaussianBlur stdDeviation="2.6"/></filter>
+</defs>
+<rect width="720" height="548" fill="var(--d-ground)"/>
+<rect x="26" y="30" width="668" height="498" rx="30" fill="var(--d-shade)" filter="url(#r-soft)"/>
+<rect x="20" y="20" width="680" height="508" rx="30" fill="var(--d-side)"/>
+<rect x="20" y="14" width="680" height="504" rx="30" fill="url(#r-wood)"/>
+<g clip-path="url(#r-top)" fill="none" stroke="var(--d-grain)"><path d="M20 27.59L54 29.63 88 30.2 122 29.38 156 27.97 190 26.97 224 26.9 258 27.5 292 27.91 326 27.29 360 25.48 394 23.09 428 21.25 462 20.88 496 22.15 530 24.37 564 26.41 598 27.43 632 27.32 666 26.74 700 26.61" stroke-width="2.13" stroke-opacity="0.24"/><path d="M20 41.3L54 41.17 88 40.1 122 39.04 156 38.77 190 39.34 224 40.06 258 40.01 292 38.64 326 36.27 360 33.89 394 32.6 428 32.98 462 34.71 496 36.79 530 38.2 564 38.49 598 38.03 632 37.72 666 38.29 700 39.8" stroke-width="1.56" stroke-opacity="0.33"/><path d="M20 51.47L54 50.49 88 50.05 122 50.51 156 51.46 190 51.96 224 51.23 258 49.17 292 46.54 326 44.5 360 43.94 394 44.95 428 46.81 462 48.43 496 49.09 530 48.83 564 48.37 598 48.61 632 49.93 666 51.9 700 53.51" stroke-width="1.62" stroke-opacity="0.42"/><path d="M20 61.66L54 61.96 88 63.01 122 64 156 63.98 190 62.49 224 59.95 258 57.4 292 55.97 326 56.15 360 57.55 394 59.19 428 60.13 462 60.09 496 59.56 530 59.45 564 60.41 598 62.37 632 64.48 666 65.63 700 65.15" stroke-width="1.44" stroke-opacity="0.37"/><path d="M20 74.56L54 75.91 88 76.6 122 75.87 156 73.72 190 71 224 68.87 258 68.18 292 68.94 326 70.39 360 71.51 394 71.71 428 71.17 462 70.72 496 71.21 530 72.92 564 75.26 598 77.16 632 77.64 666 76.46 700 74.24" stroke-width="0.71" stroke-opacity="0.27"/><path d="M20 86.8L54 86.91 88 85.43 122 82.86 156 80.31 190 78.84 224 78.86 258 79.93 292 81.08 326 81.49 360 81.02 394 80.3 428 80.27 462 81.5 496 83.8 530 86.2 564 87.58 598 87.31 632 85.63 666 83.49 700 81.96" stroke-width="1.48" stroke-opacity="0.14"/><path d="M20 97.21L54 95.12 88 92.45 122 90.38 156 89.66 190 90.22 224 91.25 258 91.82 292 91.48 326 90.59 360 90.03 394 90.65 428 92.6 462 95.21 496 97.32 530 97.99 564 97.06 598 95.18 632 93.46 666 92.66 700 92.85" stroke-width="0.99" stroke-opacity="0.49"/><path d="M20 105.41L54 102.99 88 101.61 122 101.58 156 102.36 190 103.02 224 102.86 258 101.91 292 100.91 326 100.83 360 102.2 394 104.68 428 107.26 462 108.8 496 108.73 530 107.36 564 105.65 598 104.57 632 104.5 666 105 700 105.2" stroke-width="0.63" stroke-opacity="0.33"/><path d="M20 113.86L54 113.23 88 113.66 122 114.32 156 114.36 190 113.47 224 112.15 258 111.4 292 112.02 326 114.07 360 116.79 394 119 428 119.81 462 119.12 496 117.64 530 116.41 564 116.08 598 116.54 632 117.03 666 116.65 700 115.07" stroke-width="1.45" stroke-opacity="0.38"/><path d="M20 122.87L54 123.44 88 123.67 122 122.95 156 121.49 190 120.16 224 119.95 258 121.32 292 123.84 326 126.45 360 128.03 394 128.11 428 127.06 462 125.82 496 125.28 530 125.64 564 126.34 598 126.47 632 125.36 666 123.15 700 120.74" stroke-width="2.1" stroke-opacity="0.48"/><path d="M20 133.74L54 133.29 88 131.87 122 130.14 156 129.13 190 129.64 224 131.65 258 134.32 292 136.49 326 137.33 360 136.84 394 135.77 428 135.07 462 135.28 496 136.11 530 136.71 564 136.21 598 134.37 632 131.8 666 129.62 700 128.84" stroke-width="0.8" stroke-opacity="0.45"/><path d="M20 143.32L54 141.39 88 139.72 122 139.31 156 140.56 190 142.97 224 145.45 258 146.95 292 147.09 326 146.31 360 145.55 394 145.58 428 146.43 462 147.43 496 147.59 530 146.35 564 143.93 598 141.33 632 139.69 666 139.65 700 140.98" stroke-width="0.64" stroke-opacity="0.24"/><path d="M20 151.55L54 150.27 88 150.6 122 152.45 156 154.93 190 156.91 224 157.66 258 157.28 292 156.57 326 156.41 360 157.17 394 158.43 428 159.24 462 158.74 496 156.79 530 154.08 564 151.79 598 150.87 632 151.48 666 152.98 700 154.32" stroke-width="0.76" stroke-opacity="0.49"/><path d="M20 161.4L54 162.45 88 164.63 122 166.83 156 168.11 190 168.19 224 167.6 258 167.28 292 167.86 326 169.23 360 170.57 394 170.87 428 169.62 462 167.15 496 164.5 530 162.8 564 162.61 598 163.63 632 164.94 666 165.63 700 165.39" stroke-width="1.56" stroke-opacity="0.47"/><path d="M20 171.42L54 173.58 88 175.22 122 175.75 156 175.38 190 174.94 224 175.26 258 176.56 292 178.26 326 179.33 360 178.94 394 177.02 428 174.34 462 172.08 496 171.11 530 171.53 564 172.62 598 173.43 632 173.36 666 172.6 700 171.98" stroke-width="0.73" stroke-opacity="0.34"/><path d="M20 187L54 187.92 88 187.82 122 187.33 156 187.35 190 188.42 224 190.27 258 191.97 292 192.48 326 191.34 360 188.96 394 186.42 428 184.8 462 184.56 496 185.31 530 186.13 564 186.22 598 185.45 632 184.47 666 184.24 700 185.39" stroke-width="0.92" stroke-opacity="0.2"/><path d="M20 199.97L54 199.49 88 199.22 122 199.93 156 201.69 190 203.8 224 205.15 258 204.94 292 203.16 326 200.66 360 198.58 394 197.7 428 198.02 462 198.77 496 199.03 530 198.35 564 197.08 598 196.19 632 196.59 666 198.48 700 201.22" stroke-width="0.61" stroke-opacity="0.27"/><path d="M20 206.39L54 206.65 88 208.11 122 210.36 156 212.38 190 213.11 224 212.17 258 210.01 292 207.73 326 206.33 360 206.15 394 206.73 428 207.14 462 206.68 496 205.37 530 203.96 564 203.47 598 204.54 632 206.95 666 209.71 700 211.61" stroke-width="1.39" stroke-opacity="0.49"/><path d="M20 218.19L54 220.3 88 222.73 122 224.33 156 224.32 190 222.79 224 220.59 258 218.83 292 218.18 326 218.5 360 218.99 394 218.79 428 217.61 462 215.92 496 214.72 530 214.85 564 216.5 598 219.05 632 221.42 666 222.65 700 222.48" stroke-width="0.65" stroke-opacity="0.28"/><path d="M20 230.66L54 232.92 88 233.86 122 233.14 156 231.3 190 229.4 224 228.35 258 228.36 292 228.86 326 228.94 360 228 394 226.23 428 224.51 462 223.85 496 224.75 530 226.84 564 229.13 598 230.66 632 231.05 666 230.56 700 229.94" stroke-width="0.84" stroke-opacity="0.29"/><path d="M20 244.17L54 244.36 88 243.11 122 241.32 156 240 190 239.69 224 240.13 258 240.46 292 239.88 326 238.23 360 236.15 394 234.73 428 234.81 462 236.41 496 238.71 530 240.47 564 240.95 598 240.36 632 239.63 666 239.66 700 240.67" stroke-width="1.11" stroke-opacity="0.37"/><path d="M20 253.76L54 252.29 88 250.87 122 250.28 156 250.59 190 251.13 224 250.97 258 249.64 292 247.46 326 245.42 360 244.57 394 245.41 428 247.5 462 249.72 496 250.9 530 250.52 564 249.14 598 248.08 632 248.49 666 250.34 700 252.48" stroke-width="2.08" stroke-opacity="0.3"/><path d="M20 265.26L54 264.46 88 264.61 122 265.27 156 265.56 190 264.71 224 262.7 258 260.28 292 258.61 326 258.5 360 259.96 394 262.17 428 263.98 462 264.53 496 263.67 530 261.99 564 260.62 598 260.71 632 262.5 666 264.86 700 266.11" stroke-width="1.33" stroke-opacity="0.37"/><path d="M20 273.61L54 274.32 88 275 122 274.74 156 273.15 190 270.66 224 268.36 258 267.32 292 267.93 326 269.76 360 271.73 394 272.9 428 272.91 462 272.1 496 271.09 530 270.32 564 270.02 598 270.4 632 271.36 666 272.08 700 271.75" stroke-width="1.06" stroke-opacity="0.4"/><path d="M20 287.97L54 288.33 88 287.35 122 285.1 156 282.47 190 280.61 224 280.31 258 281.49 292 283.34 326 284.78 360 285.2 394 284.8 428 284.29 462 284.28 496 284.56 530 284.24 564 282.77 598 280.8 632 279.57 666 279.51 700 280.14" stroke-width="0.88" stroke-opacity="0.4"/><path d="M20 295.7L54 293.98 88 291.34 122 288.91 156 287.71 190 288.12 224 289.58 258 291.1 292 291.82 326 291.61 360 291.06 394 291.09 428 292.13 462 293.67 496 294.21 530 292.28 564 287.96 598 283.47 632 281.52 666 282.85 700 285.99" stroke-width="1.22" stroke-opacity="0.26"/><path d="M20 304.16L54 301.46 88 299.53 122 299.09 156 300 190 301.4 224 302.32 258 302.3 292 301.68 326 301.34 360 302.05 394 303.92 428 306.11 462 307.12 496 305.36 530 300.25 564 293.35 598 288.24 632 287.93 666 291.99 700 297.14" stroke-width="0.88" stroke-opacity="0.44"/><path d="M20 314.14L54 312.91 88 313.14 122 314.25 156 315.26 190 315.45 224 314.82 258 314.13 292 314.28 326 315.76 360 318.17 394 320.45 428 321.35 462 319.88 496 315.55 530 308.71 564 301.4 598 297.19 632 298.43 666 303.66 700 308.89" stroke-width="0.62" stroke-opacity="0.45"/><path d="M20 319.98L54 320.66 88 321.62 122 321.98 156 321.44 190 320.49 224 320.07 258 320.93 292 323.07 326 325.7 360 327.64 394 328 428 326.59 462 323.67 496 319.32 530 313.48 564 307.2 598 303.19 632 303.7 666 307.78 700 312.29" stroke-width="0.9" stroke-opacity="0.18"/><path d="M20 332.16L54 332.66 88 332.27 122 331.19 156 330.24 190 330.38 224 331.99 258 334.58 292 337.07 326 338.37 360 338.06 394 336.54 428 334.61 462 332.57 496 329.54 530 324.13 564 316.73 598 310.67 632 309.6 666 313.71 700 319.99" stroke-width="2.39" stroke-opacity="0.21"/><path d="M20 346.05L54 344.97 88 343.63 122 343.03 156 343.9 190 346.14 224 348.86 258 350.88 292 351.44 326 350.58 360 349.12 394 348 428 347.55 462 346.83 496 343.8 530 336.73 564 326.84 598 319.05 632 318.28 666 324.67 700 333.93" stroke-width="0.64" stroke-opacity="0.3"/><path d="M20 354.48L54 353.23 88 353.25 122 354.85 156 357.46 190 359.96 224 361.31 258 361.17 292 360.06 326 358.95 360 358.64 394 359.24 428 360.29 462 361.54 496 363.67 530 367.89 564 373.75 598 378.01 632 377.37 666 372.3 700 366.34" stroke-width="0.63" stroke-opacity="0.49"/><path d="M20 364.79L54 365.56 88 367.74 122 370.39 156 372.37 190 372.96 224 372.33 258 371.31 292 370.82 326 371.23 360 372.15 394 372.7 428 372.31 462 371.52 496 372.26 530 376.57 564 383.95 598 390.32 632 391.2 666 386.29 700 379.19" stroke-width="2.03" stroke-opacity="0.47"/><path d="M20 376.9L54 379.38 88 381.74 122 383 156 382.94 190 382.13 224 381.52 258 381.77 292 382.77 326 383.73 360 383.71 394 382.28 428 380.06 462 378.68 496 380.36 530 386.38 564 395.11 598 401.68 632 401.74 666 395.68 700 387.99" stroke-width="1.64" stroke-opacity="0.23"/><path d="M20 386.33L54 388.1 88 388.62 122 388.13 156 387.5 190 387.55 224 388.51 258 389.82 292 390.48 326 389.74 360 387.6 394 384.93 428 383.11 462 383.52 496 387.19 530 394.12 564 402.09 598 406.9 632 405.53 666 399.43 700 393.21" stroke-width="0.71" stroke-opacity="0.15"/><path d="M20 398.47L54 398.37 88 397.79 122 397.64 156 398.45 190 399.94 224 401.21 258 401.3 292 399.81 326 397.23 360 394.68 394 393.27 428 393.56 462 395.59 496 399.26 530 404.38 564 409.79 598 413.01 632 412.23 666 408.6 700 405.13" stroke-width="1.28" stroke-opacity="0.21"/><path d="M20 411.74L54 411.41 88 411.95 122 413.44 156 415.16 190 416.07 224 415.42 258 413.31 292 410.63 326 408.56 360 407.85 394 408.46 428 409.73 462 411.05 496 412.63 530 415.29 564 419.16 598 422.73 632 424.11 666 423.03 700 420.79" stroke-width="1.03" stroke-opacity="0.4"/><path d="M20 419.18L54 420.47 88 422.43 122 424.03 156 424.31 190 422.93 224 420.47 258 418.04 292 416.65 326 416.62 360 417.44 394 418.17 428 418.22 462 417.89 496 418.46 530 421.29 564 426.28 598 431.19 632 433.29 666 431.79 700 428.14" stroke-width="2" stroke-opacity="0.21"/><path d="M20 432.52L54 434.62 88 435.78 122 435.31 156 433.37 190 430.89 224 429 258 428.36 292 428.8 326 429.5 360 429.58 394 428.77 428 427.61 462 427.3 496 429.05 530 433.21 564 438.56 598 442.53 632 442.98 666 440.07 700 435.96" stroke-width="2.04" stroke-opacity="0.17"/><path d="M20 446.51L54 447.01 88 445.83 122 443.61 156 441.46 190 440.29 224 440.3 258 440.89 292 441.15 326 440.48 360 439.08 394 437.8 428 437.69 462 439.36 496 442.66 530 446.73 564 450.14 598 451.42 632 450.1 666 447.3 700 444.91" stroke-width="0.6" stroke-opacity="0.49"/><path d="M20 457.97L54 456.29 88 454.13 122 452.58 156 452.15 190 452.56 224 452.96 258 452.55 292 451.18 326 449.48 360 448.51 394 449.05 428 451.13 462 454.01 496 456.69 530 458.48 564 459.16 598 458.85 632 457.95 666 457.11 700 456.73" stroke-width="2.13" stroke-opacity="0.13"/><path d="M20 467.28L54 465.53 88 464.71 122 464.88 156 465.36 190 465.26 224 464.09 258 462.21 292 460.57 326 460.19 360 461.47 394 463.91 428 466.44 462 468.06 496 468.49 530 468.27 564 468.19 598 468.65 632 469.37 666 469.73 700 469.16" stroke-width="0.66" stroke-opacity="0.51"/><path d="M20 474.34L54 474.24 88 474.74 122 474.95 156 474.14 190 472.3 224 470.21 258 468.97 292 469.33 326 471.2 360 473.71 394 475.71 428 476.49 462 476.18 496 475.63 530 475.81 564 477 598 478.54 632 479.26 666 478.35 700 475.92" stroke-width="1.43" stroke-opacity="0.23"/><path d="M20 483.99L54 484.48 88 484.12 122 482.56 156 480.28 190 478.34 224 477.73 258 478.81 292 481.02 326 483.26 360 484.56 394 484.64 428 484.06 462 483.75 496 484.41 530 485.97 564 487.58 598 488.07 632 486.77 666 484.04 700 481.09" stroke-width="0.68" stroke-opacity="0.35"/><path d="M20 494.8L54 493.72 88 491.53 122 489.13 156 487.64 190 487.79 224 489.42 258 491.62 292 493.29 326 493.84 360 493.48 394 493.02 428 493.31 462 494.59 496 496.33 530 497.51 564 497.27 598 495.46 632 492.74 666 490.33 700 489.2" stroke-width="1.67" stroke-opacity="0.4"/><path d="M20 507.08L54 504.51 88 502.33 122 501.53 156 502.37 190 504.26 224 506.11 258 507.06 292 506.97 326 506.48 360 506.48 394 507.51 428 509.32 462 510.99 496 511.5 530 510.41 564 508.09 598 505.59 632 503.95 666 503.65 700 504.36" stroke-width="1.05" stroke-opacity="0.13"/></g>
+<rect x="21" y="15" width="678" height="502" rx="29" fill="none" stroke="var(--d-edge)" stroke-width="2"/>
+<circle cx="297" cy="279" r="229" fill="#000" opacity=".38" filter="url(#r-soft)"/>
+<circle cx="293" cy="270" r="231" fill="#000" opacity=".34" filter="url(#r-near)"/>
+<circle cx="292" cy="268" r="227" fill="url(#r-lip)"/><circle cx="292" cy="268" r="225.5" fill="url(#r-rim)"/>
+<g data-move="keys" data-lead="lamp" data-keys="0 alpha:0; 100 alpha:1"><g clip-path="url(#r-ring)"><circle cx="132.19" cy="427.81" r="86" fill="url(#r-glow)"/></g></g>
+<g data-move="keys" data-lead="dots loop" data-origin="292 268" data-keys="0 turn:0; 100 turn:360"><path d="M508.5 268h0M507.89 284.18h0M506.08 300.27h0M503.07 316.18h0M498.88 331.81h0M493.53 347.1h0M487.06 361.94h0M479.49 376.25h0M470.88 389.96h0M461.27 402.99h0M450.71 415.26h0M439.26 426.71h0M426.99 437.27h0M413.96 446.88h0M400.25 455.49h0M385.94 463.06h0M371.1 469.53h0M355.81 474.88h0M340.18 479.07h0M324.27 482.08h0M308.18 483.89h0M292 484.5h0M275.82 483.89h0M259.73 482.08h0M243.82 479.07h0M228.19 474.88h0M212.9 469.53h0M198.06 463.06h0M183.75 455.49h0M170.04 446.88h0M157.01 437.27h0M144.74 426.71h0M133.29 415.26h0M122.73 402.99h0M113.12 389.96h0M104.51 376.25h0M96.94 361.94h0M90.47 347.1h0M85.12 331.81h0M80.93 316.18h0M77.92 300.27h0M76.11 284.18h0M75.5 268h0M76.11 251.82h0M77.92 235.73h0M80.93 219.82h0M85.12 204.19h0M90.47 188.9h0M96.94 174.06h0M104.51 159.75h0M113.12 146.04h0M122.73 133.01h0M133.29 120.74h0M144.74 109.29h0M157.01 98.73h0M170.04 89.12h0M183.75 80.51h0M198.06 72.94h0M212.9 66.47h0M228.19 61.12h0M243.82 56.93h0M259.73 53.92h0M275.82 52.11h0M292 51.5h0M308.18 52.11h0M324.27 53.92h0M340.18 56.93h0M355.81 61.12h0M371.1 66.47h0M385.94 72.94h0M400.25 80.51h0M413.96 89.12h0M426.99 98.73h0M439.26 109.29h0M450.71 120.74h0M461.27 133.01h0M470.88 146.04h0M479.49 159.75h0M487.06 174.06h0M493.53 188.9h0M498.88 204.19h0M503.07 219.82h0M506.08 235.73h0M507.89 251.82h0" fill="none" stroke="var(--d-dot)" stroke-width="5.2" stroke-linecap="round"/></g>
+<circle cx="294" cy="272" r="205" fill="#000" opacity=".55" filter="url(#r-near)"/>
+<circle cx="292" cy="268" r="204" fill="url(#r-vinyl)"/>
+<g fill="none" stroke="#fff" stroke-width="1"><circle cx="292" cy="268" r="84" stroke-opacity="0.03"/><circle cx="292" cy="268" r="86.3" stroke-opacity="0.12"/><circle cx="292" cy="268" r="88.6" stroke-opacity="0.03"/><circle cx="292" cy="268" r="90.9" stroke-opacity="0.08"/><circle cx="292" cy="268" r="93.2" stroke-opacity="0.11"/><circle cx="292" cy="268" r="95.5" stroke-opacity="0.03"/><circle cx="292" cy="268" r="97.8" stroke-opacity="0.11"/><circle cx="292" cy="268" r="100.1" stroke-opacity="0.11"/><circle cx="292" cy="268" r="102.4" stroke-opacity="0.13"/><circle cx="292" cy="268" r="111.6" stroke-opacity="0.12"/><circle cx="292" cy="268" r="113.9" stroke-opacity="0.1"/><circle cx="292" cy="268" r="116.2" stroke-opacity="0.05"/><circle cx="292" cy="268" r="118.5" stroke-opacity="0.04"/><circle cx="292" cy="268" r="120.8" stroke-opacity="0.09"/><circle cx="292" cy="268" r="123.1" stroke-opacity="0.11"/><circle cx="292" cy="268" r="125.4" stroke-opacity="0.05"/><circle cx="292" cy="268" r="127.7" stroke-opacity="0.04"/><circle cx="292" cy="268" r="136.9" stroke-opacity="0.05"/><circle cx="292" cy="268" r="139.2" stroke-opacity="0.11"/><circle cx="292" cy="268" r="141.5" stroke-opacity="0.07"/><circle cx="292" cy="268" r="143.8" stroke-opacity="0.05"/><circle cx="292" cy="268" r="146.1" stroke-opacity="0.08"/><circle cx="292" cy="268" r="148.4" stroke-opacity="0.09"/><circle cx="292" cy="268" r="150.7" stroke-opacity="0.05"/><circle cx="292" cy="268" r="153" stroke-opacity="0.09"/><circle cx="292" cy="268" r="155.3" stroke-opacity="0.06"/><circle cx="292" cy="268" r="157.6" stroke-opacity="0.04"/><circle cx="292" cy="268" r="159.9" stroke-opacity="0.05"/><circle cx="292" cy="268" r="162.2" stroke-opacity="0.13"/><circle cx="292" cy="268" r="169.1" stroke-opacity="0.13"/><circle cx="292" cy="268" r="171.4" stroke-opacity="0.08"/><circle cx="292" cy="268" r="173.7" stroke-opacity="0.11"/><circle cx="292" cy="268" r="176" stroke-opacity="0.12"/><circle cx="292" cy="268" r="178.3" stroke-opacity="0.04"/><circle cx="292" cy="268" r="180.6" stroke-opacity="0.08"/><circle cx="292" cy="268" r="182.9" stroke-opacity="0.03"/><circle cx="292" cy="268" r="185.2" stroke-opacity="0.06"/><circle cx="292" cy="268" r="187.5" stroke-opacity="0.07"/><circle cx="292" cy="268" r="189.8" stroke-opacity="0.1"/><circle cx="292" cy="268" r="192.1" stroke-opacity="0.12"/><circle cx="292" cy="268" r="194.4" stroke-opacity="0.06"/><circle cx="292" cy="268" r="196.7" stroke-opacity="0.04"/></g>
+<g fill="#fff" fill-opacity=".021"><path d="M292 268L105.03 196.98A200 200 0 0 1 268.32 69.41z"/><path d="M292 268L109.63 185.9A200 200 0 0 1 256.45 71.18z"/><path d="M292 268L113.46 177.87A200 200 0 0 1 247.74 72.96z"/><path d="M292 268L117.21 170.8A200 200 0 0 1 239.97 74.89z"/><path d="M292 268L120.96 164.33A200 200 0 0 1 232.79 76.97z"/><path d="M292 268L124.76 158.32A200 200 0 0 1 226.04 79.19z"/><path d="M292 268L128.6 152.68A200 200 0 0 1 219.63 81.55z"/><path d="M292 268L132.49 147.34A200 200 0 0 1 213.52 84.04z"/><path d="M292 268L136.45 142.29A200 200 0 0 1 207.66 86.66z"/><path d="M292 268L140.46 137.48A200 200 0 0 1 202.02 89.38z"/><path d="M292 268L144.52 132.91A200 200 0 0 1 196.6 92.22z"/><path d="M292 268L148.64 128.55A200 200 0 0 1 191.37 95.16z"/><path d="M292 268L152.81 124.39A200 200 0 0 1 186.33 98.2z"/><path d="M292 268L157.02 120.42A200 200 0 0 1 181.45 101.33z"/><path d="M292 268L161.29 116.63A200 200 0 0 1 176.74 104.55z"/><path d="M292 268L478.97 339.02A200 200 0 0 1 315.68 466.59z"/><path d="M292 268L474.37 350.1A200 200 0 0 1 327.55 464.82z"/><path d="M292 268L470.54 358.13A200 200 0 0 1 336.26 463.04z"/><path d="M292 268L466.79 365.2A200 200 0 0 1 344.03 461.11z"/><path d="M292 268L463.04 371.67A200 200 0 0 1 351.21 459.03z"/><path d="M292 268L459.24 377.68A200 200 0 0 1 357.96 456.81z"/><path d="M292 268L455.4 383.32A200 200 0 0 1 364.37 454.45z"/><path d="M292 268L451.51 388.66A200 200 0 0 1 370.48 451.96z"/><path d="M292 268L447.55 393.71A200 200 0 0 1 376.34 449.34z"/><path d="M292 268L443.54 398.52A200 200 0 0 1 381.98 446.62z"/><path d="M292 268L439.48 403.09A200 200 0 0 1 387.4 443.78z"/><path d="M292 268L435.36 407.45A200 200 0 0 1 392.63 440.84z"/><path d="M292 268L431.19 411.61A200 200 0 0 1 397.67 437.8z"/><path d="M292 268L426.98 415.58A200 200 0 0 1 402.55 434.67z"/><path d="M292 268L422.71 419.37A200 200 0 0 1 407.26 431.45z"/><path d="M292 268L339.71 73.77A200 200 0 0 1 415.68 110.83z"/><path d="M292 268L346.74 75.64A200 200 0 0 1 409.88 106.43z"/><path d="M292 268L351.9 77.18A200 200 0 0 1 405.49 103.32z"/><path d="M292 268L356.52 78.69A200 200 0 0 1 401.46 100.61z"/><path d="M292 268L360.79 80.2A200 200 0 0 1 397.63 98.17z"/><path d="M292 268L364.82 81.73A200 200 0 0 1 393.95 95.94z"/><path d="M292 268L368.66 83.28A200 200 0 0 1 390.37 93.86z"/><path d="M292 268L372.34 84.85A200 200 0 0 1 386.86 91.93z"/><path d="M292 268L244.29 462.23A200 200 0 0 1 168.32 425.17z"/><path d="M292 268L237.26 460.36A200 200 0 0 1 174.12 429.57z"/><path d="M292 268L232.1 458.82A200 200 0 0 1 178.51 432.68z"/><path d="M292 268L227.48 457.31A200 200 0 0 1 182.54 435.39z"/><path d="M292 268L223.21 455.8A200 200 0 0 1 186.37 437.83z"/><path d="M292 268L219.18 454.27A200 200 0 0 1 190.05 440.06z"/><path d="M292 268L215.34 452.72A200 200 0 0 1 193.63 442.14z"/><path d="M292 268L211.66 451.15A200 200 0 0 1 197.14 444.07z"/></g>
+<g fill="none" stroke="#000" stroke-opacity=".5" stroke-width="2.6"><circle cx="292" cy="268" r="166"/><circle cx="292" cy="268" r="132"/><circle cx="292" cy="268" r="107"/><circle cx="292" cy="268" r="79" stroke-width="7" stroke-opacity=".3"/></g>
+<circle cx="292" cy="268" r="203.2" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="1.2"/>
+<g data-move="keys" data-lead="disc loop" data-origin="292 268" data-keys="0 turn:0; 100 turn:360">
+<circle cx="292" cy="268" r="71" fill="var(--d-label)"/>
+<clipPath id="r-label"><circle cx="292" cy="268" r="66"/></clipPath>
+<g clip-path="url(#r-label)">
+<circle cx="292" cy="277" r="30" fill="var(--d-sun)"/>
+<path d="M212 280H372V348H212z" fill="var(--d-sea)"/>
+<path d="M230 292q8 -5 16 0t16 0 16 0 16 0 16 0 16 0 16 0 16 0M238 304q8 -5 16 0t16 0 16 0 16 0 16 0 16 0 16 0M252 316q8 -5 16 0t16 0 16 0 16 0 16 0" fill="none" stroke="var(--d-label)" stroke-width="2.4" stroke-linecap="round"/>
+</g>
+<path d="M251 256c7 -8 15 -8 20 1c4 -9 12 -12 20 -8c-7 1 -12 6 -18 13l-3 1c-5 -5 -11 -8 -19 -7z" fill="var(--d-print)"/>
+<path id="x-arc" d="M239 268A53 53 0 0 1 345 268" fill="none"/>
+<text font-size="12.5" font-weight="700" letter-spacing="2.2" fill="var(--d-print)" text-anchor="middle"><textPath href="#x-arc" startOffset="50%">LOW WATER</textPath></text>
+<circle cx="292" cy="268" r="68.5" fill="none" stroke="var(--d-print)" stroke-opacity=".55" stroke-width="1"/>
+</g>
+<g fill="#fff" fill-opacity=".024"><path d="M292 268L225.63 242.79A71 71 0 0 1 283.59 197.5z"/><path d="M292 268L228.17 236.91A71 71 0 0 1 277.27 198.54z"/><path d="M292 268L230.39 232.71A71 71 0 0 1 272.66 199.68z"/><path d="M292 268L232.63 229.06A71 71 0 0 1 268.58 200.97z"/><path d="M292 268L234.91 225.79A71 71 0 0 1 264.85 202.4z"/><path d="M292 268L237.25 222.79A71 71 0 0 1 261.38 203.94z"/><path d="M292 268L239.64 220.04A71 71 0 0 1 258.13 205.6z"/><path d="M292 268L242.09 217.5A71 71 0 0 1 255.08 207.36z"/><path d="M292 268L244.59 215.15A71 71 0 0 1 252.19 209.21z"/><path d="M292 268L358.37 293.21A71 71 0 0 1 300.41 338.5z"/><path d="M292 268L355.83 299.09A71 71 0 0 1 306.73 337.46z"/><path d="M292 268L353.61 303.29A71 71 0 0 1 311.34 336.32z"/><path d="M292 268L351.37 306.94A71 71 0 0 1 315.42 335.03z"/><path d="M292 268L349.09 310.21A71 71 0 0 1 319.15 333.6z"/><path d="M292 268L346.75 313.21A71 71 0 0 1 322.62 332.06z"/><path d="M292 268L344.36 315.96A71 71 0 0 1 325.87 330.4z"/><path d="M292 268L341.91 318.5A71 71 0 0 1 328.92 328.64z"/><path d="M292 268L339.41 320.85A71 71 0 0 1 331.81 326.79z"/><path d="M292 268L308.94 199.05A71 71 0 0 1 335.91 212.2z"/><path d="M292 268L312.56 200.04A71 71 0 0 1 332.89 209.96z"/><path d="M292 268L315.21 200.9A71 71 0 0 1 330.58 208.4z"/><path d="M292 268L317.57 201.76A71 71 0 0 1 328.45 207.07z"/><path d="M292 268L319.74 202.64A71 71 0 0 1 326.42 205.9z"/><path d="M292 268L275.06 336.95A71 71 0 0 1 248.09 323.8z"/><path d="M292 268L271.44 335.96A71 71 0 0 1 251.11 326.04z"/><path d="M292 268L268.79 335.1A71 71 0 0 1 253.42 327.6z"/><path d="M292 268L266.43 334.24A71 71 0 0 1 255.55 328.93z"/><path d="M292 268L264.26 333.36A71 71 0 0 1 257.58 330.1z"/></g>
+<circle cx="292" cy="268" r="71.5" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="1.5"/>
+<circle cx="293.5" cy="271" r="6.5" fill="#000" opacity=".35"/><circle cx="292" cy="268" r="6" fill="url(#r-cap)"/><circle cx="290.4" cy="266.2" r="1.7" fill="#fff" opacity=".8"/>
+<g transform="translate(118.76 441.24) rotate(45)"><rect x="-9" y="-13" width="26" height="26" rx="7" fill="#000" opacity=".25" transform="translate(3 0)"/><rect x="-10" y="-14" width="26" height="28" rx="7" fill="url(#r-weight)"/><rect x="-10" y="-8" width="6" height="16" rx="3" fill="#7a3a1c"/></g>
+<g data-move="keys" data-lead="lamp" data-keys="0 alpha:0; 100 alpha:1"><g transform="translate(118.76 441.24) rotate(45)"><rect x="-10" y="-8" width="6" height="16" rx="3" fill="#ffc27a"/></g></g>
+<circle cx="607" cy="141" r="47" fill="#000" opacity=".3" filter="url(#r-near)"/>
+<circle cx="604" cy="134" r="46" fill="url(#r-lip)"/><circle cx="604" cy="134" r="44" fill="url(#r-rim)"/><circle cx="604" cy="134" r="33" fill="#000" opacity=".16"/><circle cx="604" cy="134" r="31.5" fill="url(#r-cap)"/>
+<g transform="translate(604 134) rotate(15.6)"><rect x="-11" y="176" width="26" height="17" rx="6" fill="#000" opacity=".28" filter="url(#r-arm)"/><rect x="-13" y="172" width="26" height="16" rx="6" fill="url(#r-weight)"/><path d="M-5 172h10v16h-10z" fill="#000" opacity=".4"/></g>
+<g data-move="keys" data-lead="lift" data-origin="604 134" data-keys="0 x:3 y:5; 100 x:9 y:15 alpha:.7"><g data-move="keys" data-lead="arm" data-origin="604 134" data-keys="0 turn:0; 100 turn:37.4"><g transform="translate(604 134) rotate(15.6)" filter="url(#r-arm)" opacity=".42"><path d="M0 -58V168C0 214 21 220 20 262" fill="none" stroke="#000" stroke-width="9" stroke-linecap="round"/><path d="M-15 -97h30v44h-30z"/><circle r="21"/><g transform="translate(20 258) rotate(18.4)"><path d="M-11 6h22l-1.5 55h-19z"/></g></g></g></g>
+<g data-move="keys" data-lead="arm" data-origin="604 134" data-keys="0 turn:0; 100 turn:37.4"><g data-move="keys" data-lead="lift" data-origin="604 134" data-keys="0; 100 s:1.018"><g transform="translate(604 134) rotate(15.6)">
+<path d="M0 -58V168C0 214 21 220 20 262" fill="none" stroke="var(--d-steel-3)" stroke-width="9" stroke-linecap="round"/>
+<path d="M0 -58V168C0 214 21 220 20 262" fill="none" stroke="var(--d-steel-2)" stroke-width="6.6" stroke-linecap="round"/>
+<path d="M0 -58V168C0 214 21 220 20 262" fill="none" stroke="var(--d-steel-1)" stroke-width="2.6" stroke-linecap="round" transform="translate(-1.1 0)"/>
+<path d="M-15 -92q0 -5 5 -5h20q5 0 5 5v34q0 5 -5 5h-20q-5 0 -5 -5z" fill="url(#r-weight)"/>
+<path d="M-15 -84H15M-15 -79H15M-15 -74H15" stroke="#000" stroke-opacity=".45" stroke-width="1.2"/><path d="M-15 -64H15" stroke="var(--d-steel-1)" stroke-width="2"/>
+<circle r="21" fill="url(#r-cap)"/><circle r="20.3" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1"/><circle r="8.5" fill="var(--d-black)"/><circle r="8" fill="none" stroke="#fff" stroke-opacity=".25"/>
+<g transform="translate(20 258) rotate(18.4)">
+<path d="M-4.5 -4h9v14h-9z" fill="var(--d-steel-3)"/>
+<path d="M10 12q12 -2 17 7l-4 2q-5 -5 -13 -4z" fill="var(--d-steel-2)"/>
+<path d="M-11 11q0 -5 5 -5h12q5 0 5 5l-1.5 44q-.3 6 -5 6h-9q-4.7 0 -5 -6z" fill="url(#r-shell)"/>
+<path d="M-10.7 14q0 -7 5 -7h11" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.2" stroke-linecap="round"/>
+<path d="M-9.6 44H9.600L9.2 51H-9.200z" fill="var(--d-label)"/>
+</g>
+</g></g></g>
+</svg>
+        <button type="button" data-ui="play" data-for="#song" aria-pressed="false" aria-label="Play" disabled></button>
+    </div>
+    <div id="song-line"><h2>Low Water</h2><output id="time">0:00</output><p>Side A, 33⅓</p></div>
+    <div data-ui="wave" data-for="#song" data-format="time" data-peaks="4" id="wave"><input type="range" value="0" step=".1" aria-label="Position in the song"></div>
+    <audio id="song" preload="auto"></audio>
+</main>
+<script type="module">
+    import { update } from '../../dist/ui/ui.js';
+    // Without the engine the music plays all the same, beside a picture that stands.
+    const { lead, refresh } = await import('../../dist/wingbeat.js').catch(() => ({ lead() {}, refresh() {} }));
+
+    const [player, deck, button, song, wave] = ['#player', '#deck', '[data-ui="play"]', '#song', '#wave'].map(name => document.querySelector(name));
+    const less = matchMedia('(prefers-reduced-motion: reduce)');
+    const still = () => less.matches || document.documentElement.matches('.motion-paused');
+    const wait = ms => new Promise((done) => { setTimeout(done, ms); });
+
+    // ---------- the disc: a speed with some weight, and the angle that comes of it ----------
+    const TURN = 1.8; // seconds, at 33⅓ turns a minute
+    let speed = 0; // 1 = 33⅓
+    let last = 0; // the time of the last frame, 0 = the disc stands
+    let [disc, dots] = [0, 0]; // angles, in turns
+    let down = false; // the needle is on the record
+    function turn(now) {
+        const time = Math.max(0, Math.min(.05, (now - last) / 1000)); // a frame may carry the very time of the click, or one just before it
+        last = now;
+        const to = song.paused || song.ended ? 0 : 1;
+        speed += (to - speed) * (1 - Math.exp(-time * (to ? 4.2 : 3.2)));
+        if (Math.abs(to - speed) < .004) speed = to;
+        disc = (disc + speed * time / TURN) % 1;
+        // The dots under the lamp of the mains: faster and faster, then as if they went back, and at the right speed they stand.
+        dots = (dots + (speed < .5 ? speed : speed - 1) * time / TURN + 1) % 1;
+        if (!still()) lead(deck, { disc, dots }, { time: 0 });
+        if (speed || to) requestAnimationFrame(turn); else last = 0;
+    }
+
+    // ---------- the arm: up, over, down; each step may be cut short by the next command ----------
+    const START = 0.465; // the first groove, on the way of the arm from its rest (0) to the last groove (1)
+    const groove = () => START + (1 - START) * song.currentTime / (song.duration || 1);
+    let order = 0;
+    async function play() {
+        const mine = order += 1;
+        down = false;
+        song.muted = true;
+        song.playbackRate = .1; // it hardly moves on until the needle is there
+        lead(deck, { lift: 1, lamp: 1 }, { time: .15 });
+        if (!last) { last = performance.now(); requestAnimationFrame(turn); }
+        await wait(250); if (mine !== order) return;
+        lead(deck, { arm: groove() }, { time: .5 });
+        await wait(430); if (mine !== order) return;
+        lead(deck, { lift: 0 }, { time: .16 });
+        await wait(120); if (mine !== order) return;
+        down = true;
+        song.playbackRate = 1; // the disc is all but there. Once and not in every frame: many changes in a row stop the player of Safari for good
+        song.muted = false;
+        while (mine === order) { lead(deck, { arm: groove() }, { time: .6 }); await wait(400); }
+    }
+    async function stop() {
+        const mine = order += 1;
+        down = false;
+        lead(deck, { lift: 1, lamp: 0 }, { time: .15 });
+        await wait(song.ended ? 250 : 900); if (mine !== order) return; // a short pause: the arm waits above the groove
+        lead(deck, { arm: 0 }, { time: .6 });
+        await wait(550); if (mine !== order) return;
+        lead(deck, { lift: 0 }, { time: .2 });
+    }
+    song.preservesPitch = false; // Safari cannot stretch a sound as far as .1 and would not find its way back
+    song.addEventListener('play', play);
+    song.addEventListener('pause', stop);
+    song.addEventListener('seeking', () => { if (down) play(); });
+    song.addEventListener('timeupdate', () => { document.querySelector('#time').value = clock(song.currentTime); });
+    const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+    // ---------- the song: played by the browser into a file, faster than one could listen ----------
+    const BEAT = .8;
+    const CHORDS = [[41, 57, 60, 64, 67], [40, 55, 59, 62, 66], [38, 53, 57, 60, 64], [36, 52, 55, 59, 62], [41, 57, 60, 64, 69], [40, 55, 59, 62, 67], [43, 53, 57, 60, 65], [36, 52, 55, 60, 64]]; // MIDI, the bass first
+    const LOUD = [.5, .62, .8, .72, .95, 1, .85, .6]; // it swells like water, bar by bar
+    const TUNE = [[2, 76, 1.5], [3.5, 74, .5], [4, 71, 3], [10, 72, 1], [11, 69, 1], [12, 67, 3], [18, 76, 1], [19, 79, 1], [20, 78, 1.5], [21.5, 74, 2], [24, 77, 1.5], [25.5, 76, .5], [26, 74, 1], [27, 72, 1], [28, 72, 4]]; // beat, note, how many beats
+    async function press() {
+        const RATE = 32000;
+        const long = 32 * BEAT + 2.4;
+        const room = new OfflineAudioContext(1, RATE * long, RATE);
+        const warm = Object.assign(room.createBiquadFilter(), { type: 'lowpass' });
+        warm.frequency.value = 4200;
+        warm.connect(room.destination);
+        /** One tone of an electric piano: the note, an octave that dies sooner, and a short bell at the stroke. */
+        const tone = (note, from, beats, loud) => {
+            const pitch = 440 * 2 ** ((note - 69) / 12);
+            for (const [times, part, fade] of [[1, 1, 1.6], [2, .22, .8], [7.01, .05, .12]]) {
+                const [voice, level] = [room.createOscillator(), room.createGain()];
+                voice.frequency.value = pitch * times;
+                level.gain.setValueAtTime(0, from);
+                level.gain.linearRampToValueAtTime(loud * part, from + .008);
+                level.gain.setTargetAtTime(0, from + .01 + beats * BEAT * .5, fade * .45);
+                voice.connect(level).connect(warm);
+                voice.start(from); voice.stop(Math.min(long, from + beats * BEAT * .5 + fade * 3));
+            }
+        };
+        CHORDS.forEach(([bass, ...notes], bar) => {
+            const from = .3 + bar * 4 * BEAT;
+            tone(bass, from, 3, .3 * LOUD[bar]); tone(bass, from + 2.5 * BEAT, 1, .16 * LOUD[bar]);
+            const order = [0, 1, 2, 3, 2, 3, 1, 2];
+            order.forEach((k, i) => tone(notes[k], from + (i + (i % 2 ? .08 : 0)) * BEAT / 2, 1.4, (i % 4 ? .085 : .12) * LOUD[bar]));
+        });
+        for (const [beat, note, beats] of TUNE) tone(note, .3 + beat * BEAT, beats, .19 * LOUD[Math.floor(beat / 4)]);
+        // The record itself: a soft hiss and here and there a speck of dust.
+        const dust = room.createBuffer(1, RATE * long, RATE);
+        const samples = dust.getChannelData(0);
+        for (let i = 0; i < samples.length; i += 1) samples[i] = (Math.random() - .5) * .006 + (Math.random() < 9 / RATE ? (Math.random() - .5) * .22 : 0);
+        const noise = Object.assign(room.createBufferSource(), { buffer: dust });
+        noise.connect(warm); noise.start();
+        const music = (await room.startRendering()).getChannelData(0);
+
+        const top = music.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+        const file = new DataView(new ArrayBuffer(44 + 2 * music.length));
+        const text = (at, words) => [...words].forEach((c, i) => file.setUint8(at + i, c.charCodeAt(0)));
+        text(0, 'RIFF'); file.setUint32(4, 36 + 2 * music.length, true); text(8, 'WAVEfmt '); file.setUint32(16, 16, true); file.setUint16(20, 1, true); file.setUint16(22, 1, true);
+        file.setUint32(24, RATE, true); file.setUint32(28, 2 * RATE, true); file.setUint16(32, 2, true); file.setUint16(34, 16, true); text(36, 'data'); file.setUint32(40, 2 * music.length, true);
+        for (let i = 0; i < music.length; i += 1) file.setInt16(44 + 2 * i, music[i] / top * 26000, true);
+        song.src = URL.createObjectURL(new Blob([file.buffer], { type: 'audio/wav' }));
+
+        const step = Math.floor(music.length / 160);
+        const loud = Array.from({ length: 160 }, (_, i) => Math.sqrt(music.subarray(i * step, (i + 1) * step).reduce((sum, v) => sum + v * v, 0) / step));
+        wave.dataset.peaks = loud.map(v => Math.round(100 * v / Math.max(...loud))).join(' ');
+        update(wave);
+        button.disabled = false;
+    }
+    press();
+
+    const night = document.querySelector('#night');
+    const show = (on) => { night.setAttribute('aria-pressed', on); document.documentElement.style.colorScheme = on ? 'dark' : 'light'; refresh(deck); };
+    show(matchMedia('(prefers-color-scheme: dark)').matches);
+    night.addEventListener('click', () => show(night.getAttribute('aria-pressed') !== 'true'));
+</script>
+</body>
+</html>

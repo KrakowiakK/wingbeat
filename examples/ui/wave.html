@@ -8,30 +8,85 @@
     <link rel="stylesheet" href="../../dist/ui/ui.css">
     <link rel="stylesheet" href="stage.css">
     <script type="module" src="../../dist/ui/ui.js"></script>
+    <style>
+        .ground [data-ui="wave"] { inline-size: 100% }
+        .player { display: flex; align-items: center; gap: 1rem; inline-size: 100% }
+        .player > [data-ui="wave"] { flex: 1 }
+        .player output { color: var(--ui-dim); font-variant-numeric: tabular-nums }
+        #many { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .25rem 1.5rem }
+        #many .player { gap: .75rem }
+    </style>
 </head>
 <body>
 <main>
-    <nav><a href="./">Wingbeat UI</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <nav><a href="./">Wingbeat UI</a></nav>
     <h1>Waveform</h1>
-    <p>A slider in the shape of a sound. Made with HTML and CSS, without the engine.</p>
+    <p>A slider in the shape of a sound. Under the picture lies the browser’s own range, so a finger, a mouse, the keys and a form work as always. It goes along with a sound, a few paints a second. Made with HTML and CSS, without the engine.</p>
     <div class="stage">
+        <div class="ground white wide">
+            <audio id="x-song" controls></audio>
+            <div class="player">
+                <button type="button" data-ui="play" aria-pressed="false" aria-label="Play" data-for="#x-song"></button>
+                <div data-ui="wave" data-for="#x-song" data-format="time" id="x-wave"><input type="range" value="0" step=".1" aria-label="Position in the melody"></div>
+                <output id="x-time">0:00</output>
+            </div>
+            <small>Tied to a sound that a script on this page has made, together with the play button</small>
+        </div>
         <div class="ground white">
-            <div data-ui="wave" data-peaks="18 39 54 62 60 52 41 29 20 19 19 26 35 43 47 44 34 18 39 60 76 86 85 75 55 30 32 55 70 77 75 64 49 32 18 28 30 27 20 23 29 29 23 25 41 57 70 77 74 62 42 19 45 68 82 87 82 68 48 27 28 42 48 47 40 31 22 18 18 25 35 47"><input type="range" min="0" max="214" value="83" aria-label="Position in the song"></div>
+            <div data-ui="wave" data-peaks="61 67 60 57 90 97 72 52 68 74 65 56 79 75 50 34 45 47 38 29 36 31 22 17 26 31 31 29 44 47 38 34 59 76 68 55 75 74 59 51 84 97 78 56 70 67 53 44 67 69 48 31 36 34 26 21 32 34 25 18 27 35 36 35 58 65 51 39 60 75 70 61 88 87 63 47 72 86 74 56 73 66 46 34 50 54 41 27 31 27 21 18 29 34 31 26"><input type="range" max="214" value="83" aria-label="Position in the song"></div>
             <small>White</small>
         </div>
         <div class="ground dark">
-            <div data-ui="wave" data-peaks="18 39 54 62 60 52 41 29 20 19 19 26 35 43 47 44 34 18 39 60 76 86 85 75 55 30 32 55 70 77 75 64 49 32 18 28 30 27 20 23 29 29 23 25 41 57 70 77 74 62 42 19 45 68 82 87 82 68 48 27 28 42 48 47 40 31 22 18 18 25 35 47"><input type="range" min="0" max="214" value="83" aria-label="Position in the song"></div>
+            <div data-ui="wave" data-peaks="77 50 50 70 73 53 50 54 43 27 27 35 33 25 24 28 25 22 28 47 55 43 44 56 58 50 61 90 91 63 59 73 75 61 68 90 81 51 45 55 56 42 42 48 38 22 19 27 30 25 25 35 36 28 32 52 63 54 57 72 67 50 57 87 95 71 66 77 70 52 56 80 78 51 43 47 42 30 30 38 33 23 20 25 27 25 32 49 52 38 38 55 65 58 65 88"><input type="range" max="214" value="83" aria-label="Position in the song"></div>
             <small>Dark</small>
         </div>
         <div class="ground tint">
-            <div data-ui="wave" data-peaks="18 39 54 62 60 52 41 29 20 19 19 26 35 43 47 44 34 18 39 60 76 86 85 75 55 30 32 55 70 77 75 64 49 32 18 28 30 27 20 23 29 29 23 25 41 57 70 77 74 62 42 19 45 68 82 87 82 68 48 27 28 42 48 47 40 31 22 18 18 25 35 47"><input type="range" min="0" max="214" value="83" aria-label="Position in the song"></div>
+            <div data-ui="wave" data-peaks="28 30 29 25 19 28 35 30 20 28 38 43 36 57 73 65 42 55 73 78 59 81 93 76 46 60 78 77 53 64 65 49 29 37 46 40 24 26 28 24 17 25 38 41 30 40 49 48 38 60 84 81 52 63 73 71 55 79 98 83 49 55 64 62 44 56 61 46 25 27 31 29 22 28 32 26 19 28 43 50 40 54 65 57 40 59 85 87 61 73 80 69 48 67 89 82"><input type="range" max="214" value="83" aria-label="Position in the song"></div>
             <small>A page with its own colours</small>
         </div>
         <div class="ground white" dir="rtl" lang="ar">
-            <div data-ui="wave" data-peaks="18 39 54 62 60 52 41 29 20 19 19 26 35 43 47 44 34 18 39 60 76 86 85 75 55 30 32 55 70 77 75 64 49 32 18 28 30 27 20 23 29 29 23 25 41 57 70 77 74 62 42 19 45 68 82 87 82 68 48 27 28 42 48 47 40 31 22 18 18 25 35 47"><input type="range" min="0" max="214" value="83" aria-label="الموضع في الأغنية"></div>
+            <div data-ui="wave" data-peaks="39 45 38 28 49 68 67 49 74 76 61 44 76 95 84 55 74 72 57 40 66 74 58 33 41 38 30 20 30 35 28 17 24 30 32 27 50 62 52 34 53 68 68 53 85 92 70 44 67 83 78 53 77 74 53 32 49 57 48 29 36 32 22 15 27 34 30 21 34 39 37 30 56 75 68 44 63 70 65 49 85 100 80 47 65 71 64 45 71 73 52 28 38 41 35 22"><input type="range" max="214" value="60" aria-label="الموضع في الأغنية"></div>
             <small>Right to left</small>
+        </div>
+        <div class="ground white">
+            <div data-ui="wave"><input type="range" value="40" aria-label="Volume"></div>
+            <small>Without peaks the marks are even: a volume</small>
+        </div>
+        <div class="ground white">
+            <div data-ui="wave" data-peaks="92 70 57 72 74 63 62 90 90 61 46 57 58 47 42 54 47 29 20 25 29 25 24 32 34 27 26 43 56 53 50 70 69 52 48 78 92 77 64 81 75 56 51 78 83 61 46 52 47 34 30 41 39 26 20 25 26 23 25 42 49 39 33 49 59 56 56 84 86 62 50 72 84 73 65 87 80 54 43 61 67 53 42 49 41 26 20 28 33 27 22 28 30 26 28 49"><input type="range" max="214" value="120" disabled aria-label="Position in the song"></div>
+            <small>Disabled</small>
+        </div>
+        <div class="ground white wide">
+            <div id="many"></div>
+            <small>Forty of them: no canvas, no script at work while they rest</small>
         </div>
     </div>
 </main>
+<script>
+    // Short tones made here, so that the page needs no file: a WAV of one channel with eight bits.
+    const tone = (seconds, notes) => {
+        const [rate, count] = [11025, Math.round(11025 * seconds)];
+        const file = new DataView(new ArrayBuffer(44 + count));
+        const text = (at, words) => [...words].forEach((c, i) => file.setUint8(at + i, c.charCodeAt(0)));
+        text(0, 'RIFF'); file.setUint32(4, 36 + count, true); text(8, 'WAVEfmt '); file.setUint32(16, 16, true); file.setUint16(20, 1, true); file.setUint16(22, 1, true);
+        file.setUint32(24, rate, true); file.setUint32(28, rate, true); file.setUint16(32, 1, true); file.setUint16(34, 8, true); text(36, 'data'); file.setUint32(40, count, true);
+        const long = count / notes.length; // of a note, in samples
+        for (let i = 0; i < count; i += 1) {
+            const at = i % long;
+            const way = 2 * Math.PI * notes[Math.floor(i / long)] * at / rate;
+            file.setUint8(44 + i, 128 + 60 * Math.min(1, at / 80) * Math.exp(-4 * at / long) * (Math.sin(way) + .3 * Math.sin(2 * way)));
+        }
+        return URL.createObjectURL(new Blob([file.buffer], { type: 'audio/wav' }));
+    };
+    const melody = [220, 262, 330, 392, 330, 262, 294, 349, 440, 349, 294, 220, 196, 247, 294, 392, 494, 392, 294, 247, 220, 262, 330, 440];
+    const song = document.querySelector('#x-song');
+    song.src = tone(12, melody);
+    // How loud it is, 0 to 100: every note begins loud and fades away.
+    document.querySelector('#x-wave').dataset.peaks = melody.flatMap(note => [1, .72, .5, .34].map(v => Math.round((60 + note / 11) * v))).join(' ');
+    song.addEventListener('timeupdate', () => { document.querySelector('#x-time').value = `0:${String(Math.floor(song.currentTime)).padStart(2, '0')}`; });
+
+    const seeds = Array.from({ length: 40 }, (_, k) => Array.from({ length: 64 }, (__, i) => Math.round(12 + 80 * Math.abs(Math.sin(i * (.31 + k * .013) + k) * Math.cos(i * .11 + k * 2)))));
+    document.querySelector('#many').innerHTML = seeds.map((peaks, k) => `<div class="player"><button type="button" data-ui="play" aria-pressed="false" aria-label="Play ${k + 1}" style="--ui-size: 32px"></button><div data-ui="wave" data-peaks="${peaks.join(' ')}" style="--ui-size: 32px"><input type="range" value="${k * 7 % 90}" aria-label="Position in song ${k + 1}"></div></div>`).join('');
+</script>
 </body>
 </html>

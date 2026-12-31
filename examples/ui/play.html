@@ -11,9 +11,9 @@
 </head>
 <body>
 <main>
-    <nav><a href="./">Wingbeat UI</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <nav><a href="./">Wingbeat UI</a></nav>
     <h1>Play and pause</h1>
-    <p>A button that plays and pauses the sound beside it. Made with CSS, without the engine.</p>
+    <p>A triangle of two halves that part into two bars. Tied to a sound or a film it plays and pauses it, and the sign shows what the sound really does, also when the song ends or somebody uses the keys of a headset. Made with CSS, without the engine.</p>
     <div class="stage">
         <div class="ground white">
             <button type="button" data-ui="play" aria-pressed="false" aria-label="Play"></button>
@@ -27,7 +27,51 @@
             <button type="button" data-ui="play" aria-pressed="false" aria-label="Play"></button>
             <small>A page with its own colours</small>
         </div>
+        <div class="ground white wide">
+            <div class="row">
+                <audio id="x-low" controls></audio><button type="button" data-ui="play" aria-pressed="false" aria-label="Play" data-for="#x-low"></button>
+                <audio id="x-high" controls></audio><button type="button" data-ui="play" aria-pressed="false" aria-label="Play" data-for="#x-high"></button>
+                <audio id="x-fast" controls></audio><button type="button" data-ui="play" aria-pressed="false" aria-label="Play" data-for="#x-fast"></button>
+            </div>
+            <small>Three sounds, made by a script on this page: one that starts pauses the others</small>
+        </div>
+        <div class="ground white">
+            <div class="row"><button type="button" data-ui="play" aria-pressed="false" aria-label="Play" style="--ui-size: 32px"></button><button type="button" data-ui="play" aria-pressed="false" aria-label="Play"></button><button type="button" data-ui="play" aria-pressed="false" aria-label="Play" style="--ui-size: 64px"></button><button type="button" data-ui="play" aria-pressed="false" aria-label="Play" style="--ui-size: 80px"></button></div>
+            <small>Sizes: <code>--ui-size</code></small>
+        </div>
+        <div class="ground white">
+            <div class="row"><button type="button" data-ui="play" aria-pressed="false" aria-label="Play" style="--ui-cap: var(--ui-accent); --ui-on-cap: #fff"></button><button type="button" data-ui="play" aria-pressed="false" aria-label="Play" style="--ui-cap: var(--ui-body); --ui-on-cap: var(--ui-ink)"></button><button type="button" data-ui="play" aria-pressed="false" aria-label="Play" style="--ui-round: 0px"></button><button type="button" data-ui="play" aria-pressed="false" aria-label="Play" style="--ui-lift: 0"></button></div>
+            <small>Other caps: <code>--ui-cap</code>, <code>--ui-on-cap</code>, <code>--ui-round: 0px</code>, <code>--ui-lift: 0</code></small>
+        </div>
+        <div class="ground white" dir="rtl" lang="ar">
+            <div class="row"><button type="button" data-ui="play" aria-pressed="false">تشغيل</button></div>
+            <small>Right to left the sign stays as it is, as on every player; a text in the button is its name</small>
+        </div>
     </div>
 </main>
+<script>
+    // Short tones made here, so that the page needs no file: a WAV of one channel with eight bits.
+    const tone = (seconds, notes) => {
+        const [rate, count] = [11025, Math.round(11025 * seconds)];
+        const file = new DataView(new ArrayBuffer(44 + count));
+        const text = (at, words) => [...words].forEach((c, i) => file.setUint8(at + i, c.charCodeAt(0)));
+        text(0, 'RIFF'); file.setUint32(4, 36 + count, true); text(8, 'WAVEfmt '); file.setUint32(16, 16, true); file.setUint16(20, 1, true); file.setUint16(22, 1, true);
+        file.setUint32(24, rate, true); file.setUint32(28, rate, true); file.setUint16(32, 1, true); file.setUint16(34, 8, true); text(36, 'data'); file.setUint32(40, count, true);
+        const long = count / notes.length; // of a note, in samples
+        for (let i = 0; i < count; i += 1) {
+            const at = i % long;
+            const way = 2 * Math.PI * notes[Math.floor(i / long)] * at / rate;
+            file.setUint8(44 + i, 128 + 60 * Math.min(1, at / 80) * Math.exp(-4 * at / long) * (Math.sin(way) + .3 * Math.sin(2 * way)));
+        }
+        return URL.createObjectURL(new Blob([file.buffer], { type: 'audio/wav' }));
+    };
+    document.querySelector('#x-low').src = tone(6, [147, 175, 220, 294, 220, 175]);
+    document.querySelector('#x-high').src = tone(4, [587, 659, 880, 659]);
+    document.querySelector('#x-fast').src = tone(3, [330, 392, 494, 587, 494, 392, 330, 392, 494, 587, 659, 784]);
+    // Without data-for the page itself changes aria-pressed.
+    for (const button of document.querySelectorAll('[data-ui="play"]:not([data-for])')) button.addEventListener('click', () => {
+        button.setAttribute('aria-pressed', button.getAttribute('aria-pressed') !== 'true');
+    });
+</script>
 </body>
 </html>
