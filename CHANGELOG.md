@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- The engine is 0.7 kB larger to download (gzip).
+- The engine is 1.0 kB larger to download (gzip).
 
 ## [0.3.0] - 2026-12-31
 

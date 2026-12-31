@@ -73,10 +73,10 @@ async function hand(kind, root, pages, traffic, size) {
             await b.go(root + path.slice(1));
             if (wait) await t.until('the elements', "[...document.querySelectorAll('[data-ui]')].every(e=>e.classList.contains('is-ui'))");
         },
-        /** Waits until every scene of the engine on the page (or in the selector) shows its first frame. */
-        ready: (of = 'body') => t.until(`a scene in ${of}`, `(()=>{const all=[...document.querySelectorAll(${text(`:is(${of}) svg[data-motion]`)})];return all.length>0&&all.every(s=>s.classList.contains('is-motion'))})()`),
+        /** Waits until every scene of the engine on the page (or of the selector) shows its first frame. */
+        ready: (of = 'body') => t.until(`a scene in ${of}`, `(()=>{const all=[...document.querySelectorAll(${text(`svg[data-motion]:is(${of}, :is(${of}) *)`)})];return all.length>0&&all.every(s=>s.classList.contains('is-motion'))})()`),
 
-        // ---------- the hand: real input of the browser ----------
+        // ---------- the hand: real input of the browser; a finger only in Chrome and Firefox ----------
         /** A point of an element, in parts of its width and height: t.at('input', .2) lies at a fifth from the left. Give it to the others as it is. */
         at: (of, x = .5, y = .5) => b.run(`(()=>{const r=document.querySelector(${text(of)}).getBoundingClientRect();return [r.left+r.width*${x},r.top+r.height*${y}]})()`),
         async move(to, finger) { await b.pointer('move', ...await to, finger); },
@@ -96,7 +96,10 @@ async function hand(kind, root, pages, traffic, size) {
             }
             if (!hold) await t.lift(z, finger);
         },
-        /** A key by its name: 'Tab', 'Enter', ' ', 'ArrowRight', 'Home'… */
+        /**
+         * A key by its name: 'Tab', 'Enter', ' ', 'ArrowRight', 'Home'… Firefox without a window has no focus of the system: arrows and letters work
+         * there, but Space and Enter press no button and no focus ring shows. Test those two in Chrome and WebKit.
+         */
         key: name => b.key(name),
         /** What the system says: { dark, forced, calm }; every call sets all three. Not in Firefox. */
         media: what => (b.media ?? t.fail('no media() in Firefox'))(what),

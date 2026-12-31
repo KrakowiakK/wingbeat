@@ -1,5 +1,6 @@
 // Runs the tests: node tests/run.mjs node | chrome | chrome-gpu | firefox | webkit (one or more). Without arguments: node.
-// In a browser also the tests of the add-on, tests/ui, a file after a file.
+// In a browser also the tests of the add-on, tests/ui, a file after a file. Any other word is a part of the names of the files to run:
+// node tests/run.mjs chrome ui/
 import { spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -20,10 +21,13 @@ const run = (name, args = []) => new Promise((done) => {
     });
 });
 const results = [];
-for (const where of process.argv.length > 2 ? process.argv.slice(2) : ['node']) {
-    if (where === 'node') for (const name of quick) results.push(await run(name));
-    else for (const name of BROWSER) results.push(await run(name, [where]));
+const words = process.argv.slice(2), places = words.filter(word => /^(node|chrome|chrome-gpu|firefox|webkit)$/.test(word)), parts = words.filter(word => !places.includes(word));
+const wanted = name => !parts.length || parts.some(part => name.includes(part));
+for (const where of places.length ? places : ['node']) {
+    if (where === 'node') for (const name of quick.filter(wanted)) results.push(await run(name));
+    else for (const name of BROWSER.filter(wanted)) results.push(await run(name, [where]));
 }
+if (!results.length) { console.log(`no file with ${parts.join(' or ')} in its name`); process.exit(1); }
 const bad = results.filter(ok => !ok).length;
 console.log(bad ? `failed: ${bad} of ${results.length}` : `all ${results.length} passed`);
 process.exit(bad ? 1 : 0);

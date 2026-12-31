@@ -151,6 +151,7 @@ A changing shape is an ordinary sprite, only its bitmap holds paint alone: `morp
 npm test                                                   # everything that runs in Node
 npm run test:chrome                                        # also :firefox and :webkit
 node tests/browser.test.mjs [chrome|chrome-gpu|firefox|webkit] [part of a test name]
+node tests/run.mjs chrome ui/                              # the add-on, all its files; one: node tests/ui/dial.test.mjs chrome [part of a name]
 node tests/painter.test.mjs [part of a test name] [seed] [rounds]   # the painter in Node, random scenes; '' = all tests
 node tests/kernel.test.mjs [seed] [start of a name] [strict]        # the kernel alone; strict = without relaxed instructions, as in Safari
 node tests/pace.test.mjs                                   # the rhythm on 24–240 Hz screens, changes of level, frame limits

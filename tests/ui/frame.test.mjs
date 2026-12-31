@@ -35,21 +35,23 @@ tests({
     },
     async 'without the file of the engine the native control works on'(t) {
         await t.open(DIAL, { engine: false }); await t.sleep(500);
-        const lines = t.logs();
-        if (lines.length !== 1 || !lines[0].includes('wingbeat ui:')) t.fail(`the console: ${lines}`);
+        const lines = t.logs().filter(line => line.startsWith('wingbeat ui:')); // the browser says something of its own too
+        if (lines.length !== 1) t.fail(`the console: ${lines}`);
         await t.click(t.at('input', .8));
         if (await t.run("document.querySelector('input').value") < 60) t.fail('the slider does not move');
         t.b.logs.length = 0;
     },
     async 'colours: once for several changes, and only when they really differ'(t) {
         await t.open(DIAL); await t.ready();
-        await t.run("(window.made=0,(function watch(){const c=document.querySelector('canvas');if(c!==window.last){made++;window.last=c}requestAnimationFrame(watch)})(),1)");
+        await t.run("(window.made=0,new MutationObserver(list=>{for(const {addedNodes} of list)for(const node of addedNodes)made+=node.localName==='canvas'}).observe(document.querySelector('.wing-own'),{childList:true}),1)");
         const seen = async () => { await t.sleep(400); return t.painted(); };
         const from = await seen();
         await t.run("(document.documentElement.classList.add('scrolled'),document.body.dataset.menu='open',1)");
         if (await seen() !== from) t.fail('an attribute that changes no colour rebuilt the scene');
-        await t.run("(document.documentElement.style.setProperty('--ui-accent','#00f'),document.body.className='x',1)");
+        await t.run("(document.documentElement.style.setProperty('--ui-accent','#00f'),document.body.className='x',document.documentElement.classList.add('y'),1)");
         await t.until('the new accent', async () => (await t.shot('', { of: '.wing-own' })).count((r, g, b) => b > 200 && r < 60 && g < 60) > 50);
+        await t.sleep(300);
+        if (await t.run('made') !== 1) t.fail(`the scene was built again ${await t.run('made')} times`);
     },
     async 'one announcement of several fast clicks, inside the open modal dialog'(t) {
         const clip = "<script>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}})</script>";

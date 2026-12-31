@@ -124,7 +124,7 @@ async function openWebkit(width, height, dpr) {
         film: work => shots(async () => (await page.screenshot()).toString('base64'))(work),
         media: ({ dark = false, forced = false, calm = false }) => page.emulateMedia({ colorScheme: dark ? 'dark' : 'light', forcedColors: forced ? 'active' : 'none', reducedMotion: calm ? 'reduce' : 'no-preference' }),
         pointer: async (type, x, y, finger = false) => { if (finger) throw new Error('a finger only in Chrome and Firefox'); await page.mouse.move(x, y); if (type !== 'move') await page.mouse[type](); },
-        key: name => page.keyboard.press(name === ' ' ? 'Space' : name),
+        key: name => page.keyboard.press({ ' ': 'Space', Tab: mac ? 'Alt+Tab' : 'Tab' }[name] ?? name), // on a Mac Tab alone goes only to text fields
     };
 }
 
