@@ -45,8 +45,8 @@ export default (box, options, { signal, engine, calm }) => {
         const signs = Array.from({ length: 11 }, (_, i) => write(i % 10));
 
         const point = (r, turn) => `${(120 + r * Math.sin(turn * Math.PI / 180)).toFixed(2)} ${(120 - r * Math.cos(turn * Math.PI / 180)).toFixed(2)}`;
-        /** The scale from its beginning to a part of it, as two arcs, because one cannot go all the way round. spare: degrees more at both ends. */
-        const arc = (r, to = 1, spare = 0) => `M${[0, .5, 1].map(k => point(r, from - spare + k * (by * to + 2 * spare))).join(`A${r} ${r} 0 0 1 `)}`;
+        /** The scale from its beginning to a part of it, as three arcs: one cannot go further than half round. spare: degrees more at both ends. */
+        const arc = (r, to = 1, spare = 0) => `M${[0, 1, 2, 3].map(k => point(r, from - spare + k / 3 * (by * to + 2 * spare))).join(`A${r} ${r} 0 0 1 `)}`;
         // A few marks for one step, or one, or one for a few steps, so that they never crowd. The long ones stand at round steps.
         const size = own.clientWidth / 240 || 1;
         const steps = (high - low) / step;
@@ -80,8 +80,9 @@ export default (box, options, { signal, engine, calm }) => {
             const wheel = (x, digit, least) => (live ? signs.map((text_, k) => (k < least ? '' : sign(x, k, text_))).join('') : sign(x, 0, digit < least ? '' : signs[digit]));
             const tens = Math.floor(control.value / 10);
             // The pen begins a little before the scale and ends a little after it, otherwise a pixel past its end would shift the moments of all others.
-            const skip = 100 * thin / (by + 2 * thin);
-            return (live ? `<defs><path id="${id}-brush" stroke-width="44" d="${arc(92, 1, thin)}"/>
+            const spare = by < 360 ? thin : thin / 2; // where a circle closes, what lies before the beginning is seen at once
+            const skip = 100 * spare / (by + 2 * spare);
+            return (live ? `<defs><path id="${id}-brush" stroke-width="44" d="${arc(92, 1, spare)}"/>
 <linearGradient id="${id}-fade" x2="0" y2="1"><stop/><stop offset=".2" stop-color="#fff"/><stop offset=".84" stop-color="#fff"/><stop offset="1"/></linearGradient>
 <mask id="${id}-soft" maskUnits="userSpaceOnUse" x="50" y="88" width="140" height="62"><path fill="url(#${id}-fade)" d="M50 88H190V150H50z"/></mask></defs>` : '')
                 // The round start of the ring is a dot of its own: data-draw would cut it out of a closed ring like stairs.

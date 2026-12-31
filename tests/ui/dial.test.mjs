@@ -98,15 +98,16 @@ tests({
         await t.rests();
     },
     async 'the scale is lit exactly as far as the mark, in every size'(t) {
-        for (const size of [150, 220, 330]) {
-            await open(t, dial(0), { css: `[data-ui]{inline-size:${size}px}.wing-hand{display:none}.wing-ticks{stroke:#0a0!important}.wing-done{stroke:#f00!important}` });
+        for (const [size, arc, from, by] of [[150, '-135 270', -135, 270], [220, '-135 270', -135, 270], [330, '-135 270', -135, 270], [220, '0 360', 0, 360]]) {
+            await open(t, dial(0, { attrs: `data-arc="${arc}"` }), { css: `[data-ui]{inline-size:${size}px}.wing-hand{display:none}.wing-ticks{stroke:#0a0!important}.wing-done{stroke:#f00!important}` });
             for (const value of [10, 50, 90]) {
                 await t.run(set(value));
                 await t.sleep(800);
                 const picture = await t.shot('', { of: box, spare: 0 });
-                let far = -135; // the last red place of the scale
-                for (let a = -135; a <= 135; a += .25) if ([106, 107, 108, 109].some((r) => { const [r_, g] = picture.at(...[Math.sin, k => -Math.cos(k)].map(f => Math.floor((.5 + r / 240 * f(a * Math.PI / 180)) * picture.w))); return r_ - g > 100; })) far = a;
-                if (Math.abs(far - (-135 + 2.7 * value)) > (size < 200 ? 5.4 : 2.7) + .6) t.fail(`${size} px, ${value}: lit as far as ${far}, the mark is at ${-135 + 2.7 * value}`);
+                let far = from; // the last red place of the scale
+                for (let a = from; a <= from + by - 2; a += .25) if ([106, 107, 108, 109].some((r) => { const [r_, g] = picture.at(...[Math.sin, k => -Math.cos(k)].map(f => Math.floor((.5 + r / 240 * f(a * Math.PI / 180)) * picture.w))); return r_ - g > 100; })) far = a;
+                const goal = from + by / 100 * value;
+                if (Math.abs(far - goal) > by / (size < 200 ? 50 : 100) + .6) t.fail(`${size} px, ${arc}, ${value}: lit as far as ${far}, the mark is at ${goal}`);
             }
         }
     },
