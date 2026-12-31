@@ -62,6 +62,7 @@ export default (box, options, { signal }) => {
     let away; // where the middle lies from that pointer
     let calm = 0; // when it will have caught up with the pointer
     let carried = false; // it follows a mouse, see data-follow
+    let wanted = false; // somebody has been near: the scene may be built
 
     const lift = (to, time) => lead(svg, { 'wing-up': to }, { time });
     const go = (to, time) => { now = to; const [x, y] = to.map((v, i) => .5 + (v - drawn[i]) / reach / 2); lead(svg, { 'wing-x': x, 'wing-y': y }, { time }); };
@@ -130,6 +131,11 @@ export default (box, options, { signal }) => {
 
     const size = new ResizeObserver(() => { if (field && measure()) { go(home = inside(home), 0); settle(); } else if (svg) requestAnimationFrame(make); });
     size.observe(photo);
+    on(photo, 'load', () => { // another file: of srcset, of <picture>, or of a script
+        if (!wanted || svg === photo || svg?.firstElementChild.getAttribute('href') === photo.currentSrc) return;
+        held = null;
+        make();
+    });
 
     /** Under the pointer at once, unless the glass is still on its way to it. Beyond the frame it goes a third of the way, and then less and less. */
     const pull = (e) => {
@@ -167,7 +173,7 @@ export default (box, options, { signal }) => {
     return {
         update() { if (field && held === null) make(); },
         release() { size.disconnect(); if (svg === photo) svg.querySelector('.wing-own')?.remove(); },
-        async near(close) { if (close && !svg) { await photo.decode(); make(); } },
+        async near(close) { if (close && !svg) { wanted = true; await photo.decode(); if (!svg) make(); } },
         colours() { if (field) refresh(svg); },
     };
 };

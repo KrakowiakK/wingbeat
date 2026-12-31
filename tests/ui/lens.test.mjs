@@ -120,6 +120,22 @@ tests({
         if (off > 120) t.fail(`${off} pixels beside the glass differ from the <img>`);
         if (await t.run("document.querySelector('figure').firstElementChild.localName") !== 'img') t.fail('the <img> has moved');
     },
+    async 'a photo that gets another file: ours changes with it, and a file that is missing leaves the plain page'(t) {
+        const plain = colour => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240"><rect width="400" height="240" fill="${colour}"/></svg>`)}`;
+        const img = src => `<figure data-ui="lens"><img src="${src}" alt="A colour" style="display:block;width:400px;height:240px"></figure>`;
+        const SCENES = "[document.querySelectorAll('canvas').length,document.querySelectorAll('.wing-own svg').length]";
+        await t.open(img(plain('teal'))); await t.ready(); await t.sleep(900);
+        await t.run(`(document.querySelector('img').src=${JSON.stringify(plain('orange'))},1)`);
+        await t.sleep(300); await t.ready(); await t.sleep(900);
+        const seen = await t.shot('', { of: 'img', spare: 0 });
+        if (`${seen.at(10, 10)}` !== '255,165,0' || `${seen.at(200, 120)}` !== '255,165,0') t.fail(`still the old file: ${seen.at(10, 10)}`);
+        if (!seen.count((r, g, b) => Math.hypot(r - 255, g - 165, b) > 20)) t.fail('there is no glass on the new one');
+        if (`${await t.run(SCENES)}` !== '1,1') t.fail(`canvases and pictures of ours: ${await t.run(SCENES)}`);
+        await t.open(img('/none.png')); await t.sleep(900);
+        if (`${await t.run(SCENES)}` !== '0,0') t.fail('a scene without a picture');
+        if (t.logs().filter(line => line.startsWith('wingbeat ui:')).length !== 1) t.fail('not one warning in the console');
+        t.b.logs.length = 0;
+    },
     async 'reduced motion: at once in its place'(t) {
         if (t.kind === 'firefox') return; // no media() there
         await t.media({ calm: true });
