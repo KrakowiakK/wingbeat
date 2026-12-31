@@ -2,8 +2,8 @@
  * Everything that moves in the Copy button: the scene of the icon, and the glide of the texts and the body. copy.js loads it together with the engine;
  * without it the button works, and its states change at once.
  *
- * The mark is one line: the edge of the front sheet. It folds into a tick, opens into a cross or bends into the arc of a spinner. All its poses lie on
- * one number, "mark", so whatever changes its mind goes on from where it is and passes only through poses that make sense:
+ * The mark is one line: the edge of the front sheet. It folds into a tick, bends into the arc of a spinner, or doubles and opens into a cross. All
+ * its poses lie on one number, "mark", so whatever changes its mind goes on from where it is and passes only through poses that make sense:
  *
  *   0 the cross   .3 the arc   .5 the edge   .9 the tick   1 the tick again, after one beat of its arms
  *
@@ -16,48 +16,54 @@ const soft = v => cut(v) ** 2 * (3 - 2 * cut(v));
 const over = (v, by) => 1 + (by + 1) * (cut(v) - 1) ** 3 + by * (cut(v) - 1) ** 2;
 const RAD = Math.PI / 180;
 
-/** Half of the mark: from a point, at an angle, so long, and turning by so many degrees on its way. Always one curve, so any two flow into one another. */
-function arm(x, y, angle, long, bend = 0) {
+/** Half of the line: from the joint, at an angle, so long, and turning by so many degrees on its way. Always one curve, so any two flow into one another. */
+function half([x, y], [angle, long, bend = 0]) {
     const turn = bend * RAD || 1e-3;
     const [from, along, to] = [0, .5, 1].map(k => [Math.cos(angle * RAD + turn * k), Math.sin(angle * RAD + turn * k)]);
     const grip = 4 / 3 * Math.tan(turn / 4) * long / turn;
     const end = [x, y].map((v, i) => v + 2 * long / turn * Math.sin(turn / 2) * along[i]);
-    const [a, b, c] = [[x, y], [x + grip * from[0], y + grip * from[1], end[0] - grip * to[0], end[1] - grip * to[1]], end].map(list => list.map(v => v.toFixed(2)).join(' '));
-    return `M${a}C${b} ${c}`;
+    return [[x + grip * from[0], y + grip * from[1]], [end[0] - grip * to[0], end[1] - grip * to[1]], end].map(list => list.map(v => v.toFixed(2)).join(' '));
+}
+/** The two halves are one line: ends that only lie on each other are thicker there in WebKit. */
+function line(joint, one, two) {
+    const [[a, b, c], [d, e, f]] = [half(joint, one), half(joint, two)];
+    return `M${c}C${b} ${a} ${joint.map(v => v.toFixed(2)).join(' ')}C${d} ${e} ${f}`;
 }
 const BEND = 55; // degrees of the arc on each side of its middle
 const HALF = 7 * BEND * RAD; // and its length: the spinner has a radius of 7
 
-const cross = (u) => {
-    const [flat, grow, open] = [soft((1 - u) / .3), soft((.9 - u) / .45), 45 * over(1 - u / .62, 1.6)];
-    const long = mix(HALF, 12.4, grow);
-    // The arc becomes a straight line, each half grows beyond the joint until its middle lies there, and the two open like scissors.
-    return [-1, 1].map((way) => {
-        const angle = way * (90 - open);
-        const back = -long / 2 * grow;
-        return arm(mix(3, 10, soft((1 - u) / .6)) + back * Math.cos(angle * RAD), 10 + back * Math.sin(angle * RAD), angle, long, -way * mix(BEND, 0, flat));
-    }).join('');
+const OPEN = .62; // where in this pose the two strokes begin to part
+/** The arc becomes a straight line in the middle of the frame, and there are two of it, which open like scissors. way: which of them, 1 or -1. */
+const cross = (u, way = 1) => {
+    const [flat, open] = [soft((1 - u) / .35), 45 * over(1 - u / OPEN, 1.6)];
+    const [long, bend] = [mix(HALF, 6.2, flat), mix(BEND, 0, flat)];
+    return line([mix(3, 10, soft((1 - u) / .6)), 10], [-90 + way * open, long, bend], [90 + way * open, long, -bend]);
 };
 const arc = (u) => {
     const k = soft(u);
-    return [-1, 1].map(way => arm(mix(3, 6.75, k), mix(10, 12, k), way * 90, mix(HALF, 3.25, k), -way * mix(BEND, 0, k))).join('');
+    const [long, bend] = [mix(HALF, 3.25, k), mix(BEND, 0, k)];
+    return line([mix(3, 6.75, k), mix(10, 12, k)], [-90, long, bend], [90, long, -bend]);
 };
 const tick = (u, flap = 0) => {
     const [go, turn] = [soft(u / .62), (u - .12) / .88];
-    const joint = [mix(6.75, 8, go), mix(12, 14.6, go)];
-    return arm(...joint, mix(-90, -48, over(turn, 2.2)) - flap, mix(3.25, 11.9, over(u / .9, 1.3))) + arm(...joint, mix(90, 225, over(turn, 1.5)) + flap, mix(3.25, 5.5, go));
+    return line([mix(6.75, 8, go), mix(12, 14.6, go)], [mix(-90, -48, over(turn, 2.2)) - flap, mix(3.25, 11.9, over(u / .9, 1.3))], [mix(90, 225, over(turn, 1.5)) + flap, mix(3.25, 5.5, go)]);
 };
 const beat = u => tick(1, 8 * Math.sin(Math.PI * u));
 
-// Many poses, because between two of them every point goes straight.
-const poses = [[cross, 0, .3, 12], [arc, .3, .5, 5], [tick, .5, .9, 14], [beat, .9, 1, 6]].flatMap(([pose, from, to, count]) => Array.from({ length: count }, (_, i) => [mix(from, to, i / count), pose(i / count)]));
-poses.push([1, tick(1)]);
+/** So many poses from one number to another, because between two of them every point goes straight. */
+const poses = (pose, from, to, count) => Array.from({ length: count }, (_, i) => [mix(from, to, i / count), pose(i / count)]);
+const main = [...poses(cross, 0, .3, 12), ...poses(arc, .3, .5, 5), ...poses(tick, .5, .9, 14), ...poses(beat, .9, 1, 6), [1, tick(1)]];
+// The other stroke of the cross comes and goes while it lies on the first one.
+const second = [...poses(u => cross(u * OPEN, -1), 0, .3 * OPEN, 8), [.3 * OPEN, cross(OPEN)], ...[.2, 1].map(at => [at, cross(.2 / .3), ' alpha:0'])];
 
 /** frame: the opening tag of the picture; sheets: their outlines, the same as in the plain icon; given: they are an icon of the author, without our edge. */
-const picture = (frame, sheets, given) => `${frame}<defs>${poses.map(([, d], i) => `<path id="-${i}" d="${d}"/>`).join('')}</defs>
-<circle data-move="keys" data-lead="ring" data-keys="0 alpha:0; 100" cx="10" cy="10" r="7" stroke-width="2" stroke-opacity=".25"/>
+const picture = (frame, sheets, given) => {
+    const stroke = (name, list) => `<defs>${list.map(([, d], i) => `<path id="-${name}${i}" d="${d}"/>`).join('')}</defs>
+<path data-move="keys" data-lead="mark" data-keys="${list.map(([at,, more = ''], i) => `${(at * 100).toFixed(1)} shape:#-${name}${i}${more}`).join('; ')}" d="${tick(0)}" stroke="var(--wing-mark)" stroke-width="2"/>`;
+    return `${frame}<circle data-move="keys" data-lead="ring" data-keys="0 alpha:0; 100" cx="10" cy="10" r="7" stroke-width="2" stroke-opacity=".25"/>
 <g data-move="keys" data-lead="sheet" data-origin="6.75 10" data-keys="0 alpha:0 sx:.05; 66 alpha:0 sx:.05; 74 sx:.3; 100">${sheets}</g>
-<g ${given ? 'data-move="keys" data-lead="sheet" data-keys="0; 66; 74 alpha:0; 100 alpha:0"' : ''}><g data-move="spin" data-lead="turn loop" data-origin="10 10"><path data-move="keys" data-lead="mark" data-keys="${poses.map(([at], i) => `${(at * 100).toFixed(1)} shape:#-${i}`).join('; ')}" d="${tick(0)}" stroke="var(--wing-mark)" stroke-width="2"/></g></g></svg>`;
+<g ${given ? 'data-move="keys" data-lead="sheet" data-keys="0; 66; 74 alpha:0; 100 alpha:0"' : ''}><g data-move="spin" data-lead="turn loop" data-origin="10 10">${stroke('a', main)}${stroke('b', second)}</g></g></svg>`;
+};
 
 const MARK = { fail: 0, busy: .3, idle: .5, done: .9 };
 const TIME = { fail: .6, busy: .4, idle: .4, done: .75 };
