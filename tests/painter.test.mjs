@@ -26,6 +26,9 @@ Object.assign(globalThis, {
         }
     },
 });
+/** A piece of a bitmap remembers where it lay (from), and open counts those that nobody has closed. */
+globalThis.createImageBitmap = async (image, ...from) => { createImageBitmap.open += 1; return { ...cutout(image, ...from), from, close() { createImageBitmap.open -= 1; } }; };
+createImageBitmap.open = 0;
 const cutout = ({ data, width }, x, y, w, h) => { const out = new Uint32Array(w * h); const px = new Uint32Array(data.buffer); for (let r = 0; r < h; r += 1) out.set(px.subarray((y + r) * width + x, (y + r) * width + x + w), r * w); return { data: new Uint8ClampedArray(out.buffer), width: w, height: h }; };
 const url = (file) => (process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/${file}`) : new URL(`../src/${file}`, import.meta.url)).href;
 const engine = await import(url('painter.js'));
@@ -93,7 +96,7 @@ function stage(painter) {
         // A plain canvas: the image is a list of what has been pasted since the last clearing.
         setTransform(...m) { this.m = m; },
         clearRect(...area) { canvas.puts += 1; canvas.px = area; },
-        drawImage(_sheet, ...where) { canvas.px.push(this.globalAlpha, ...this.m, ...where); },
+        drawImage({ from = [] }, ...where) { canvas.px.push(this.globalAlpha, ...this.m, ...from, ...where); }, // where the bitmap lay in the common one, and its place
         fillRect() {},
     });
     let fresh = true;
@@ -1660,6 +1663,21 @@ const TESTS = {
                 if (s.canvas.width !== 200 || !whole(s.canvas.px)) fail(`${kind}, moving ${on}: an incomplete image on a canvas of ${s.canvas.width} px`);
             }
         }
+    },
+    async 'a plain canvas keeps the bitmaps of the pieces and not the room between them, and lets go of them with the scene'() {
+        const [line, post] = [{ x: 0, y: 0, w: 200, h: 4, fill: RED, node: 0 }, { x: 20, y: 0, w: 4, h: 200, fill: GREEN, fine: GREEN, node: 0 }];
+        const panes = [{ x: 0, y: 0, w: 100, h: 10, fill: [0, 0, 0, 255] }];
+        const s = stage();
+        const make = () => ({ ...scene(200, 200, NIGHT, [{ ...line, pane: 0 }, { ...post }], [node('float')], { panes }), pixels: null });
+        const before = createImageBitmap.open;
+        for (let i = 0; i < 2; i += 1) { // the second time it is built again
+            await s.build(make());
+            const bytes = s.paint({ do: 'count' }).bytes - 200 * 200 * 4; // without the canvas itself
+            if (bytes !== (200 * 4 + 4 * 200 + 8 * 400 + 100 * 10) * 4) fail(`${bytes} bytes`);
+            if (createImageBitmap.open - before !== 4) fail(`${createImageBitmap.open - before} bitmaps are open`);
+        }
+        s.tell('drop');
+        if (createImageBitmap.open !== before) fail('bitmaps stay open after the scene');
     },
     async 'Firefox with a card: WebGL gets the same pieces as a plain canvas'() {
         const data = (glued) => {
