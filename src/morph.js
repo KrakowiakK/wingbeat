@@ -18,254 +18,224 @@ const { PI, abs, atan2, ceil, cos, floor, hypot, max, min, round, sin, sqrt } = 
 /** So many places are measured on every curve. */
 const STOPS = 8;
 /** Two cuts closer together than this part of the outline become one. */
-const NEAR = .0025;
+const NEAR = .002;
 /** From this angle on (20 degrees) a bend is a corner. */
 const SHARP = .35;
 /** How many steps along the first outline and how many along the second. Neither ever stands still, so nothing collapses to a point. */
-const MOVES = [[1, 1], [1, 2], [2, 1], [1, 3], [3, 1], [2, 3], [3, 2]];
+const MOVES = [[1, 1], [1, 2], [2, 1], [1, 3], [3, 1]];
 const times = (n, f) => Array.from({ length: n }, (_, i) => f(i));
-const clamp = (v, low, high) => max(low, min(high, v));
 const mix = (a, b, t) => a * (1 - t) + b * t;
-/** Where a value lies in a rising list (an index with a fraction), and the other way round: what lies there. */
-const seek = (list, v) => {
-    let [a, b] = [0, list.length - 1];
-    while (b - a > 1) { const m = (a + b) >> 1; if (list[m] <= v) a = m; else b = m; }
-    return a + (list[b] > list[a] ? clamp((v - list[a]) / (list[b] - list[a]), 0, 1) : 0);
+/** The distance between two points, squared; i, j: where they stand in their lists. */
+const apart = (p, q, i = 0, j = 0) => (p[i] - q[j]) ** 2 + (p[i + 1] - q[j + 1]) ** 2;
+/** The row of a table, usually between two of its rows, in which column k has the value v. */
+const seek = (rows, k, v) => {
+    let [a, b] = [0, rows.length - 1];
+    while (b - a > 1) { const m = (a + b) >> 1; if (rows[m][k] <= v) a = m; else b = m; }
+    const t = max(0, min(1, (v - rows[a][k]) / (rows[b][k] - rows[a][k] || 1)));
+    return rows[a].map((w, i) => mix(w, rows[b][i], t));
 };
-const read = (list, i) => { const k = min(floor(i), list.length - 2); return mix(list[k], list[k + 1], i - k); };
 /** One coordinate of a curve. With s = t = u it is a point; with s, s, t and s, t, t a control point of the piece from s to t (de Casteljau). */
 const blossom = (c, i, s, t, u) => {
     const m = mix(c[i + 2], c[i + 4], s);
     return mix(mix(mix(c[i], c[i + 2], s), m, t), mix(m, mix(c[i + 4], c[i + 6], s), t), u);
 };
 /** The piece of curve number n from s to t. */
-const piece = (c, n, s, t) => [[s, s, s], [s, s, t], [s, t, t], [t, t, t]].flatMap(v => [blossom(c, n * 8, ...v), blossom(c, n * 8 + 1, ...v)]);
+const piece = (c, n, s, t) => [[s, s, s], [s, s, t], [s, t, t], [t, t, t]].flatMap(v => [0, 1].map(k => blossom(c, n * 8 + k, ...v)));
 
-/** A subpath with its measures: x, y and s (the way from the start, 0..1) at the measured places; u, v: x, y when the centre is 0 and the length 1. */
+/** A subpath with its measures; rows: a table of places on it, [x, y, the way from the start 0..1, the curve with a fraction]. */
 function measure({ closed, curves }) {
-    let [a, b, area, mx, my, long] = [curves[0], curves[1], 0, 0, 0, 0];
-    const [x, y, s, c] = [[a], [b], [0], []];
-    for (let i = 0; i < curves.length; i += 8) {
-        const next = [a, b, ...curves.slice(i + 2, i + 8)];
-        // A curve that goes nowhere has no direction and only gets in the way. One stays if there is nothing else.
-        if (next.every((v, k) => abs(v - next[k % 2]) < 1e-7) && (c.length || i + 8 < curves.length)) continue;
-        for (let k = 1; k <= STOPS; k += 1) {
-            const [d, e] = [0, 1].map(o => blossom(next, o, k / STOPS, k / STOPS, k / STOPS));
-            const step = hypot(d - a, e - b);
-            area += (a - x[0]) * (e - y[0]) - (d - x[0]) * (b - y[0]);
-            mx += step * (a + d) / 2;
-            my += step * (b + e) / 2;
-            [a, b, long] = [d, e, long + step];
-            x.push(a);
-            y.push(b);
-            s.push(long);
-        }
-        for (const v of next) c.push(v);
-    }
-    return {
-        closed, curves: c, n: c.length / 8, x, y, area,
-        s: s.map((v, i) => (long ? v / long : i / (s.length - 1))),
-        u: x.map(v => long && (v - mx / long) / long), v: y.map(v => long && (v - my / long) / long),
-        box: [min, max].flatMap(f => [x, y].map(list => list.reduce((a, b) => f(a, b)))),
-    };
+    const all = times(curves.length / 8, i => curves.slice(i * 8, i * 8 + 8));
+    // A curve that goes nowhere has no direction and only gets in the way. One stays if there is nothing else.
+    const some = all.filter(c => c.some((v, k) => v !== c[k % 2]));
+    const c = (some.length ? some : all.slice(0, 1)).flat();
+    const n = c.length / 8;
+    const rows = times(n * STOPS + 1, (i) => {
+        const k = min(floor(i / STOPS), n - 1), t = i / STOPS - k;
+        return [...[0, 1].map(o => blossom(c, k * 8 + o, t, t, t)), 0, i / STOPS];
+    });
+    let [long, area] = [0, 0];
+    rows.forEach((r, i) => { const o = rows.at(i - 1); r[2] = long += i && sqrt(apart(r, o)) + 1e-12; area += o[0] * r[1] - r[0] * o[1]; });
+    for (const r of rows) r[2] /= long;
+    const [low, high] = [min, max].map(f => [0, 1].map(k => rows.reduce((v, r) => f(v, r[k]), c[k])));
+    const [mid, span] = [low.map((v, k) => (v + high[k]) / 2), low.map((v, k) => high[k] - v)];
+    return { closed, curves: c, n, rows, long, area, mid, span, size: sqrt(apart(low, high)) || 1 };
 }
 /** The same line drawn from its other end. */
 const turned = ({ closed, curves: c }) => measure({ closed, curves: c.map((_, i) => c[c.length - 2 - i + 2 * (i % 2)]) });
 /** The same closed outline started at the place at; if a curve begins right there, with that curve. */
-function roll({ closed, curves: c, s }, at) {
+function roll({ closed, curves: c, rows, n }, at) {
     at = (at + 1) % 1;
-    const i = seek(s, at) / STOPS;
-    const near = abs(s[round(i) * STOPS] - at) < NEAR;
-    const k = near ? round(i) : floor(i);
-    return measure({ closed, curves: near ? [...c.slice(k * 8), ...c.slice(0, k * 8)] : [...piece(c, k, i - k, 1), ...c.slice(k * 8 + 8), ...c.slice(0, k * 8), ...piece(c, k, 0, i - k)] });
+    let i = seek(rows, 2, at)[3];
+    if (abs(rows[round(i) * STOPS][2] - at) < NEAR) i = round(i) % n;
+    const k = floor(i);
+    return measure({ closed, curves: [...piece(c, k, i - k, 1), ...c.slice(k * 8 + 8), ...c.slice(0, k * 8), ...piece(c, k, 0, i - k)] });
 }
 /** How many times the outline goes around a point. */
-function around({ x, y }, px, py) {
+function around({ rows, mid, span }, [u, v]) {
     let turns = 0;
-    for (let i = x.length - 1, j = 0; j < x.length; i = j, j += 1) if ((y[i] <= py) !== (y[j] <= py) && px - x[i] < (py - y[i]) * (x[j] - x[i]) / (y[j] - y[i])) turns += y[j] > y[i] ? 1 : -1;
+    if (abs(u - mid[0]) * 2 < span[0]) for (let i = 1; i <= rows.length; i += 1) {
+        const [[a, b], [c, d]] = [rows[i - 1], rows[i % rows.length]];
+        if ((b <= v) !== (d <= v) && u - a < (v - b) * (c - a) / (d - b)) turns += d > b ? 1 : -1;
+    }
     return turns;
 }
-
+/** How many of ten places of p lie inside q. Two that are too far apart are not looked at: there may be a thousand of them. */
+const lies = (p, q) => (p === q || 4 * apart(p.mid, q.mid) > (p.size + q.size) ** 2 ? 0
+    : times(10, k => around(q, p.rows[floor((k + .5) / 10 * p.n * STOPS)])).filter(v => v).length);
 /**
  * All outlines should run the same way round, otherwise a shape would turn inside out on its way. But with fill-rule nonzero the direction decides what is
- * a hole, so subpaths that overlap may only turn all together. role: 1 a body, 2 a body on a body, -1 a hole, false an open line, which goes with anything;
- * alone: may turn by itself.
+ * a hole, so a subpath may only turn together with the largest one it lies on. hole: 1 no, 2 yes, false an open line, which goes with anything; free: may
+ * turn by itself.
  */
 function sort(parts, even) {
     const list = parts.filter(p => p.curves.length).map(measure);
-    // How many times the others go around a subpath, on the average of ten places
-    const over = list.map(p => list.map((q) => {
-        if (p === q || p.box[0] >= q.box[2] || p.box[1] >= q.box[3] || p.box[2] <= q.box[0] || p.box[3] <= q.box[1]) return 0;
-        return times(10, k => around(q, ...[p.x, p.y].map(v => read(v, (k + .5) / 10 * p.n * STOPS)))).reduce((a, b) => a + b) / 10;
-    }));
-    const alone = list.map((_, i) => even || !over.some((v, k) => v[i] || over[i][k]));
-    const main = list.reduce((big, p, i) => (!alone[i] && abs(p.area) > abs(big) ? p.area : big), 0);
-    return list.map((p, i) => {
-        const flip = (alone[i] ? p.area : main) < 0;
-        const under = round(over[i].reduce((sum, v) => sum + (even ? abs(v) : flip ? -v : v), 0));
-        const way = (p.area < 0) === flip ? 1 : -1;
-        return { ...(flip ? turned(p) : p), alone: alone[i], role: p.closed && (even ? 1 - under % 2 * 2 : under * way > 0 ? 2 : way) };
+    return list.map((p) => {
+        const under = list.filter(q => lies(p, q) > (even ? 5 : 0));
+        const top = even ? p : under.reduce((a, b) => (abs(b.area) > abs(a.area) ? b : a), p);
+        return { ...(top.area < 0 ? turned(p) : p), free: even || !list[1], hole: p.closed && (even ? under.length % 2 : p.area * top.area < 0) + 1 };
     });
 }
-
 /** Which subpath turns into which: pairs, without the first or the second when a subpath is left over. */
 function couple(A, B) {
     if (A.length > B.length) return couple(B, A).map(([p, q]) => [q, p]);
-    const gap = (p, q) => hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2], p[3] - q[3]);
+    const gap = (p, q, span) => sqrt(4 * apart(p.mid, q.mid) + apart(p.span, span));
     // Some of the longer list will be left over. What does it cost to shrink a subpath to the centre of the nearest one?
-    const hearts = A.map(({ box: [x, y, z, w] }) => [x + z, y + w, x + z, y + w].map(v => v / 2));
-    const lone = B.map(q => hearts.reduce((least, h) => min(least, gap(q.box, h)), 1e9));
-    const size = max(...lone);
-    const rank = (i, { length }) => (length > 1 ? i / (length - 1) : .5);
+    const lone = B.map(q => A.reduce((least, p) => min(least, gap(q, p, [0, 0])), Infinity));
+    const most = max(...lone);
+    const free = new Map(B.map((q, j) => [q, j]));
     const pairs = A.map((p, i) => {
         let [least, who] = [Infinity];
-        B.forEach((q, j) => {
-            if (q.used || (p.role && q.role && p.role !== q.role)) return;
+        for (const [q, j] of free) if (!(p.hole && q.hole && p.hole !== q.hole)) {
             // When places do not decide, the order does: of the three lines of a menu the outer ones make the cross.
-            const cost = gap(p.box, q.box) - lone[j] + size * (.3 * (rank(i, A) - rank(j, B)) ** 2 + (p.closed === q.closed ? 0 : .5));
+            const cost = gap(p, q, q.span) - lone[j] + most * (((i + .5) / A.length - (j + .5) / B.length) ** 2 + (p.closed === q.closed ? 0 : 1));
             if (cost < least) [least, who] = [cost, q];
-        });
-        if (who) who.used = true;
+        }
+        free.delete(who);
         return [p, who];
     });
-    return [...pairs, ...B.filter(q => !q.used).map(q => [, q])];
+    return [...pairs, ...[...free.keys()].map(q => [, q])];
 }
 
-/** Where on the outline the place at is, as [u, v]. */
-const locate = ({ s, u, v }, at) => [u, v].map(list => read(list, seek(s, at)));
-/** How far the outline turns at a place, looking a step back and a step ahead (so a rounded corner is a corner too). */
-function bend(p, at, step) {
-    const [[a, b], [x, y], [c, d]] = [at - step, at, at + step].map(w => locate(p, p.closed ? (w + 1) % 1 : w));
-    return atan2((x - a) * (d - y) - (y - b) * (c - x), (x - a) * (c - x) + (y - b) * (d - y));
-}
-/** n steps along the outline: x, y and s. A corner nearby takes over a step, so that corners can meet corners: big says how far it turns. */
-function divide(p, n, plain) {
-    const [s, big] = [times(n + 1, i => i / n), []];
-    if (!plain) for (let k = 0; k < p.s.length; k += STOPS / 2) { // the start and the middle of every curve
-        const i = round(p.s[k] * n);
-        const turn = bend(p, p.s[k], 1 / n);
-        if (i % n && abs(turn) > abs(big[i] ?? SHARP)) [big[i], s[i]] = [turn, p.s[k]];
+/**
+ * n steps along the outline, with its centre at 0 and its size 1: [x, y, s, how far it turns if it is a corner]. A corner nearby takes over a step, so that
+ * corners can meet.
+ */
+function divide({ rows, mid, size, closed }, n) {
+    const spot = (s) => { const at = seek(rows, 2, closed ? (s + 1) % 1 : s); return [...mid.map((v, k) => (at[k] - v) / size), s, 0]; };
+    const steps = times(n + 1, i => spot(i / n));
+    for (let k = 0; k < rows.length - 1; k += STOPS) {
+        const s = rows[k][2], i = round(s * n);
+        // looking a step back and a step ahead, so a rounded corner is a corner too
+        const [[a, b], at, [c, d]] = [s - 1 / n, s, s + 1 / n].map(spot);
+        const [e, f, g, h] = [at[0] - a, at[1] - b, c - at[0], d - at[1]];
+        at[3] = atan2(e * h - f * g, e * g + f * h);
+        if ((i % n || !k) && abs(at[3]) > max(SHARP, abs(steps[i][3]))) steps[i] = at;
     }
-    const [x, y] = [0, 1].map(k => s.map(w => locate(p, w)[k]));
-    return { s, big, x, y };
+    return steps;
 }
-/** The cheapest way through the first m of n steps, as places [s of the first, s of the second]. */
+/** The cheapest way through the first m of n steps, as a table [s of the first, s of the second]. */
 function cheapest(p, q, n, m) {
-    const [a, b, w] = [divide(p, n), divide(q, n), m + 1];
-    const [sum, gap, move] = [new Float64Array(w * w).fill(Infinity), new Float64Array(w * w), new Uint8Array(w * w)];
-    sum[0] = 0;
-    for (let i = 0; i <= m; i += 1) for (let j = 0; j <= m; j += 1) {
-        const to = i * w + j;
-        gap[to] = ((a.x[i] - b.x[j]) ** 2 + (a.y[i] - b.y[j]) ** 2) / 2;
-        const prize = a.big[i] * b.big[j] > 0 ? .0007 : 0; // two corners that turn the same way should meet
-        for (let k = 0; k < MOVES.length; k += 1) {
-            const [e, f] = [i - MOVES[k][0], j - MOVES[k][1]];
-            const from = e * w + f;
-            if (e < 0 || f < 0 || sum[from] >= sum[to]) continue;
-            // how far the points travel, and how much the piece turns and stretches
-            const way = a.s[i] - a.s[e] + b.s[j] - b.s[f];
-            const all = sum[from] - prize + way * (gap[from] + gap[to]) + .015 * ((a.x[i] - a.x[e] - b.x[j] + b.x[f]) ** 2 + (a.y[i] - a.y[e] - b.y[j] + b.y[f]) ** 2) / way;
-            if (all < sum[to]) [sum[to], move[to]] = [all, k];
+    const [a, b] = [p, q].map(r => divide(r, n).slice(0, m + 1));
+    const cells = []; // for every step of the first and every step of the second: the cost so far and the cell before
+    a.forEach((g, i) => b.forEach((h, j) => {
+        let best = i || j ? null : { all: 0, g, h };
+        for (const [e, f] of MOVES) {
+            const from = j >= f && cells[(i - e) * b.length + j - f];
+            if (!from) continue;
+            const { g: c, h: d } = from;
+            const way = g[2] - c[2] + h[2] - d[2];
+            // how far the points travel, how much the piece turns and stretches; two corners that turn the same way should meet
+            const bent = (g[0] - c[0] - h[0] + d[0]) ** 2 + (g[1] - c[1] - h[1] + d[1]) ** 2;
+            const all = from.all + way * apart(g, h) + .02 * bent / way - (g[3] * h[3] > 0 ? .01 : 0);
+            if (!(best?.all <= all)) best = { all, g, h, from };
         }
+        cells.push(best);
+    }));
+    // Steps are too coarse for a smooth curve. So only corners that met corners stay, and places where the one outline has got ahead of the other.
+    const path = [];
+    for (let c = cells.at(-1); c; c = c.from) {
+        const [s, t] = [c.g[2], c.h[2]];
+        if (!path[0] || !c.from || (c.g[3] && c.h[3]) || abs(s - t - path[0][0] + path[0][1]) > .05) path.unshift([s, t]);
     }
-    const path = [[a.s[m], b.s[m]]];
-    for (let i = m, j = m; i;) {
-        const [e, f] = MOVES[move[i * w + j]];
-        i -= e;
-        j -= f;
-        path.unshift([a.s[i], b.s[j], a.big[i] && b.big[j]]);
-    }
-    // Steps are too coarse for a smooth curve. So only corners that met corners stay, and places far from the straight way between those that stay.
-    const straight = (from, to) => {
-        const [[s, t], [e, f]] = [path[from], path[to]];
-        let [far, who] = [.05];
-        for (let k = from + 1; k < to; k += 1) {
-            const off = path[k][2] ? 1 : abs(t + (path[k][0] - s) / (e - s) * (f - t) - path[k][1]);
-            if (off > far) [far, who] = [off, k];
-        }
-        return who ? [...straight(from, who), ...straight(who, to)] : [path[from]];
-    };
-    return [...straight(0, path.length - 1), path.at(-1)];
+    return path;
 }
-
-/** Lines of symmetry of an evenly divided outline: the direction (as x, y of the doubled angle) and the step at which the line crosses the outline. */
-function mirrors({ x, y }, n) {
+/** Lines of symmetry of a divided outline: the direction (as x, y of the doubled angle) and the step at which the line crosses the outline. */
+const mirrors = (f, n) => times(2 * n, (c) => {
     // When every step before the line is a mirror image of a step after it, these products all point the same way.
-    const lines = times(n, (c) => {
-        let [e, f, all] = [0, 0, 0];
-        for (let i = 0; i < n; i += 1) { const j = (c - i + n) % n; e += x[i] * x[j] - y[i] * y[j]; f += x[i] * y[j] + y[i] * x[j]; all += x[i] ** 2 + y[i] ** 2; }
-        return [e / all, f / all, hypot(e, f) / all];
-    });
-    return lines.flatMap(([e, f, v], c) => {
-        const [a, b] = [lines.at(c - 1)[2], lines[(c + 1) % n][2]]; // between the steps it is a parabola
-        return v > .998 ? [[e, f, c / 2 + clamp((a - b) / (a + b - 2 * v - 1e-6) / 4, -.25, .25)]] : [];
-    });
+    let [e, h, all] = [0, 0, 0];
+    for (let i = 0; i < n; i += 1) { const [[x, y], [z, w]] = [f[i], f[(c - i + n) % n]]; e += x * z - y * w; h += x * w + y * z; all += x * x + y * y; }
+    return [e / all, h / all, c / 2];
+}).filter(v => hypot(v[0], v[1]) > .998);
+/** How far a line gets from its start to its end; k: 0 across, 1 down. */
+const reach = ({ curves: c }, k) => c.at(k - 2) - c[k];
+/**
+ * The outline measured along x, so that its points go straight up and down. That is for a chart: a line that only goes one way, open or closed along a
+ * base. side: above zero to the right, below to the left, zero when it is no chart.
+ */
+function chart(p) {
+    let [all, base, side] = [0, 0, reach(p, 0)];
+    if (p.closed) {
+        for (let i = STOPS; i < p.rows.length; i += STOPS) {
+            const wide = 2 * (p.rows[i][0] - p.rows[i - STOPS][0]);
+            if (abs(wide) > abs(side)) [side, base] = [wide, p.rows[i][2]];
+        }
+        p = roll(p, base);
+    }
+    let last = p.rows[0][0];
+    const rows = p.rows.map(([x, y, , n]) => { all += abs(x - last); last = x; return [x, y, all, n]; });
+    for (const r of rows) r[2] /= all;
+    return { ...p, rows, side: abs(side) > all * .999 ? side : 0 };
 }
 /**
- * A chart: a line that only goes one way (k: 1 to the right, -1 to the left), open or closed along a flat base. It is measured along x, so that its points go
- * straight up and down, and the area moves together with its line. Everything else gives nothing.
+ * How to walk along both: the outlines (a closed one may start elsewhere) and the way, a table [s of the first, s of the second]. If one of them is open, it
+ * is the first.
  */
-function chart(p, k) {
-    const { curves: c, closed, box } = p;
-    const wide = box[2] - box[0];
-    if (closed) {
-        const base = times(p.n, i => i * 8).find(i => (c[i] - c[i + 6]) * k > wide * .999 && abs(c[i + 1] - c[i + 7]) < wide * .001);
-        if (base === undefined) return null;
-        p = roll(p, p.s[base + 8]);
-    }
-    let way = 0;
-    const s = p.x.map((v, i) => { way += abs(v - (p.x[i - 1] ?? v)); return way; });
-    return way && way < wide * (closed ? 2.001 : 1.001) && (closed || (p.x.at(-1) - p.x[0]) * k > 0) ? { ...p, s: s.map(v => v / way) } : null;
-}
-/** Where the way leads from the place at on one outline (k: 0 the first, 1 the second) on the other one. */
-const follow = (path, k, at) => read(path.map(v => v[1 - k]), seek(path.map(v => v[k]), at));
-/** How to walk along both: the outlines (a closed one may start elsewhere) and places [s of the first, s of the second]. If one is open, it is the first. */
 function walk(p, q, n) {
-    const [[a, b], [c, d]] = [p, q].map(({ curves: c }) => [c.at(-2) - c[0], c.at(-1) - c[1]]);
-    if (!q.closed && (p.alone || q.alone) && a * c + b * d < 0) q = turned(q); // two open lines should run roughly the same way
-    if (p.closed === q.closed) for (const k of [1, -1]) {
-        const charts = [p, q].map(r => chart(r, k));
-        if (charts[0] && charts[1]) return [...charts, [[0, 0], [1, 1]]];
+    if (!q.closed && q.free && reach(p, 0) * reach(q, 0) + reach(p, 1) * reach(q, 1) < 0) q = turned(q); // two open lines should run roughly the same way
+    if (p.closed === q.closed) {
+        const [f, g] = [p, q].map(chart);
+        if (f.side * g.side > 0) return [f, g, [[0, 0], [1, 1]]];
     }
+    let m = n; // so many steps have to be found; the others mirror them
     if (q.closed) {
-        // First at an even pace: which step of q does the start of p go to? Where a line opens there is no join, and at a corner that would be seen.
-        const [f, g] = [p, q].map(r => divide(r, n, true));
-        const even = times(n, k => f.x.reduce((sum, v, i) => sum + (v - g.x[(i + k) % n]) ** 2 + (f.y[i] - g.y[(i + k) % n]) ** 2, 0) / n + (!p.closed && abs(bend(q, k / n, 1 / n)) > SHARP ? 1 : 0));
+        // First at an even pace: which step of q does the start of p go to? Where an outline opens there is no join, and near a corner that would be seen:
+        // the short end would stick out as a hook. So it opens in the middle of a side.
+        const [f, g] = [p, q].map(r => divide(r, n));
+        const even = times(n, k => f.reduce((sum, v, i) => sum + apart(v, g[(i + k) % n]), 0) / n
+            + (p.closed ? 0 : g.reduce((sum, v) => sum + !!v[3] / (1 + 400 * apart(v, g[k])), 0)));
         let least = min(...even);
         let start = [0, even.indexOf(least)];
         if (p.closed) {
-            // Two symmetrical shapes stay symmetrical on the way: we walk along one half, and the other is its mirror image.
-            let half;
-            least += .0025;
-            const others = mirrors(g, n);
-            if (others.length) for (const [x, y, s] of mirrors(f, n)) for (const [z, w, t] of others) for (const k of [t, t + n / 2]) {
-                const now = even[round(k - s + n) % n] + .25 * (1 - x * z - y * w);
-                if (now < least) [least, start, half] = [now, [s, k], true];
+            // Two symmetrical shapes stay symmetrical on the way: we walk along one half and the other is its mirror image. When both have such a line
+            // halfway along the half too, a quarter is enough, and then an eighth: a square and a plus have four lines.
+            least += .02;
+            const lines = [f, g].map(r => mirrors(r, n));
+            for (const [x, y, u] of lines[0]) for (const [z, w, v] of lines[1]) {
+                const now = even[round(v - u + n) % n] + 2 * (1 - x * z - y * w);
+                if (now < least) [least, start, m] = [now, [u, v], n / 2];
             }
-            [p, q] = [roll(p, start[0] / n), roll(q, start[1] / n)];
-            if (half) {
-                const path = cheapest(p, q, n, n / 2).slice(0, -1);
-                return [p, q, [...path, [.5, .5], ...path.map(v => [1 - v[0], 1 - v[1]]).reverse()]];
-            }
+            while (m < n && m > 8 && lines.every((list, k) => list.some(v => v[2] === (start[k] + m / 2) % n))) m /= 2;
+            p = roll(p, start[0] / n);
             // The first guess ties the start of p to one place on q. Halfway around the way is already free of it, so we start once more from there.
-            start[1] = follow(cheapest(p, q, n, n), 0, .5) * n;
-            p = roll(p, .5);
+            if (m === n) { start[1] += seek(cheapest(p, roll(q, start[1] / n), n, n), 0, .5)[1] * n; p = roll(p, .5); }
         }
         q = roll(q, start[1] / n);
     }
-    return [p, q, cheapest(p, q, n, n)];
+    let path = cheapest(p, q, n, m);
+    for (; m < n; m *= 2) path = [...path.slice(0, -1), [m / n, m / n], ...path.slice(0, -1).map(v => v.map(s => 2 * m / n - s)).reverse()];
+    return [p, q, path];
 }
 /** Cuts both outlines at the ends of the curves of either one: two lists of curves of the same length. */
 function cut(p, q, path) {
     const [from, to] = [[], []];
     let [i, k, e, f] = [0, 0, 0, 0]; // the curve of p, the curve of q, and how far we are on them
     while (i < p.n) {
-        const [mine, yours] = [follow(path, 0, p.s[(i + 1) * STOPS]), q.s[(k + 1) * STOPS]]; // where the curves end, both measured on q
+        const [mine, yours] = [seek(path, 0, p.rows[(i + 1) * STOPS][2])[1], q.rows[(k + 1) * STOPS][2]]; // where the curves end, both measured on q
         const last = i === p.n - 1;
         // below zero: the curve of p ends first; above: the curve of q; zero: both at once
         const order = last - (k === q.n - 1) || (last || abs(mine - yours) < NEAR ? 0 : mine - yours);
-        const g = order > 0 ? clamp(seek(p.s, follow(path, 1, yours)) / STOPS - i, e, 1) : 1;
-        const h = order < 0 ? clamp(seek(q.s, mine) / STOPS - k, f, 1) : 1;
+        const g = order > 0 ? max(e, min(1, seek(p.rows, 2, seek(path, 1, yours)[0])[3] - i)) : 1;
+        const h = order < 0 ? max(f, min(1, seek(q.rows, 2, mine)[3] - k)) : 1;
         from.push(...piece(p.curves, i, e, g));
         to.push(...piece(q.curves, k, f, h));
         [i, e] = order > 0 ? [i, g] : [i + 1, 0];
@@ -273,49 +243,68 @@ function cut(p, q, path) {
     }
     return [from, to];
 }
-
+/** Matched subpaths: [closed, lone, curves of the first, curves of the second], see match(). */
+function pair(a, b, even) {
+    const [A, B] = [a, b].map(f => sort(f.parts, even));
+    const pairs = couple(A, B);
+    const n = pairs.length > 50 ? 16 : 64; // many subpaths are small, so fewer steps are enough
+    const both = pairs.filter(([p, q]) => p && q).map(([p, q]) => {
+        const swap = p.closed && !q.closed;
+        const [from, to] = cut(...(swap ? walk(q, p, n) : walk(p, q, n)));
+        return [p.closed && q.closed, 0, ...(swap ? [to, from] : [from, to])];
+    });
+    // A subpath left over appears or vanishes in its own centre, if the other shape covers it. If not, the centre goes with the outlines nearby: so a
+    // hole stays in the body instead of getting into another hole.
+    const vanish = ({ curves, mid }, k, other) => {
+        let [all, dx, dy] = [1e-99, 0, 0];
+        const turns = other.reduce((sum, r) => sum + around(r, mid), 0);
+        // both ends of every curve; the nearest ones decide, and equal ones share
+        if (!(even ? turns % 2 : turns)) for (const v of both) for (let [here, there, i] = [v[k], v[5 - k], 0]; i < here.length; i += i % 8 ? 2 : 6) {
+            const near = 1 / (apart(here, mid, i) + 1e-9), pull = near * near * near * near * near * near;
+            all += pull;
+            dx += pull * (there[i] - here[i]);
+            dy += pull * (there[i + 1] - here[i + 1]);
+        }
+        return curves.map((_, i) => mid[i % 2] + (i % 2 ? dy : dx) / all);
+    };
+    const rest = pairs.filter(([p, q]) => !p || !q);
+    return [...both, ...rest.map(([p, q]) => (p ? [p.closed, -1, p.curves, vanish(p, 2, B)] : [q.closed, 1, vanish(q, 3, A), q.curves]))];
+}
+/** How far the points go, all of them together. */
+const travel = list => list.reduce((sum, [, , a, b]) => {
+    for (let i = 0; i < a.length; i += 8) sum += (sqrt(apart(a, a, i, i + 6)) + sqrt(apart(b, b, i, i + 6))) * sqrt(apart(a, b, i, i));
+    return sum;
+}, 0);
+/**
+ * Whether an outline collapses when it goes point by point: halfway there is less than .4 of the smaller end. It is measured in triangles between the start
+ * and every two neighbouring points; the control points will do. An outline that runs the other way round always collapses at some moment. But when every
+ * triangle keeps its share of the whole, it is the same outline, only turned over like a page, and then that is what the author wants to see.
+ */
+const collapses = ([closed, , a, b]) => {
+    const [f, g, half] = [a, b, a.map((v, i) => v + b[i])].map(c => times(c.length / 2 - 1, i => (closed
+        ? (c[2 * i] - c[0]) * (c[2 * i + 3] - c[1]) - (c[2 * i + 2] - c[0]) * (c[2 * i + 1] - c[1])
+        : sqrt(apart(c, c, 2 * i, 2 * i + 2))))); // an open line has no area, so its length counts
+    const [p, q, m] = [f, g, half].map(list => list.reduce((sum, v) => sum + v, 0));
+    return p * q < 0 ? f.some((v, i) => abs(v / p - g[i] / q) > .02) : abs(m) < (closed ? 1.6 : 1.26) * min(abs(p), abs(q)); // the half is twice as large here
+};
 /**
  * a, b: { kin, parts: [{ closed, curves }] }, eight numbers per curve; the line that closes a subpath is one of its curves. rule: the fill-rule; 'evenodd' also
  * when there is no fill, because then the direction of a line means nothing. Returns { from, to, parts: [{ at, count, closed, lone }] }: from traces a,
  * to traces b; at and count are counted in curves; lone: -1 a subpath only a has (it shrinks to a point), 1 one that only b has, 0 a pair.
  */
 export function match(a, b, rule) {
-    const [from, to, parts] = [[], [], []];
-    const add = (closed, lone, here, there) => {
-        if (here.length) parts.push({ at: from.length / 8, count: here.length / 8, closed, lone });
-        for (const v of here) from.push(v);
-        for (const v of there) to.push(v);
-    };
-    // The same letters, but an arc of another length may have come in as another number of curves
+    // The same letters go point by point, but an arc of another length may have come in as another number of curves
     const same = a.kin === b.kin && a.parts.every((p, i) => p.curves.length === b.parts[i]?.curves.length);
-    if (same) a.parts.forEach(({ closed, curves }, i) => add(closed, 0, curves, b.parts[i].curves));
-    const even = rule === 'evenodd';
-    const [A, B] = [a, b].map(f => (same ? [] : sort(f.parts, even)));
-    const pairs = couple(A, B);
-    const n = 2 * round(clamp(200 / sqrt(pairs.length), 8, 32)); // many subpaths are small, so fewer steps are enough
-    for (const [p, q] of pairs) if (p && q) {
-        if (p.closed && !q.closed) add(false, 0, ...cut(...walk(q, p, n)).reverse());
-        else add(p.closed, 0, ...cut(...walk(p, q, n)));
+    let list = same && a.parts.map(({ closed, curves }, i) => [closed, 0, curves, b.parts[i].curves]).filter(v => v[2].length);
+    if (!same || (a !== b && list.some(collapses))) {
+        const other = pair(a, b, rule === 'evenodd');
+        const part = same ? travel(other) / travel(list) : .5;
+        if (part > .02 && part < 1) list = other; // when nothing would move at all, the movement was the point
     }
-    // A subpath left over appears or vanishes in its own centre, if the other shape covers it. If not, the centre goes with the outlines nearby: so a
-    // hole stays in the body instead of getting into another hole.
-    const paired = from.length;
-    for (const [p, q] of pairs) if (!p || !q) {
-        const { box: [x, y, z, w], curves, closed } = p || q;
-        const [here, there] = p ? [from, to] : [to, from];
-        const [px, py] = [(x + z) / 2, (y + w) / 2];
-        let [all, dx, dy] = [1e-99, 0, 0];
-        const turns = (p ? B : A).reduce((sum, r) => sum + around(r, px, py), 0);
-        if (!(even ? turns % 2 : turns)) for (let i = 0; i < paired; i += 8) {
-            const pull = 1 / ((here[i] - px) ** 2 + (here[i + 1] - py) ** 2 + 1e-9) ** 2;
-            all += pull;
-            dx += pull * (there[i] - here[i]);
-            dy += pull * (there[i + 1] - here[i + 1]);
-        }
-        const point = curves.map((_, i) => (i % 2 ? py + dy / all : px + dx / all));
-        add(closed, p ? -1 : 1, ...(p ? [curves, point] : [point, curves]));
-    }
-    return { from: Float32Array.from(from), to: Float32Array.from(to), parts };
+    let at = 0;
+    const parts = list.map(([closed, lone, { length }]) => ({ at: (at += length / 8) - length / 8, count: length / 8, closed, lone }));
+    const [from, to] = [2, 3].map(k => Float32Array.from(list.flatMap(v => v[k])));
+    return { from, to, parts };
 }
 
 // ---------- how it is drawn ----------

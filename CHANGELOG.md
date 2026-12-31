@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - `data-move="snowflake"`: a snow crystal that freezes out of vapour cell by cell, in four kinds (`data-kind`), with exact symmetry and a soft glow. It grows once, stays, and then its scene sleeps. An example: `examples/snowflake.html`.
-- `shape:#id` in `data-keys`: one shape turns into another, in a loop, on a signal, led by scrolling or during a flight. Outlines with the same commands go point by point, and the engine pairs the others by itself. Examples: `examples/shapes.html`.
+- `shape:#id` in `data-keys`: one shape turns into another, in a loop, on a signal, led by scrolling or during a flight. Outlines with the same commands go point by point as long as they do not collapse on the way, and the engine pairs the others by itself. Examples: `examples/shapes.html`.
 
 ### Changed
 

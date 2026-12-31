@@ -69,7 +69,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `fields.js` | 13,815 | 5,459 |
 | `fluid.js` | 6,775 | 2,882 |
 | `globe.js` | 5,932 | 2,859 |
-| `morph.js` | 28,859 | 13,075 |
+| `morph.js` | 28,313 | 12,849 |
 | `motion.css` | 974 | 416 |
 | `motion.js` | 102,699 | 37,362 |
 | `painter.js` | 30,063 | 12,103 |
@@ -106,7 +106,7 @@ Add a new file to `modules` in `motion.js` and to `families` in `painter.js` (or
 
 `kernel/build.sh` compiles `kernel.c` once. The linker picks the functions of each kernel, and `embed.py` checks where the stack ends and writes the result into the JS files. All the kernels of a scene see the same memory. The first 72 KiB hold the shared parameters of the image, the sine table, and the separate data and stacks of the kernels. JS allocates buffers from byte 73728 on: a new kernel takes its place there and moves that limit, `top` in `pixels.js` and `FREE` in `tests/kernel.test.mjs`. Only `pixels.js` sets the image and the clip (`target`, `clip`) and exposes the shared functions, among them `merge`, `both`, `settle` and `premultiply`.
 
-Which point of one outline goes where in another one is settled in `morph.js` when a scene is built (`match`). Outlines with the same commands go point by point. In the others subpaths are paired by place, size and direction, both outlines of a pair are walked along at once in the cheapest way, as two recordings of one word are compared, and then both are cut at the ends of the curves of either one. So the way between them is linear in every number, and both ends stay exact.
+Which point of one outline goes where in another one is settled in `morph.js` when a scene is built (`match`). Outlines with the same commands go point by point, unless one of them would lose most of its area on the way (`collapses`) and the points have a shorter way to go. In the others subpaths are paired by place, size and direction, both outlines of a pair are walked along at once in the cheapest way, as two recordings of one word are compared, and then both are cut at the ends of the curves of either one. So the way between them is linear in every number, and both ends stay exact. When both outlines have the same lines of symmetry, only a half, a quarter or an eighth of the way is looked for, and the rest is its mirror image.
 
 A changing shape is an ordinary sprite, only its bitmap holds paint alone: `morph.js` multiplies it by the coverage of the present outline. Curves become straight pieces no further than 0.02 px away, every piece leaves in its rows the change of the covered area, and the running sum along a row is the coverage of its pixels, exactly. Only blocks of 8 pixels crossed by the outline hold anything, so the inside of a large shape costs a few instructions per row. Then only the blocks in which something changed are written, the kernel marks their tiles by itself, and the sprite gets new row segments. A stroke is an outline too, with every bit of it wound the same way. Pixels where two edges cross are the only ones that may be further from the truth than a few levels of 255: `tests/shapes.mjs` counts coverage from the definition.
 

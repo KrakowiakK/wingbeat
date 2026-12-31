@@ -164,6 +164,59 @@ test('shapes of the same kin are left as they are', () => {
     sound(short, long, match(short, long), 'arcs');
 });
 
+test('the same commands: another way only when an outline would collapse', () => {
+    const right = [[3, 9], [12, 9], [12, 4], [21, 12], [12, 20], [12, 15], [3, 15]];
+    const slim = [[8, 11], [15, 11], [15, 6], [21, 12], [15, 18], [15, 13], [8, 13]];
+    const down = [[9, 3], [15, 3], [15, 12], [20, 12], [12, 21], [4, 12], [9, 12]];
+    const home = [[12, 3], [22, 12], [19, 12], [19, 21], [5, 21], [5, 12], [2, 12]];
+    const plus = [[10, 3], [14, 3], [14, 10], [21, 10], [21, 14], [14, 14], [14, 21], [10, 21], [10, 14], [3, 14], [3, 10], [10, 10]];
+    const corners = [[4, 4], [20, 4], [20, 20], [4, 20]];
+    const from = (points, k) => [...points.slice(k), ...points.slice(0, k)];
+    const flip = (points, size = 1) => points.map(([x, y]) => [12 - (x - 12) * size, 12 + (y - 12) * size]);
+    const turn = (points, a) => points.map(([x, y]) => [12 + (x - 12) * Math.cos(a) - (y - 12) * Math.sin(a), 12 + (x - 12) * Math.sin(a) + (y - 12) * Math.cos(a)]);
+    const wave = high => poly(list(25, i => [i, 12 + high * Math.sin(i / 2)]), '');
+    /** The match and whether it goes point by point. */
+    const look = (a, b, rule) => {
+        const [p, q] = [a, b].map(shape);
+        assert.equal(p.kin, q.kin);
+        const m = match(p, q, rule);
+        sound(p, q, m, `${a} > ${b}`);
+        const plain = [p, q].map(({ parts }) => Float32Array.from(parts.flatMap(v => v.curves)));
+        return [m, [m.from, m.to].every((c, k) => c.length === plain[k].length && c.every((v, i) => v === plain[k][i]))];
+    };
+    for (const [name, a, b, rule] of [
+        ['play and pause', 'M6 4L12 8L12 16L6 20ZM12 8L19 12L19 12L12 16Z', 'M5 4L10 4L10 20L5 20ZM14 4L19 4L19 20L14 20Z'],
+        ['menu and cross', 'M4 6L20 6M4 12L20 12M4 18L20 18', 'M5 5L19 19M12 12L12 12M5 19L19 5', 'evenodd'],
+        ['a chart upside down', wave(7), wave(-7), 'evenodd'],
+        ['an angle in a mirror', 'M9 5L16 12L9 19', 'M15 5L8 12L15 19', 'evenodd'],
+        ['a smile and a frown', 'M4 10Q12 20 20 10', 'M4 16Q12 6 20 16', 'evenodd'],
+        ['a card that turns over', poly(corners), poly(flip(corners))],
+        ['an arrow a quarter turn on', poly(right), poly(turn(right, Math.PI / 2))],
+        ['a square on its corner', poly(corners), poly(turn(corners, Math.PI / 4))],
+        ['a star that grows and moves', star(5, 3, 1, -90, 4, 4), star(5, 9, 4)],
+        ['the same place from another corner', poly(corners), poly(from(corners, 2))], // nothing would move the other way, so the movement was the point
+        // An image in a mirror turns over like a page, whatever its proportions and its size
+        ...[right, slim, down, home, plus].flatMap(points => [.6, 1, 1.3].map(size => [`in a mirror, ${size}: ${points}`, poly(points), poly(flip(points, size))])),
+    ]) assert.ok(look(a, b, rule)[1], `${name}: not point by point`);
+    for (const [name, a, b] of [
+        ['two arrows, the second from another corner', poly(right), poly(from(turn(right, Math.PI / 2), 3))],
+        ['an arrow half a turn on', poly(right), poly(turn(right, Math.PI))],
+        ['a plus and a cross from another corner', poly(plus), poly(from(turn(plus, Math.PI / 4), 5))],
+        ['a star half a turn on', star(5, 10, 4), star(5, 10, 4, 90)],
+        ['two circles from opposite sides', circle(12, 12, 10), circle(12, 12, 10).replace(/(-?[\d.]+) (-?[\d.]+)/g, (_, x, y) => `${23 - x} ${24 - y}`)],
+        ['an arrow and a house the other way round', poly(right), poly(home.toReversed())],
+        ['a hexagon and a bolt that run opposite ways', ONE.hexagon, ONE.bolt],
+    ]) {
+        const [m, plain] = look(a, b);
+        const [first, half, last] = [0, .5, 1].map(t => Math.abs(area(trace(between(m, t), 6))));
+        assert.ok(!plain && half > .75 * Math.min(first, last), `${name}: ${half.toFixed(1)} between ${first.toFixed(1)} and ${last.toFixed(1)}`);
+    }
+    // An open line has no area, so its length counts: point by point this angle would become a short straight line
+    const [m, plain] = look('M9 5L16 12L9 19', 'M5 9L12 16L19 9', 'evenodd');
+    const long = c => c.reduce((sum, [x, y], i) => sum + (i && Math.hypot(x - c[i - 1][0], y - c[i - 1][1])), 0);
+    assert.ok(!plain && long(trace(between(m, .5), 6)) > .7 * long(trace(m.from, 6)));
+});
+
 test('nothing crosses itself on the way and nothing collapses', () => {
     const names = Object.keys(ONE);
     const bad = [];
@@ -195,7 +248,7 @@ test('the direction and the starting point of an outline do not matter', () => {
 
 test('corners go to corners', () => {
     const corners = d => [...d.matchAll(/[ML](\S+) ([^MLZ]+)/g)].map(p => [+p[1], +p[2]]);
-    for (const [a, b, least] of [['triangle', 'hexagon', 3], ['square', 'hexagon', 4], ['square', 'star', 4], ['star', 'burst', 10], ['house', 'burst', 11], ['hexagon', 'bolt', 6], ['arrow', 'house', 6]]) {
+    for (const [a, b, least] of [['triangle', 'hexagon', 3], ['square', 'hexagon', 4], ['square', 'star', 4], ['star', 'burst', 10], ['house', 'burst', 11], ['hexagon', 'bolt', 4], ['arrow', 'house', 6]]) {
         const m = match(S[a], S[b]);
         const joins = list(m.from.length / 8, i => [m.from, m.to].map(c => [c[i * 8], c[i * 8 + 1]]));
         const [few, many] = [a, b].map(name => corners(ONE[name]));
@@ -209,6 +262,13 @@ test('two symmetrical shapes stay symmetrical', () => {
         const points = trace(between(match(S[a], S[b]), .5), 8);
         const off = away(points.map(([x, y]) => [24 - x, y]), points);
         assert.ok(off < .15, `${a} > ${b}: ${off}`);
+    }
+    // Both have a second line of symmetry, and that one stays too
+    const plus = shape('M10 2L14 2L14 10L22 10L22 14L14 14L14 22L10 22L10 14L2 14L2 10L10 10Z');
+    for (const [name, a, b] of [['square > plus', S.square, plus], ['hexagon > diamond', S.hexagon, S.diamond], ['plus > burst', plus, S.burst], ['circle > plus', S.circle, plus], ['burst > diamond', S.burst, S.diamond]]) {
+        const points = trace(between(match(a, b), .5), 8);
+        const off = Math.max(...[([x, y]) => [24 - x, y], ([x, y]) => [x, 24 - y]].map(f => away(points.map(f), points)));
+        assert.ok(off < .15, `${name}: ${off}`);
     }
 });
 
@@ -224,9 +284,15 @@ test('the points of a chart only go up and down, also under a filled one', () =>
 });
 
 test('a hole goes with a hole and stays in the body', () => {
+    // The hole of the first letter has no partner in the other two, and the place where it lies is empty there
+    const letters = {
+        P: shape('M5 3L14 3Q20 3 20 9Q20 15 14 15L9 15L9 21L5 21ZM9 6L9 12L13 12Q16 12 16 9Q16 6 13 6Z'),
+        y: shape('M3 5L8 5L12 14L16 5L21 5L13 23L8 23L10 18Z'),
+        u: shape('M4 5L9 5L9 14Q9 17 12 17Q15 17 15 14L15 5L20 5L20 21L4 21Z'),
+    };
     const turns = (m, k) => Math.sign(area(trace(part(m.from, m.parts[k]), 4))) * Math.sign(area(trace(part(m.to, m.parts[k]), 4)));
-    for (const [a, b] of [['A', 'O'], ['B', 'O'], ['ring', 'A'], ['A', 'B']]) for (const rule of ['nonzero', 'evenodd']) {
-        const m = match(S[a], S[b], rule);
+    for (const [a, b] of [['A', 'O'], ['B', 'O'], ['ring', 'A'], ['A', 'B'], ['P', 'y'], ['P', 'u']]) for (const rule of ['nonzero', 'evenodd']) {
+        const m = match(letters[a] ?? S[a], letters[b] ?? S[b], rule);
         for (const [k, p] of m.parts.entries()) if (!p.lone) assert.equal(turns(m, k), 1, `${a} > ${b}: a part turns inside out`);
         for (const t of [.2, .5, .8]) {
             const [body, ...holes] = m.parts.map(p => trace(part(between(m, t), p), 6));
@@ -255,9 +321,15 @@ test('subpaths are paired by place, whatever their order', () => {
     // Of the lines of a menu the outer ones make the cross
     const cross = match(S.menu, S.cross);
     assert.deepEqual(cross.parts.map(p => [p.lone, cross.from[p.at * 8 + 1]]), [[0, 6], [0, 18], [-1, 12]]);
+    // and the middle one shrinks to where they cross, from whichever end they are drawn
+    for (const last of ['M4 18L20 18', 'M20 18L4 18']) {
+        const m = match(shape(`M4 6L20 6M4 12L20 12${last}`), S.cross, 'evenodd');
+        const [x, y] = part(m.to, m.parts.find(p => p.lone));
+        assert.ok(Math.hypot(x - 12, y - 12) < .01, `${last}: ${x} ${y}`);
+    }
 });
 
-test('an open line and a closed one: the closed one opens, and not at a corner', () => {
+test('an open line and a closed one: the closed one opens, and not near a corner', () => {
     for (const a of ['line', 'wave', 'tick']) for (const b of ['circle', 'square', 'star', 'heart', 'hexagon']) {
         for (const [m, closed] of [[match(S[a], S[b]), 'to'], [match(S[b], S[a]), 'from']]) {
             assert.deepEqual(m.parts.map(p => p.closed), [false], `${a} and ${b}`);
@@ -266,6 +338,12 @@ test('an open line and a closed one: the closed one opens, and not at a corner',
             const [[x, y], [u, v]] = [[c[2] - c[0], c[3] - c[1]], [c.at(-2) - c.at(-4), c.at(-1) - c.at(-3)]];
             assert.ok(Math.abs(Math.atan2(x * v - y * u, x * u + y * v)) < .1, `${a} and ${b}: opened at a corner`);
         }
+    }
+    // Near a corner the short end would stick out like a hook just before the outline closes
+    for (const a of ['line', 'wave', 'tick']) for (const [b, side] of [['diamond', 14.1], ['square', 18], ['hexagon', 10], ['triangle', 17.3]]) {
+        const { to } = match(S[a], S[b]);
+        const near = Math.min(...[...ONE[b].matchAll(/[ML](\S+) ([^MLZ]+)/g)].map(p => Math.hypot(p[1] - to[0], p[2] - to[1])));
+        assert.ok(near > .2 * side, `${a} > ${b}: opened ${near.toFixed(1)} from a corner`);
     }
     assert.deepEqual(match(S.line, S.tick).parts.map(p => p.closed), [false]);
     assert.deepEqual(match(S.circle, S.square).parts.map(p => p.closed), [true]);
