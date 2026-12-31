@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Shapes · Wingbeat examples</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../dist/motion.css">
+    <script type="module" src="../dist/wingbeat.js"></script>
+</head>
+<body>
+<main>
+    <nav><a href="./">All examples</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <h1>Shapes</h1>
+    <p><code>shape:#id</code> in <code>data-keys</code> turns one outline into another. The colours stay in place, only the outline moves.</p>
+    <h2>Icons that answer a click</h2>
+    <p>Menu and cross, play and pause, day and night. The play sign is cut in two, so that each half becomes a bar.</p>
+    <div class="row icons">
+        <button aria-label="Menu" aria-pressed="false">
+            <svg data-motion viewBox="0 0 120 120" aria-hidden="true">
+                <defs><path id="cross" d="M40 40L80 80M60 60H60M40 80L80 40"/></defs>
+                <rect width="120" height="120" fill="#14213d"/>
+                <path data-move="cue" data-cue="on" data-every=".35" data-keys="0 back; 100 shape:#cross" d="M34 42H86M34 60H86M34 78H86" fill="none" stroke="#fca311" stroke-width="9" stroke-linecap="round"/>
+            </svg>
+        </button>
+        <button aria-label="Play" aria-pressed="false">
+            <svg data-motion viewBox="0 0 120 120" aria-hidden="true">
+                <defs><path id="bars" d="M40 34H54V86H40zM66 34H80V86H66z"/></defs>
+                <rect width="120" height="120" fill="#1f7a8c"/>
+                <path data-move="cue" data-cue="on" data-every=".35" data-keys="0; 100 shape:#bars" d="M42 30L66 45V75L42 90zM65 44.4L90 60V60L65 75.6z" fill="#fff"/>
+            </svg>
+        </button>
+        <button aria-label="Night" aria-pressed="false">
+            <svg data-motion viewBox="0 0 120 120" aria-hidden="true">
+                <defs><path id="crescent" d="M60.7 30A30 30 0 1 0 88.6 69 24 24 0 0 1 60.7 30z"/></defs>
+                <rect width="120" height="120" fill="#8ecae6"/>
+                <rect data-move="cue" data-cue="on" data-every=".6" data-keys="0 alpha:0; 100" width="120" height="120" fill="#1d2b53"/>
+                <path data-move="cue" data-cue="on" data-every=".6" data-origin="60 60" data-keys="0; 100 turn:60 s:.4 alpha:0" d="M60 18v9M60 93v9M18 60h9M93 60h9M30.3 30.3l6.4 6.4M83.3 83.3l6.4 6.4M30.3 89.7l6.4-6.4M83.3 36.7l6.4-6.4" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+                <circle data-move="cue" data-cue="on" data-every=".6" data-keys="0; 100 shape:#crescent" cx="60" cy="60" r="21" fill="#fff"/>
+            </svg>
+        </button>
+    </div>
+    <h2>A loop</h2>
+    <p>A circle, a star, a heart and a tile, with two echoes that follow a moment later. The commands of these shapes differ, so the engine pairs them by itself.</p>
+    <div class="picture">
+        <svg data-motion viewBox="0 0 960 460" role="img" aria-label="A shape turns from a circle into a star, a heart and a square">
+            <defs>
+                <linearGradient id="dusk" x2="1" y2="1"><stop stop-color="#ffd166"/><stop offset=".5" stop-color="#ef476f"/><stop offset="1" stop-color="#7353ba"/></linearGradient>
+                <path id="star" d="M0-140L41-57 133-43 66 22 82 113 0 70-82 113-66 22-133-43-41-57z"/>
+                <path id="heart" d="M0 120C-60 70-130 20-130-45-130-92-98-120-62-120-32-120-10-104 0-80 10-104 32-120 62-120 98-120 130-92 130-45 130 20 60 70 0 120z"/>
+                <rect id="tile" x="-105" y="-105" width="210" height="210" rx="34"/>
+            </defs>
+            <rect width="960" height="460" fill="#191a2e"/>
+            <g transform="translate(480 230)">
+                <g fill="none" stroke="#ef476f">
+                    <circle data-move="keys" data-every="10" data-delay=".3" data-keys="0; 14; 25 shape:#star; 39 shape:#star; 50 shape:#heart; 64 shape:#heart; 75 shape:#tile; 89 shape:#tile; 100" transform="scale(1.45)" r="115" stroke-opacity=".3" stroke-width="1.5"/>
+                    <circle data-move="keys" data-every="10" data-delay=".15" data-keys="0; 14; 25 shape:#star; 39 shape:#star; 50 shape:#heart; 64 shape:#heart; 75 shape:#tile; 89 shape:#tile; 100" transform="scale(1.24)" r="115" stroke-opacity=".6" stroke-width="2"/>
+                </g>
+                <circle data-move="keys" data-every="10" data-keys="0; 14; 25 shape:#star; 39 shape:#star; 50 shape:#heart; 64 shape:#heart; 75 shape:#tile; 89 shape:#tile; 100" r="115" fill="url(#dusk)"/>
+            </g>
+        </svg>
+    </div>
+    <h2>A chart with new numbers</h2>
+    <p>The line, the area under it and the points follow one signal, there and back.</p>
+    <div class="picture">
+        <svg id="chart" data-motion viewBox="0 0 960 400" role="img" aria-label="A line chart of seven days: this week or last week">
+            <defs>
+                <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="80" y2="340"><stop stop-color="#1f7a8c" stop-opacity=".55"/><stop offset="1" stop-color="#1f7a8c" stop-opacity=".04"/></linearGradient>
+                <path id="line" d="M80 230C102.2 237.5 168.9 283.3 213.3 275 257.8 266.7 302.2 185.8 346.7 180 391.1 174.2 435.6 248.3 480 240 524.4 231.7 568.9 141.7 613.3 130 657.8 118.3 702.2 178 746.7 170 791.1 162 857.8 96.7 880 82"/>
+                <path id="area" d="M80 230C102.2 237.5 168.9 283.3 213.3 275 257.8 266.7 302.2 185.8 346.7 180 391.1 174.2 435.6 248.3 480 240 524.4 231.7 568.9 141.7 613.3 130 657.8 118.3 702.2 178 746.7 170 791.1 162 857.8 96.7 880 82V340H80z"/>
+            </defs>
+            <rect width="960" height="400" fill="#fff"/>
+            <path d="M80 340h800M80 250h800M80 160h800M80 70h800" stroke="#e4e7ec" stroke-width="2"/>
+            <path data-move="cue" data-cue="last" data-every=".7" data-keys="0; 100 shape:#area" d="M80 300C102.2 293.3 168.9 263.3 213.3 260 257.8 256.7 302.2 291.7 346.7 280 391.1 268.3 435.6 200.8 480 190 524.4 179.2 568.9 221.7 613.3 215 657.8 208.3 702.2 165.8 746.7 150 791.1 134.2 857.8 125 880 120V340H80z" fill="url(#fade)"/>
+            <path data-move="cue" data-cue="last" data-every=".7" data-keys="0; 100 shape:#line" d="M80 300C102.2 293.3 168.9 263.3 213.3 260 257.8 256.7 302.2 291.7 346.7 280 391.1 268.3 435.6 200.8 480 190 524.4 179.2 568.9 221.7 613.3 215 657.8 208.3 702.2 165.8 746.7 150 791.1 134.2 857.8 125 880 120" fill="none" stroke="#1f7a8c" stroke-width="6" stroke-linecap="round"/>
+            <g fill="#fff" stroke="#1f7a8c" stroke-width="5">
+                <circle data-move="cue" data-cue="last" data-every=".7" data-keys="0; 100 y:-70" cx="80" cy="300" r="9"/>
+                <circle data-move="cue" data-cue="last" data-every=".7" data-keys="0; 100 y:15" cx="213.3" cy="260" r="9"/>
+                <circle data-move="cue" data-cue="last" data-every=".7" data-keys="0; 100 y:-100" cx="346.7" cy="280" r="9"/>
+                <circle data-move="cue" data-cue="last" data-every=".7" data-keys="0; 100 y:50" cx="480" cy="190" r="9"/>
+                <circle data-move="cue" data-cue="last" data-every=".7" data-keys="0; 100 y:-85" cx="613.3" cy="215" r="9"/>
+                <circle data-move="cue" data-cue="last" data-every=".7" data-keys="0; 100 y:20" cx="746.7" cy="150" r="9"/>
+                <circle data-move="cue" data-cue="last" data-every=".7" data-keys="0; 100 y:-38" cx="880" cy="120" r="9"/>
+            </g>
+        </svg>
+    </div>
+    <div class="row">
+        <button data-week="this" aria-pressed="true">This week</button>
+        <button data-week="last" aria-pressed="false">Last week</button>
+    </div>
+    <h2>Led by scrolling</h2>
+    <p>The sun becomes the moon, and the mountains become a town. Every corner of a ridge has its corner in a wall, so the way between them is a straight one.</p>
+    <section class="story">
+        <div>
+            <svg data-motion data-still-scroll="100" data-narrow="300 0 600 900" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Mountains by day turn into a town by night while the page scrolls">
+                <defs>
+                    <linearGradient id="day" x2="0" y2="1"><stop stop-color="#8fc7dd"/><stop offset=".7" stop-color="#f9e3c0"/></linearGradient>
+                    <linearGradient id="night" x2="0" y2="1"><stop stop-color="#0c1230"/><stop offset=".7" stop-color="#3b3264"/></linearGradient>
+                    <path id="moon" d="M602.3 160A110 110 0 1 0 705 302.7 88 88 0 0 1 602.3 160z"/>
+                    <path id="towers" d="M-20 520L70 520 70 440 170 440 170 560 250 560 250 410 350 410 350 520 450 520 450 380 530 380 530 500 650 500 650 340 730 340 730 470 820 470 820 410 920 410 920 540 1010 540 1010 430 1100 430 1100 510 1220 510V900H-20z"/>
+                    <path id="town" d="M-20 640L110 640 110 540 190 540 190 690 300 690 300 560 400 560 400 470 470 470 470 660 590 660 590 590 680 590 680 430 740 430 740 640 860 640 860 530 950 530 950 680 1060 680 1060 560 1130 560 1130 650 1220 650V900H-20z"/>
+                </defs>
+                <rect width="1200" height="900" fill="url(#day)"/>
+                <rect data-move="scroll" data-keys="0 alpha:0; 15 alpha:0; 75; 100" width="1200" height="900" fill="url(#night)"/>
+                <path data-move="scroll" data-keys="0 alpha:0; 55 alpha:0; 85; 100" d="M946 306h0M973 251h0M1060 320h0M408 114h0M1068 263h0M401 68h0M934 175h0M310 66h0M1123 375h0M105 324h0M831 251h0M342 339h0M50 290h0M149 50h0M93 117h0M81 418h0M970 187h0M922 322h0M420 285h0M498 347h0M29 359h0M194 254h0M1148 62h0M611 35h0M163 308h0M241 225h0M240 168h0M811 54h0M54 370h0M21 129h0M449 46h0M982 212h0M833 234h0M169 309h0M426 418h0M198 179h0M701 27h0M859 408h0M261 88h0M524 381h0M226 25h0M142 258h0M1017 110h0M1165 116h0M936 280h0M410 394h0M288 234h0M805 79h0M828 235h0M455 20h0M642 30h0M451 115h0M827 328h0" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+                <circle data-move="scroll" data-keys="0; 10; 80 shape:#moon; 100 shape:#moon" cx="600" cy="230" r="84" fill="#ffe08a"/>
+                <path data-move="scroll" data-keys="0; 10; 80 shape:#towers; 100 shape:#towers" d="M-20 546L29.6 543.5 79.2 485 128.8 481.2 178.4 419.4 228 413.5 277.6 351.7 327.2 345.9 376.8 358.7 426.4 432 476 449.3 525.6 522.6 575.2 512 624.8 494.2 674.4 420.4 724 402.6 773.6 328.8 823.2 316.9 872.8 334 922.4 407.1 972 424.2 1021.6 497.3 1071.2 473.9 1120.8 482.6 1170.4 435.3 1220 444V900H-20z" fill="#5f6b94"/>
+                <path data-move="scroll" data-keys="0; 10; 80 shape:#town; 100 shape:#town" d="M-20 686L29.6 671.5 79.2 601 128.8 586.5 178.4 515.9 228 564.8 277.6 576.9 327.2 645.1 376.8 657.2 426.4 689.7 476 634.8 525.6 636 575.2 581.1 624.8 582.2 674.4 572.2 724 638 773.6 647.8 823.2 713.6 872.8 688 922.4 676.8 972 609.7 1021.6 598.5 1071.2 575.1 1120.8 633.4 1170.4 635.7 1220 694V900H-20z" fill="#2a2f55"/>
+                <path data-move="scroll" data-keys="0 alpha:0; 78 alpha:0; 95; 100" d="M48 668h10v16h-10zM22 712h10v16h-10zM48 712h10v16h-10zM22 844h10v16h-10zM48 844h10v16h-10zM126 656h10v16h-10zM126 788h10v16h-10zM206 718h10v16h-10zM258 718h10v16h-10zM316 632h10v16h-10zM316 676h10v16h-10zM342 676h10v16h-10zM368 764h10v16h-10zM442 542h10v16h-10zM416 586h10v16h-10zM416 718h10v16h-10zM416 762h10v16h-10zM486 688h10v16h-10zM512 776h10v16h-10zM564 776h10v16h-10zM564 820h10v16h-10zM606 618h10v16h-10zM632 618h10v16h-10zM658 662h10v16h-10zM606 750h10v16h-10zM632 750h10v16h-10zM658 750h10v16h-10zM632 794h10v16h-10zM658 794h10v16h-10zM696 458h10v16h-10zM696 810h10v16h-10zM756 712h10v16h-10zM808 756h10v16h-10zM834 756h10v16h-10zM902 558h10v16h-10zM928 778h10v16h-10zM966 708h10v16h-10zM1018 708h10v16h-10zM1018 752h10v16h-10zM966 796h10v16h-10zM1076 588h10v16h-10zM1076 632h10v16h-10zM1076 676h10v16h-10zM1172 722h10v16h-10zM1146 766h10v16h-10zM1172 854h10v16h-10z" fill="#ffd166"/>
+            </svg>
+        </div>
+    </section>
+    <p>Scroll back up and the day returns.</p>
+    <style>
+        .icons button { width: 6.25rem; height: 6.25rem; padding: 0; border: 0; border-radius: 1.5rem }
+        .icons svg { display: block; width: 100%; height: 100%; border-radius: 1.5rem }
+        [data-week][aria-pressed="true"] { border-color: currentColor; font-weight: 600 }
+        .story { height: 300vh; margin: 1rem 0 }
+        .story div { position: sticky; top: 0; height: 100vh }
+        .story svg { display: block; width: 100%; height: 100% }
+        @media (prefers-reduced-motion: reduce) { .story { height: auto } }
+    </style>
+    <script type="module">
+        import { play } from '../dist/wingbeat.js';
+
+        for (const button of document.querySelectorAll('.icons button')) button.addEventListener('click', () => {
+            const on = button.getAttribute('aria-pressed') !== 'true';
+            button.setAttribute('aria-pressed', on);
+            play(button.querySelector('svg'), 'on', { back: !on });
+        });
+
+        const weeks = document.querySelectorAll('[data-week]');
+        for (const button of weeks) button.addEventListener('click', () => {
+            if (button.getAttribute('aria-pressed') === 'true') return;
+            for (const other of weeks) other.setAttribute('aria-pressed', other === button);
+            play(document.querySelector('#chart'), 'last', { back: button.dataset.week === 'this' });
+        });
+    </script>
+</main>
+</body>
+</html>
