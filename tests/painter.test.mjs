@@ -2017,14 +2017,16 @@ const TESTS = {
     },
     async 'memory is counted without wrapping: an effect that wants too much does not start, and an ordinary one takes what it took'() {
         const none = { by: 1, zoom: 1.05, spare: 24 };
-        // 21842 × 21842 with a blur of 1 asks for 32769² × 4 bytes, which in 32 bits is a mere quarter of a megabyte; the second one goes round twice, and the third stays below 4 GB.
-        for (const [side, blur] of [[21842, 1], [46400, 1.1], [15400, 1], [1e6, 0], [2e9, 1]]) {
+        // Its table takes 48 bytes for every pixel of the side: the first number in 32 bits is a mere 480 bytes, the second goes round twice, the third
+        // stays below 4 GB, and the last goes round very many times.
+        for (const side of [89478486, 178956971, 6e7, 2e9]) for (const blur of [0, 1]) {
             const s = stage();
             await s.build(scene(100, 60, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, { fx: 'lens', zone: [0, 0, side, side], round: 9, blur, ...none }]));
-            if (side === 1e6) continue; // without the frost only its table grows, and there is room for that
             if (s.events[0]?.lost !== 'memory' || s.events.length !== 1) fail(`a lens of ${side} px: ${JSON.stringify(s.events)}`);
             if (s.canvas.puts) fail(`a lens of ${side} px: painted all the same`);
         }
+        // The frost takes no more than a copy of the picture, however large the glass.
+        for (const [side, blur] of [[21842, 1], [46400, 1.1], [15400, 1], [1e6, 0]]) (await show(scene(100, 60, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, { fx: 'lens', zone: [0, 0, side, side], round: 9, blur, ...none }]))).tell('drop');
         const s = await show(scene(400, 300, hills, [{ fx: 'lens', zone: [100, 100, 200, 200], round: 50, blur: 3, ...none }]));
         const bytes = s.paint({ do: 'count' }).bytes; if (bytes > 2.2e6) fail(`an ordinary one takes ${bytes} bytes`);
     },
@@ -2063,7 +2065,9 @@ const TESTS = {
             const nodes = Array.from({ length: 4 }, (_, i) => node('keys', { parent: i && pick([-1, -1, i - 1]), every: real(.4, 3), origin: [real(0, w), real(0, h)], keys: keys(...[0, .2, .4, .6, .8, 1].map(at => [at, {
                 ease: 'step', ...maybe(.7, { x: int(-w, w) / 2, y: int(-h, h) / 2 }), ...maybe(.2, { s: pick([.4, .8, 1.4]) }), ...maybe(.2, { alpha: pick([0, .5, 1]) }) }])) }));
             nodes[0].parent = -1;
-            const glass = () => { const [x, y, a, b] = [int(-30, w), int(-30, h), int(2, w), int(2, h)]; return { fx: 'lens', zone: [x, y, x + a, y + b], round: Math.min(a, b) / 2 * pick([1, 1, .4, 0]), blur: pick([0, 0, 1, 3, 7]) * dots, by: pick([1, .3, 2, -1, -3, 9]), zoom: pick([1, 1.05, 2, .4, 30]), split: pick([.18, .18, 0, 2, -1, 50]), ...maybe(.3, { shine: pick([-1, 0, 5]), shadow: pick([-1, 0, 2]) }) }; };
+            // Every third one crosses an edge of the picture by 1 to 3 px.
+            const across = (long, all) => pick([int(-30, all), int(-30, all), -int(1, 3), all - long + int(1, 3)]);
+            const glass = () => { const [a, b] = [int(2, w), int(2, h)]; const [x, y] = [across(a, w), across(b, h)]; return { fx: 'lens', zone: [x, y, x + a, y + b], round: Math.min(a, b) / 2 * pick([1, 1, .4, 0]), blur: pick([0, 0, 1, 3, 7]) * dots, by: pick([1, .3, 2, 4, -1, -3, 9]), zoom: pick([1, 1.05, 2, .4, 30]), split: pick([.18, .18, 0, 2, -1, 50]), ...maybe(.5, { rim: pick([1, 1, 0]) }), ...maybe(.3, { shine: pick([-1, 0, 5]), shadow: pick([-1, 0, 2]) }) }; };
             const art = () => ({ x: int(0, w), y: int(0, h), w: int(4, 90), h: int(4, 90), fill: pick([RED, GREEN, (x, y) => [x * 9 & 255, y * 7 & 255, 200, x + y & 8 ? 255 : 90]]) });
             const pieces = Array.from({ length: int(2, 6) }, (_, i) => ({ ...(i && int(0, 2) ? glass() : art()), node: int(-1, 3), pane: int(-1, 0) }));
             const panes = [{ ...pane(random, w, h), alpha: pick([1, .6]) }];
@@ -2088,6 +2092,116 @@ const TESTS = {
                 s.tell('seek', { time: false });
             }
             s.tell('drop');
+        }
+    },
+    async 'lens: clear and frosted, strong and mild, beyond every edge: what it shows is what a slow calculation of the light gives'() {
+        const random = dice(Number(process.argv[3] || 7));
+        const { int, real, pick } = random;
+        /** The strengths of a grey picture frosted as a whole: the averages of the squares, blurred so many times. Beyond the edge lie its last pixels. */
+        const frosted = (px, w, h, step, times) => {
+            const edge = times + 3;
+            const [cols, rows] = [w, h].map(v => Math.ceil(v / step) + 2 * edge);
+            const at = (x, y) => px[Math.max(0, Math.min(h - 1, y)) * w + Math.max(0, Math.min(w - 1, x))];
+            let list = Float64Array.from({ length: cols * rows }, (_, i) => {
+                const [x, y] = [(i % cols - edge) * step, (Math.floor(i / cols) - edge) * step];
+                let sum = 0;
+                for (let j = 0; j < step * step; j += 1) sum += at(x + j % step, y + Math.floor(j / step));
+                return sum / step / step;
+            });
+            const soften = (list, by, row) => list.map((v, i) => (list[row(i, -1) ? i - by : i] + 2 * v + list[row(i, 1) ? i + by : i]) / 4);
+            for (let n = 0; n < times; n += 1) list = soften(soften(list, 1, (i, d) => i % cols + d >= 0 && i % cols + d < cols), cols, (i, d) => i + d * cols >= 0 && i + d * cols < cols * rows);
+            return (x, y) => { // a place in the picture, in px
+                const [u, v] = [[x, cols], [y, rows]].map(([at, all]) => Math.max(0, Math.min(all - 1.01, at / step + edge - .5)));
+                const [i, j] = [Math.floor(u), Math.floor(v)];
+                const row = k => list[k * cols + i] * (1 - u + i) + list[k * cols + i + 1] * (u - i);
+                return row(j) * (1 - v + j) + row(j + 1) * (v - j);
+            };
+        };
+        const grounds = [ // soft enough for the rounding of the kernel, and every place looks different
+            (w, h) => (x, y) => 128 + 60 * Math.sin(x / w * 9) + 60 * Math.cos(y / h * 7),
+            (w) => { const edge = real(0, w); return x => (x < edge ? 20 : 220); }, // and one with an edge
+        ];
+        for (let round = 0; round < Number(process.argv[4] || 60); round += 1) {
+            const from = random.seed;
+            const [w, h, r] = [int(40, 320), int(30, 200), pick([int(3, 20), int(20, 90)])];
+            // Across an edge of the picture by 1 to 3 px, or anywhere.
+            const [side, over] = [int(0, 5), int(1, 3) + pick([0, .5, real(0, 1)])];
+            const [x, y] = [[r - over, real(0, h)], [w - r + over, real(0, h)], [real(0, w), r - over], [real(0, w), h - r + over]][side] ?? [real(0, w), real(0, h)];
+            const [by, rim, zoom, blur] = [pick([1, 2, 4, -4, real(0, 4)]), pick([1, 1, .52, real(0, 1)]), pick([1, 1.05, 2, .5]), pick([0, 1, 2, 3.5, 8])];
+            const sharp = blur && int(0, 1);
+            const ground = grounds[sharp](w, h);
+            const name = `seed ${from} (${w}×${h}, r ${r} at ${x.toFixed(1)} ${y.toFixed(1)}, by ${by}, rim ${rim}, zoom ${zoom}, blur ${blur}${sharp ? ', an edge' : ''})`;
+            const px = Array.from({ length: w * h }, (_, i) => Math.round(ground(i % w, Math.floor(i / w))));
+            const shown = (await show(scene(w, h, (x, y) => Array(3).fill(px[y * w + x]), [{ fx: 'lens', zone: [x - r, y - r, x + r, y + r], round: r, by, rim, zoom, blur, split: 0, shine: 0, shadow: 0, colors: [[1, 1, 1], [1, 1, 1]] }]))).exact();
+            const step = blur > 5 ? 8 : blur > 2.4 ? 4 : blur > 1.1 ? 2 : 1;
+            const see = frosted(px, w, h, step, blur && Math.max(1, Math.min(6, Math.round(2 * ((blur / step) ** 2 - .15)))));
+            const calm = Math.max(1, rim * r);
+            const bend = (d) => { // Snell's law on a rounded rim, as in lens-paint.js
+                const s = 1 - Math.min(1, Math.max(.001, d / calm));
+                const lift = 1 - s ** 4;
+                const slope = Math.atan(s ** 3 / lift ** .75);
+                return Math.max(-1023, Math.min(1023, 1.15 * by * calm * (.45 + .75 * lift ** .25) * Math.tan(slope - Math.asin(Math.sin(slope) / 1.5))));
+            };
+            let [bad, most] = [0, 0];
+            for (let i = 0; i < w * h; i += 1) {
+                const [dx, dy] = [i % w + .5 - x, Math.floor(i / w) + .5 - y];
+                const far = Math.hypot(dx, dy);
+                const depth = r - far;
+                if (depth < 1) continue; // the very edge is mixed with what lies beside it
+                const spread = Math.max(0, .5 * Math.min(12, Math.abs(1 + bend(depth + .5) - bend(depth - .5))) - .5);
+                // How many samples it takes, the kernel decides for four pixels at a time, and its table has four places in a pixel.
+                const tries = [0, .25].flatMap(more => [-1, 1].flatMap(sign => [[[0, 1]], [[-.6, .5], [.6, .5]], [[-1, .117], [-.34, .383], [.34, .383], [1, .117]]].map(list => list.reduce((sum, [at, part]) => {
+                    const way = far / zoom - bend(depth + sign * more) - spread * at;
+                    return sum + part * see(x + dx / (far || 1) * way, y + dy / (far || 1) * way);
+                }, 0))));
+                const now = shown[i] & 255;
+                const off = Math.max(Math.min(...tries) - now, now - Math.max(...tries));
+                most = Math.max(most, off);
+                if (off > 6) bad += 1;
+            }
+            if (bad) fail(`${name}: ${bad} pixels show something else, by up to ${most.toFixed()}`);
+        }
+    },
+    async 'lens: its kernel reads nothing before the picture and at most 64 bytes after it, whole and in tiles, across every edge'() {
+        const { KERNEL, ROOM } = await import(url('ui/lens-paint.js'));
+        const PAGE = 65536;
+        const [IMAGE, BASE, TABLE, LINE, GLASS] = [PAGE, 2 * PAGE, 2 * PAGE + 16384, 2 * PAGE + 49152, 2 * PAGE + 57344];
+        const memory = new WebAssembly.Memory({ initial: 4 }); // the last page is for a picture that ends with the memory
+        const { lens } = (await WebAssembly.instantiate(Uint8Array.from(KERNEL, c => c.charCodeAt(0)), { env: { memory, __memory_base: BASE, __table_base: 0, __stack_pointer: new WebAssembly.Global({ value: 'i32', mutable: true }, BASE + ROOM) } })).instance.exports;
+        const [words, floats] = [new Uint32Array(memory.buffer), new Float32Array(memory.buffer)];
+        const { int, real, pick } = dice(Number(process.argv[3] || 7));
+        for (let round = 0; round < 400; round += 1) {
+            const [w, h, r] = [int(24, 90), int(12, 60), real(3, 14)];
+            const over = int(1, 3) + pick([0, .5, real(0, 1)]);
+            const outer = int(2, 9);
+            // The rim, the shadow, and the glass itself across each edge by 1 to 3 px.
+            const reach = pick([0, outer, 12]);
+            const [x, y] = [[r + reach - over, real(0, h)], [w - r - reach + over, real(0, h)], [real(0, w), r + reach - over], [real(0, w), h - r - reach + over], [r + reach - over, r + reach - over]][int(0, 4)];
+            const table = new Int16Array(memory.buffer, TABLE, (Math.ceil(r + outer) * 4 + 2) * 8);
+            table.forEach((_, i) => { table[i] = i % 8 === 0 ? int(-900, 3000) : i % 8 === 1 ? int(0, 300) : int(0, 9000); });
+            const calm = pick([r, r / 2]);
+            const shoot = (back, pieces) => {
+                // The size and the place of the image lie at 16, see kernel.c. In a picture that begins at 0 they are pixels 4 to 11, which does no harm.
+                words.set([IMAGE, back, w, h, 0, 0, w, h], 4);
+                floats.set([x, y, r, r, r, calm, 1, .6, -.8, -3, 4, 5, .4, 2, 3, 6, .4, outer], GLASS / 4);
+                words.set([table.length / 8 - 1, TABLE, back, w], GLASS / 4 + 18);
+                floats.set([1, -.5, -.5, w - 1.01, h - 1.01], GLASS / 4 + 22);
+                words.set([0xfff0f8ff, 0xff201008, ...[x - r - 12, y - r - 12].map(Math.floor), ...[x + r + 12, y + r + 12].map(Math.ceil), 0], GLASS / 4 + 27);
+                words.copyWithin(IMAGE / 4, back / 4, back / 4 + w * h);
+                for (const clip of pieces) { words.set(clip, 8); lens(GLASS, LINE); }
+                return words.slice(IMAGE / 4, IMAGE / 4 + w * h);
+            };
+            const tiles = [];
+            const [tw, th] = [int(1, 40), int(1, 20)];
+            for (let b = 0; b < h; b += th) for (let a = 0; a < w; a += tw) tiles.push([a, b, Math.min(w, a + tw), Math.min(h, b + th)]);
+            const name = `round ${round} (${w}×${h}, r ${r.toFixed(1)} at ${x.toFixed(1)} ${y.toFixed(1)})`;
+            for (const [what, back] of [['at the beginning of the memory', 0], ['at its end', 4 * PAGE - 64 - w * h * 4]]) {
+                words.subarray(back / 4 + (back ? 0 : 12), back / 4 + w * h).forEach((_, i, list) => { list[i] = 0xff000000 | i * 2654435 & 0xffffff; });
+                try {
+                    const [whole, parts] = [[[0, 0, w, h]], tiles].map(pieces => shoot(back, pieces));
+                    if (back) same(whole, parts, 0, 0, name, w);
+                } catch (error) { fail(`${name}, a picture ${what}: ${error.message}`); }
+            }
         }
     },
     async 'lens: it fades to nothing and leaves nothing behind, clear and frosted'() {

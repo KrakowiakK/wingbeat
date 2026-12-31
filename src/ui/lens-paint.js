@@ -12,6 +12,7 @@ const bell = (x) => Math.exp(-x * x);
  * What the glass does at a given depth under its outline. The lens is a slab with a rounded rim: its surface climbs from the edge along a quarter of a
  * superellipse and becomes flat without a visible border. Light from the picture bends on it by Snell's law and reaches the eye from another place.
  * unit: a pixel of CSS, size: half of the shorter side, k: how much of the lens there is, 0..1.
+ * Returns the longest way that light goes sideways: from the middle, and towards it.
  */
 function profile(at, { calm, outer, unit, size, by, split, shine, k }) {
     const count = at.length / 8;
@@ -23,6 +24,7 @@ function profile(at, { calm, outer, unit, size, by, split, shine, k }) {
     };
     const fall = (d, width) => Math.exp(-Math.abs(d) / width);
     const most = shift(0) || 1;
+    let [near, far] = [0, 0];
     for (let i = 0; i < count; i += 1) {
         const d = i / ENTRIES - outer;
         const [bend, slope] = [shift(d) * k, (shift(d + .5) - shift(d - .5)) * k];
@@ -30,12 +32,15 @@ function profile(at, { calm, outer, unit, size, by, split, shine, k }) {
         const spread = d > -1 ? Math.max(split * Math.abs(bend * shift(d) / most), .5 * Math.min(12, Math.abs(1 + slope)) - .5) : 0;
         const fade = d < 0 ? (1 + d / outer) ** 2 : Math.max(0, 1 - d / calm) ** 2; // nothing is left where the rim ends, on either side
         const murk = d < 0 ? .3 * fall(d, 1.5 * unit) : .2 * fall(d, 2.5 * unit) + .22 * fall(d, .2 * size);
-        const near = .95 * bell((d - .85 * unit) / (.75 * unit)) + (d < 0 ? 0 : .2 * fall(d, .08 * size));
+        const lit = .95 * bell((d - .85 * unit) / (.75 * unit)) + (d < 0 ? 0 : .2 * fall(d, .08 * size));
         const away = .7 * bell((d - .9 * unit) / (.8 * unit)) + (d < 0 ? 0 : .34 * fall(d, .15 * size));
         const inner = (d - .1 * size) / (.055 * size);
         const arc = .5 * bell(inner * (inner > 0 ? 1 : 1.8));
-        at.set([Math.max(-1023, Math.min(1023, bend)) * 32, Math.min(500, spread) * 64, ...[murk, near * shine, away * shine, arc * shine].map(v => Math.min(1, v * k * fade) * 32767)], i * 8);
+        at.set([Math.max(-1023, Math.min(1023, bend)) * 32, Math.min(500, spread) * 64, ...[murk, lit * shine, away * shine, arc * shine].map(v => Math.min(1, v * k * fade) * 32767)], i * 8);
+        far = Math.max(far, bend + spread);
+        near = Math.max(near, spread - bend);
     }
+    return [near, far];
 }
 
 export function createEffects(the) {
@@ -50,7 +55,7 @@ export function createEffects(the) {
             const LIMIT = 1.5; // it may grow this much, because the memory cannot grow in a frame
             /** What the author has written, within what the glass can do: beyond these numbers its tables would not hold it. */
             const optic = (name, usual, from, to) => clamp(p[name] ?? usual, from, to);
-            const [by, zoom, rim, split, shine, shadow] = [optic('by', 1, -4, 4), optic('zoom', 1.05, .5, 8), optic('rim', .52, 0, 1), optic('split', .18, 0, 4), optic('shine', 1, 0, 3), optic('shadow', .3, 0, 1)];
+            const [by, zoom, rim, split, shine, shadow] = [1.15 * optic('by', 1, -4, 4), optic('zoom', 1.05, .5, 8), optic('rim', .52, 0, 1), optic('split', .18, 0, 4), optic('shine', 1, 0, 3), optic('shadow', .3, 0, 1)];
             const table = alloc((LIMIT * size + outer + 2) * ENTRIES * 16);
             const glass = alloc(34 * 4);
             const lean = ((p.light ?? -35) - 90) * Math.PI / 180; // an angle on a clock face, 0 = the light from the top
@@ -59,15 +64,26 @@ export function createEffects(the) {
             const blur = Math.max(0, p.blur || 0) * (x1 - x0) / (p.zone[2] - p.zone[0]);
             const step = blur > 5 ? 8 : blur > 2.4 ? 4 : blur > 1.1 ? 2 : 1;
             const times = blur && clamp(Math.round(2 * ((blur / step) ** 2 - .15)), 1, 6);
+            let [near, far] = [0, 0]; // the longest way that light goes sideways: from the middle and towards it
+            let made = ''; // for what the profile in memory was made
+            /** The profile of a lens of this size, the same wherever it goes: how deep the rim reaches, and how many places the table has. */
+            const shape = (small, round, k) => {
+                const calm = Math.max(1, Math.min(round, rim * small));
+                const count = Math.min(Math.ceil((LIMIT * size + outer) * ENTRIES), Math.ceil((calm + outer) * ENTRIES) + 1);
+                const now = `${calm} ${small} ${k}`;
+                if (now !== made) [made, near, far] = [now, ...profile(new Int16Array(memory.buffer, table, count * 8), { calm, outer, unit: dots, size: small, by, split, shine, k })];
+                return [calm, count];
+            };
+            /** How far from its middle the lens shows the picture, on an axis on which it reaches v. Strong glass bends light past the middle and beyond the other edge. */
+            const sees = (v, flat) => Math.max(v * flat + near, far);
+            shape(size, home.round, 1);
             // The part of the picture that shows through the glass, and beyond the edge of the picture as far as the passes carry colours: so however
-            // large the lens is, its frost takes little more than a copy of the picture. Glass that makes things smaller shows more than lies under it.
+            // large the lens is, its frost takes little more than a copy of the picture.
             const beyond = times + 2;
-            const room = [[home.wide, W], [home.high, H]].map(([v, all]) => Math.min(zoom < 1 || by < 0 || split > 1 ? Infinity : Math.ceil(2 * LIMIT * v / step) + 6, Math.ceil(all / step) + 2 * beyond));
+            const room = [[home.wide, W], [home.high, H]].map(([v, all]) => Math.min(Math.ceil(2 * LIMIT * sees(v, Math.max(1, 1 / zoom)) / step) + 6, Math.ceil(all / step) + 2 * beyond));
             const mist = blur ? alloc(room[0] * room[1] * 4) : 0;
             const line = alloc((Math.max(W, blur && room[0]) + 16) * 4);
             const drawn = { x: NaN, y: 0, wide: 0, high: 0, k: 0 }; // k: how much of the lens there is, 0..1
-            let [near, far] = [0, 0]; // the longest way that light goes sideways: from the middle and towards it
-            let made = ''; // for what the profile in memory was made
             let views = null; // see survey; made only when it stands and something moves under it
             let dirty = false;
             p.idle = true; // it moves only with its group, and shows only what moves beneath
@@ -83,15 +99,7 @@ export function createEffects(the) {
                 views = null;
                 const { x, y, wide, high, round, up, k } = now;
                 const small = Math.min(wide, high);
-                const calm = Math.max(1, Math.min(round, (p.rim ?? .52) * small));
-                const count = Math.min(Math.ceil((LIMIT * size + outer) * ENTRIES), Math.ceil((calm + outer) * ENTRIES) + 1);
-                if (`${calm} ${small} ${k}` !== made) { // it is the same wherever the lens goes
-                    made = `${calm} ${small} ${k}`;
-                    const at = new Int16Array(memory.buffer, table, count * 8);
-                    profile(at, { calm, outer, unit: dots, size: small, by: 1.15 * by, split, shine, k });
-                    [near, far] = [0, 0];
-                    for (let i = 0; i < count * 8; i += 8) { const [bend, spread] = [at[i] / 32, Math.abs(at[i + 1]) / 64]; far = Math.max(far, bend + spread); near = Math.max(near, spread - bend); }
-                }
+                const [calm, count] = shape(small, round, k);
                 const [fall, soft, haze] = [(.1 + .1 * up) * small + 2 * dots, (.16 + .1 * up) * small + 3 * dots, (.1 + .04 * up) * small + dots]; // how far the shadow falls, how soft it is, and the same of the light in it
                 const reach = Math.max(outer, fall + soft, 2 * haze);
                 const box = [Math.floor(x - wide - reach), Math.floor(y - high - reach), Math.ceil(x + wide + reach), Math.ceil(y + high + reach)];
@@ -168,7 +176,7 @@ export function createEffects(the) {
                 refresh() {
                     if (!blur || !dirty || !drawn.k) return;
                     const { x, y } = drawn;
-                    const [wide, high] = [drawn.wide, drawn.high].map(v => v * Math.max(1, 1 / mix(1, zoom, drawn.k)) + near);
+                    const [wide, high] = [drawn.wide, drawn.high].map(v => sees(v, 1 / mix(1, zoom, drawn.k)));
                     const [cx, cy] = [x - wide, y - high].map(v => Math.max(-beyond, Math.floor(v / step) - 2));
                     const [cw, ch] = [[x + wide, W, cx], [y + high, H, cy]].map(([end, all, from], i) => Math.min(room[i], Math.ceil(end / step) + 2 - from, Math.ceil(all / step) + beyond - from));
                     if (cw < 2 || ch < 2) return; // all of it lies beside the picture
