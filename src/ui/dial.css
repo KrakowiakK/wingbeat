@@ -79,6 +79,7 @@
     inline-size: 100%;
     block-size: 100%;
     fill: none;
+    touch-action: none;
 }
 
 /* The scene shows only as the canvas of the engine; until that is there, and without the engine, the plain drawing does. */
@@ -98,12 +99,14 @@
     }
 }
 
-/* What a finger takes hold of: the ring and the scale. Beside them it scrolls the page. */
+/*
+ * What a finger takes hold of: the ring and the scale. Beside them it goes through to the box and scrolls the page. touch-action stands on the <svg>
+ * above, because Chrome does not hear it on a <path>.
+ */
 .wing-grip {
     stroke: transparent;
     stroke-width: 56;
     pointer-events: stroke;
-    touch-action: none;
     cursor: grab;
 }
 
@@ -180,4 +183,15 @@
     stroke-width: 5;
     stroke-linejoin: round;
     paint-order: stroke;
+}
+
+/* The system draws with its own few colours, and leaves out shadows: the edge shows where the plate is. */
+@media (forced-colors: active) {
+    [data-ui="dial"] {
+        --ui-ink: CanvasText;
+        --ui-dim: CanvasText;
+        --ui-line: GrayText;
+        --ui-body: Canvas;
+        --ui-accent: Highlight;
+    }
 }

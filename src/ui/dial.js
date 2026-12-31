@@ -9,79 +9,30 @@
  *   data-ticks    how many parts the scale has; by itself it fits the steps of the control and the size of the box
  *
  * What moves is drawn twice from one template: plainly, which is there at once and is right without the engine, and as a scene, which takes its place
- * when it is ready. The ring, the scale and the mark are led by the painter. The digits are led from here, a number a frame: their way has to be exact.
+ * when it is ready. The ring, the scale and the mark are led by the painter, the digits by the counter in dial-move.js, where the finger is too.
  */
-const mod = (v, by) => ((v % by) + by) % by;
-
-// ---------- the counter ----------
-/**
- * The numbers that show between two, one after another. The ones turn in the direction of the change and never more than once round; the tens go
- * along, spread evenly, and carry together with them. Every number on the way lies between the two, so nobody reads a value that never was.
- * fit: Math.ceil turns the tens as soon as it can, for digits that have to keep up with a finger.
- */
-export function way(from, to, fit = Math.round) {
-    if (from > to) return way(to, from, fit === Math.ceil ? Math.floor : fit).reverse();
-    const ones = (to - from) % 10;
-    const tens = Math.floor((to - from) / 10);
-    return Array.from({ length: (ones || tens) + 1 }, (_, i) => from + (ones ? i + 10 * fit(tens * i / ones) : 10 * i));
-}
-
-/**
- * Wheels that go from number to number: stops are the numbers, at is the place among them (1.25 = a quarter past the second one), speed in numbers a
- * second. A new value changes the way only behind the next number, ahead or back, whichever is shorter, and the speed stays: a wheel that is turned
- * back first slows down.
- */
-export function counter(value) {
-    let [stops, at, speed] = [[value], 0, 0];
-    const plan = (stops, at, speed, to, fit) => {
-        const next = Math.min(Math.floor(at) + 1, stops.length - 1);
-        return [[...stops.slice(0, next), ...way(stops[next], to, fit)], at, speed];
-    };
-    const left = ([stops, at]) => stops.length - at;
-    return {
-        to(value, fit) {
-            const [on, back] = [plan(stops, at, speed, value, fit), plan(stops.toReversed(), stops.length - 1 - at, -speed, value, fit)];
-            [stops, at, speed] = left(back) < left(on) ? back : on;
-        },
-        /**
-         * Goes on by dt seconds, on the spring of data-lead: time seconds to 99% of the way, 0 = at once. Never faster than what can still stop at the end.
-         * Returns the numbers for the engine: tens from 0 to 10, ones round and round, and whether it has arrived.
-         */
-        go(dt, time) {
-            const [w, end] = [6.6 / time, stops.length - 1];
-            const far = at - end;
-            const push = Math.min(0, speed + w * far) * dt;
-            speed = (Math.min(speed, -w * far) - w * push) * Math.exp(-w * dt);
-            at = Math.max(0, end + (far + push) * Math.exp(-w * dt));
-            const there = !(time > 0) || end - at < 2e-3 && Math.abs(speed) < .02;
-            if (there) [stops, at, speed] = [stops.slice(-1), 0, 0];
-            const [a, b, part] = [stops[Math.floor(at)], stops[Math.ceil(at)], at % 1];
-            return { tens: Math.floor(a / 10) * (1 - part) + Math.floor(b / 10) * part, ones: a % 10 + part * (mod(b - a + 5, 10) - 5), there };
-        },
-    };
-}
-
-// ---------- the element ----------
-const STEP = 54; // from one digit to the next on a wheel
+const STEP = 58; // from one digit to the next on a wheel; the next one is just out of sight, also in a tall typeface
 const BASE = 139.5; // the line the digits stand on
-const RAW = 'onpointerrawupdate' in globalThis ? 'pointerrawupdate' : 'pointermove'; // the first comes before the painter begins its frame
 let count = 0;
 
 /** The interface of an element is described at the top of ui.js. */
-export default (box, options, { signal, engine }) => {
+export default (box, options, { signal, engine, calm }) => {
     const control = box.querySelector('input, meter, progress');
     const spoken = control.matches('input:not([aria-valuetext])');
     box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"></div>');
     const own = box.lastElementChild;
     const id = `wing-dial-${count += 1}`;
     let [close, look, wing, svg] = []; // whether the box is near the screen, what the drawing was made for, the engine, our scene
-    let [low, high, from, by, rolls, write, unit, art, now, text, digits] = []; // see build
-    let hold; // the finger: { was, last, turn, till }
-    let [frame, then, pace, later] = [0, 0, 0, 0];
+    let [low, high, from, by, rolls, write, unit, art, now, text, wide] = []; // see build
+    let [later, digits, held] = [0]; // see move
 
     const part = () => Math.max(0, Math.min(1, (control.value - low) / (high - low) || 0));
     const shape = () => [control.min, control.max, control.step, ...['unit', 'arc', 'ticks'].map(name => box.dataset[name])].join();
-    const ready = () => svg?.matches('.is-motion');
+    const move = import('./dial-move.js').then(({ wheels, turning }) => {
+        if (signal.aborted) return;
+        digits = wheels(Number(control.value), (numbers) => { wing?.lead(svg, numbers, { time: 0 }); });
+        if (control.matches('input')) held = turning(own, control, signal, () => [from, by, low, high], show);
+    });
 
     function build() {
         look = shape();
@@ -119,7 +70,7 @@ export default (box, options, { signal, engine }) => {
 <g class="wing-ticks">${scale()}</g><path class="wing-track" d="${arc(80)}"/><g class="wing-now"></g><text x="120" y="${BASE}">0</text><path class="wing-grip" d="${arc(92)}"/></svg>`;
         const [, , , now_, text_, grip] = own.firstElementChild.children;
         [now, text] = [now_, text_];
-        const wide = text.getComputedTextLength() || 34; // of one digit
+        wide = width();
         const strip = (x, i) => signs.map((sign, k) => (k < i ? '' : `<text x="${x}" y="${BASE + k * STEP}">${sign}</text>`)).join('');
 
         /** What moves, for the engine, or plainly at a part of the scale. */
@@ -139,10 +90,15 @@ export default (box, options, { signal, engine }) => {
                     + led('tens', `0; 90; 100 y:${-STEP}`, `<text x="${-2 * wide}" y="${BASE + STEP}">${signs[1]}</text>`, `translate(0 ${tens > 9 ? -STEP : 0})`)
                     + `<text class="wing-unit" x="${wide / 2 + 2}" y="115.5">${new Option(unit).innerHTML}</text>`, `translate(${(control.value.toString().length - 1) * wide / 2} 0)`)}</g></g>` : '');
         };
-        digits = counter(Number(control.value));
-        if (control.matches('input')) handle(grip); else grip.remove();
+        if (!control.matches('input')) grip.remove();
         still();
         if (close) wake();
+    }
+    /** Of one digit. */
+    function width() {
+        text.textContent = 0;
+        text.style.fontSize = '';
+        return text.getComputedTextLength() || 34;
     }
     function still() {
         now.innerHTML = art(part());
@@ -150,7 +106,7 @@ export default (box, options, { signal, engine }) => {
         text.style.fontSize = `${Math.min(54, 200 / text.textContent.length)}px`;
     }
     async function wake() {
-        try { wing = await engine(); } catch { return; } // the plain drawing does without it
+        try { [wing] = await Promise.all([engine(), move]); } catch { return; } // the plain drawing does without it
         if (signal.aborted || svg) return;
         own.insertAdjacentHTML('beforeend', `<svg data-motion="canvas" viewBox="0 0 240 240">${art()}</svg>`);
         svg = own.lastElementChild;
@@ -158,71 +114,27 @@ export default (box, options, { signal, engine }) => {
         wing.scan();
     }
 
-    // ---------- showing ----------
-    function roll(now) {
-        const { tens, ones, there } = digits.go(Math.max(0, now - then) / 1000, pace);
-        then = now;
-        wing?.lead(svg, { tens: tens / 10, ones: ones / 10 }, { time: 0 });
-        frame = there ? 0 : requestAnimationFrame(roll);
-    }
     /** The ring gets there in time seconds, and the digits in a little more under a finger. */
     function show(time, at = part()) {
         if (spoken && unit) control.setAttribute('aria-valuetext', write(control.value) + unit);
-        const moves = ready() && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.matches('.motion-paused, .fx-still');
-        wing?.lead(svg, { value: at }, { time: moves ? time : 0 });
-        if (rolls) {
-            digits.to(Number(control.value), hold ? Math.ceil : undefined);
-            pace = moves && Math.max(time, hold ? .14 : 0);
-            if (!pace) roll(then); else if (!frame) { then = performance.now(); frame = requestAnimationFrame(roll); }
-        }
+        const [scene, value, hold] = [svg?.matches('.is-motion'), Number(control.value), held?.()];
+        if (!scene || calm()) time = 0; else if (hold) digits.to(value, Math.max(time, .14), Math.ceil); else digits.to(value, time);
+        if (!time) digits?.to(value, 0);
+        wing?.lead(svg, { value: at }, { time });
         clearTimeout(later);
-        if (ready()) later = setTimeout(still, 1000); else still(); // under the scene it has to be right only when the scene is put away
+        if (scene) later = setTimeout(still, 1000); else still(); // under the scene it has to be right only when the scene is put away
     }
-    function update() { if (!hold) if (look === shape()) show(.6); else build(); }
+    function update() { if (!held?.()) if (look === shape()) show(.6); else build(); }
 
-    // ---------- the finger ----------
-    function handle(grip) {
-        const hear = (type, work) => { grip.addEventListener(type, work, { signal }); };
-        const tell = type => control.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
-        /** The mark goes to the finger, and the value to the nearest step. */
-        const follow = (e, first) => {
-            const { left, top, width } = own.getBoundingClientRect();
-            const angle = mod(Math.atan2(e.clientX - left - width / 2, top + width / 2 - e.clientY) * 180 / Math.PI - from, 360);
-            // Over the gap and past the ends the angle is counted on, so that nothing jumps from full to empty.
-            if (first) hold.turn = angle > by / 2 + 180 ? angle - 360 : angle; else hold.turn += mod(angle - hold.last + 180, 360) - 180;
-            hold.turn -= 360 * Math.trunc(hold.turn / (by + 360));
-            hold.last = angle;
-            const at = Math.max(0, Math.min(1, hold.turn / by));
-            const was = control.value;
-            // Through the setter of the browser: React replaces the one of the element, and would take our change for its own.
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(control, low + at * (high - low));
-            if (control.value !== was) tell('input');
-            show(Math.max(0, hold.till - performance.now()) / 1000, at);
-        };
-        hear('pointerdown', (e) => {
-            if (e.button || hold || control.matches(':disabled')) return;
-            grip.setPointerCapture(e.pointerId);
-            control.focus({ focusVisible: false, preventScroll: true });
-            hold = { was: control.value, till: performance.now() + 200 }; // a press goes there softly, and then nothing is between the finger and the mark
-            follow(e, true);
-        });
-        hear('mousedown', (e) => { e.preventDefault(); }); // the browser would take the focus away from the control
-        hear(RAW, (e) => { if (hold) follow(e); });
-        hear('lostpointercapture', () => { // after pointerup and pointercancel too
-            const { was } = hold;
-            hold = undefined;
-            if (control.value !== was) tell('change');
-            show(.2);
-        });
-    }
-
-    control.addEventListener('input', () => { if (!hold) show(.3); }, { signal });
+    control.addEventListener('input', () => { if (!held?.()) show(.3); }, { signal });
     const watch = new MutationObserver(update); // <meter> and <progress> write their value into the attribute
     watch.observe(control, { attributes: true, attributeFilter: ['value', 'min', 'max', 'step'] });
     build();
+    // The font of the page may come later, with digits of another width.
+    document.fonts.addEventListener('loadingdone', () => { if (width() === wide) still(); else build(); }, { signal });
     return {
         update,
-        release() { watch.disconnect(); clearTimeout(later); cancelAnimationFrame(frame); },
+        release() { watch.disconnect(); clearTimeout(later); digits?.stop(); },
         near(on) { close = on; if (on && !svg) return wake(); },
         colours: () => wing?.refresh(svg),
     };
