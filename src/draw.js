@@ -87,9 +87,10 @@ export function unfold(px, w, h, { node, by, box, lines, glow }, [x0, y0, kx, ky
             for (const step of [1, -1]) while (bars[k + step] && gap(bars[k + step], x + .5, y + .5) < gap(bars[k], x + .5, y + .5)) k += step;
             const b = bars[k];
             const along = (x + .5 - b.x) * b.dx + (y + .5 - b.y) * b.dy;
-            // Past both ends of a stroke the moment grows with the distance, so that a part the guide does not reach does not pop out all at once.
+            // Past both ends of a stroke the moment goes on growing along the pen, so that a part the guide does not reach does not pop out all at
+            // once. The way to the side does not count: a single pixel of a wide pen would delay everything else.
             const past = along < 0 ? b.first : along > b.long && (bars[k + 1]?.first ?? true);
-            when[i] = along < 0 && b.shut || b.at + Math.max(0, Math.min(b.long, along)) + (past ? Math.sqrt(gap(b, x + .5, y + .5)) : 0);
+            when[i] = along < 0 && b.shut || b.at + (past ? Math.abs(along) : Math.max(0, Math.min(b.long, along)));
             last = Math.max(last, when[i]);
         });
         soft = 1.5 + glow / zoom;

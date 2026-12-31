@@ -818,6 +818,16 @@ const TESTS = {
         if (more > 8 * 40e3) fail(`${(more / 8e3).toFixed(0)} KB kept for each of the pieces`);
         others.forEach((one, i) => film(one, veils[i]).forEach((shot, k) => { if (shot.some((v, j) => v !== first[k][j])) fail(`piece ${i} differs from the first one`); }));
     },
+    async 'map of moments: past the end of a guide only the way along the pen counts, so one pixel at the side does not shift all the others'() {
+        const { unfold } = await import(url('draw.js'));
+        for (const [turn, at] of [[0, 99.75], [1, 100.25]]) { // the guide ends 2 pixels before the edge, or begins 2 pixels after it
+            const px = bitmap(200, 60, RED);
+            const curve = turn ? [2, 30, 60, 30, 140, 30, 200, 30] : [0, 30, 60, 30, 140, 30, 198, 30];
+            unfold(px, 200, 60, { by: '#guide', glow: 0, lines: [{ half: 4, round: false, curves: [curve] }] }, [0, 0, 1, 1]).show({ draw: 50 });
+            const reach = Array.from({ length: 60 }, (_, y) => { let sum = 0; for (let x = 0; x < 200; x += 1) sum += (px[y * 200 + x] >>> 24) / 255; return sum; });
+            if (reach.some(x => Math.abs(x - at) > 1.5)) fail(`half of the way at ${Math.min(...reach).toFixed(1)}..${Math.max(...reach).toFixed(1)}, not at ${at}`);
+        }
+    },
     async 'a small sprite does not disappear on a wide image'() {
         for (const kind of ['s', 'sx']) {
             const s = await show(scene(2560, 420, NIGHT, [{ x: 2100, y: 10, w: 400, h: 400, fill: RED, node: 0 }], [node('keys', { every: 1, origin: [2300, 210], keys: keys([0, { [kind]: 0 }], [1, { [kind]: 1 }]) })]));
