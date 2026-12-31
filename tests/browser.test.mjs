@@ -3872,6 +3872,37 @@ const ALONE = {
         if (!await seek(b, 0)) fail('in light mode still without a ground');
         quiet(b);
     },
+    async 'a small picture is as sharp as the text around it: density 3 on a phone, and with a text of its own never below 2'(b) {
+        await b.before(`${CARD}const W=window.Worker;window.Worker=class extends W{constructor(...a){super(...a);window.painter=this}}`);
+        const svg = (size, inner) => `<svg data-motion viewBox="0 0 24 24" style="position:absolute;left:${size > 99 ? 200 : size}px;top:${inner.includes('text') ? 260 : 0}px;width:${size}px;height:${size}px">${inner}</svg>`;
+        const tick = `<path d="M4 13l5 5L20 6" fill="none" stroke="#123" stroke-width="2" ${SWAY.replace('10', '0')}/>`, word = `<text x="3" y="17" font-size="14" font-family="sans-serif" ${SWAY.replace('10', '0')}>42</text>`;
+        const all = [svg(24, tick), svg(24, word), svg(220, word), svg(230, tick)]; // a square of 223 px is the largest small one
+        const page = `<div class="box" style="height:500px">${all.join('')}</div>`;
+        const dots = () => b.run("[...document.querySelectorAll('svg')].map(s=>{const c=s.nextElementSibling;return Math.floor(10*c.width/c.getBoundingClientRect().width+.1)/10}).join(' ')");
+        const check = async (what, want) => { let got; for (let i = 0; i < 40; i += 1) { got = await dots(); if (got === want) return; await sleep(50); } fail(`${what}: densities ${got} instead of ${want}`); };
+        const report = level => b.run(`(painter.onmessage({data:{level:${level}}}),1)`);
+        for (const [dpr, want, calm, low] of [[3, '3 3 3 2', '2 2 2 2', '1 2 2 1'], [2.625, '2.6 2.6 2.6 2', '2 2 2 2', '1 2 2 1'], [2, '2 2 2 2', '2 2 2 2', '1 2 2 1'], [1.5, '1.5 1.5 1.5 1.5', '1.5 1.5 1.5 1.5', '1 1.5 1.5 1']]) {
+            await b.view(700, 520, dpr);
+            await start(b, page); const plain = await b.shot();
+            await load(b); await staged(b, 4); for (const i of all.keys()) await seek(b, 0, i);
+            await check(`screen ${dpr}`, want);
+            // What stands at rest as a plain SVG and wakes up as a scene must not change its look. A browser that only imitates a fractional screen
+            // stretches the canvas by a part of a pixel; on a real one the pictures are equal there too.
+            const spots = JSON.stringify([[24, 0, 24, 24], [24, 260, 24, 24], [200, 260, 220, 220]].map(r => r.map(v => Math.ceil(v * dpr)))); // the last one is only cut a little smaller
+            const now = await b.run(`diff('${plain}','${await b.shot()}',24,${spots})`);
+            if (Number.isInteger(dpr)) now.forEach(({ mean, far }, i) => { if (mean > 1.6 || far > .025) fail(`screen ${dpr}: picture ${i} looks different after it woke up: ${mean.toFixed(2)}, ${(100 * far).toFixed(2)} %`); });
+            for (const mode of ['full', 'light']) { // both give up only the extra density first
+                await b.run(`(sessionStorage.${mode === 'full' ? "removeItem('motion-floor')" : "setItem('motion-floor','0')"},1)`);
+                await start(b, page); await load(b); await staged(b, 4);
+                if (await b.run("document.documentElement.matches('.fx-slow')") !== (mode === 'light')) fail(`not in ${mode} mode`);
+                await check(`screen ${dpr}, ${mode} mode`, want);
+                await report(mode === 'light' ? 0 : -1); await check(`screen ${dpr}, ${mode} mode, the painter cannot keep up`, calm);
+                await report(1); await check(`screen ${dpr}, level 1`, low);
+            }
+            await b.run("(sessionStorage.removeItem('motion-floor'),1)");
+            quiet(b);
+        }
+    },
     async 'after being out of breath for a moment full quality returns, and after a failed attempt the next one comes twice as late'(b) {
         await b.before('const W=window.Worker;window.Worker=class extends W{constructor(...a){super(...a);window.painter=this}}');
         await b.view(600, 500, 2);

@@ -64,23 +64,24 @@ let forge; // shape.js, when a picture has them
 /** Extras, downloaded only by pages whose pictures use them. */
 const extraUrls = names => extras(names).map(name => urlOf(name.includes(':') ? name : `./${name}.js`)); // an add-on gives a whole address
 let floor = -1; // 0 once we know full mode is too much: there is no card, or an attempt to return has already failed
+/** Scenes painted at another density than the one that holds now: only these are built anew. */
+const stale = () => [...scenes.values()].filter(s => s.dots && s.dots !== density(level, s.grade));
 const change = (next) => {
-    const dots = density();
     const weak = level >= 0;
     level = next;
     if (level > 0) finest = 2;
-    const redraw = density() !== dots;
+    const redraw = stale();
     root.classList.toggle('fx-slow', level >= 0);
     root.classList.toggle('fx-still', level > 4);
-    tellAll({ do: 'slow', to: level, redraw });
+    tellAll({ do: 'slow', to: level, redraw: redraw.length > 0 });
     if (level > 4) enterAll();
-    if (redraw) refresh(); else for (const s of scenes.values()) if (weak !== level >= 0 && grounds.has(s.svg)) s.build(true);
+    for (const s of scenes.values()) if (redraw.includes(s) || weak !== level >= 0 && grounds.has(s.svg)) s.build(true);
     clearTimeout(climb);
     if (level > floor) climb = setTimeout(recover, patience);
     document.dispatchEvent(new CustomEvent('motion:slow', { detail: level }));
 };
 const onLevel = (next) => {
-    if (next < 0 && density() > 2) { finest = 2; refresh(); } // the painter gives up only the extra density and the page stays in full mode
+    if (next === level) { finest = 2; for (const s of stale()) s.build(true); } // the painter gives up only the extra density, the page keeps its mode
     if (next <= level) return;
     // A rush while scenes are being built does not mean weak hardware: nothing stops until it is over.
     if (next > 4 && (building || queue.size)) { tellAll({ do: 'slow', to: level }); return; }
@@ -1567,9 +1568,19 @@ function fit(svg, width, height, dots, full) {
 
 // In full mode up to 2.5, pixel for pixel: that is what a dense laptop screen has with the page zoomed to 125%, and a stretched image blurs small
 // text and thin lines there. Phones have more (2.6–3) and stay at 2: their pixels are smaller, and there would be over twice as much painting.
-let finest = 2.5; // 2, when the painter has failed to keep up at 2.5 once
-/** How many bitmap pixels per page pixel. A dense screen means four times more painting, so when the hardware cannot keep up, 2 remains, and then 1. */
-const density = (at = level) => Math.min(devicePixelRatio || 1, at > 0 ? 1 : at < 0 && devicePixelRatio <= 2.5 ? finest : 2);
+// A small picture (a control, an icon) goes up to 3 on them too: it lies among sharp text, and it often stands still as an ordinary SVG before it
+// moves, so a lower density changes its look at the moment it wakes.
+let finest = 3; // 2, when the painter has failed to keep up at more than 2 once
+/**
+ * This many page pixels (a square of 223) still make a small picture. A dial of 220 px at density 3 has fewer pixels (0.44 million) than half of the
+ * window of a phone at 2, so everything that stands in one window of controls costs at most as much as one large picture would at the same density.
+ */
+const SMALL = 5e4;
+/**
+ * How many bitmap pixels per page pixel. A dense screen means four times more painting, so when the hardware cannot keep up, 2 remains, and then 1,
+ * but a small picture with letters (small = 2) keeps 2: digits at 1 are soft beside the sharp ones of the page, and there are few pixels to win.
+ */
+const density = (at = level, small = 0) => Math.min(devicePixelRatio || 1, at > 0 ? (small > 1 ? 2 : 1) : small ? finest : at < 0 && devicePixelRatio <= 2.5 ? Math.min(finest, 2.5) : 2);
 
 // ---------- the build queue ----------
 // For a browser without a card a raw SVG is very expensive at the moment it enters the screen (up to 160 ms per frame), so nobody should see one
@@ -1892,7 +1903,7 @@ class Scene {
     apart() { const [a, b] = [this.canvas, this.svg].map(el => el.getBoundingClientRect()); return [a.left - b.left, a.top - b.top]; }
 
     /** How many bytes it will take: usually 8–14 per pixel, and one built before remembers how many it really took. */
-    guess() { const r = this.svg.getBoundingClientRect(); return r.width * r.height * density() ** 2 * this.dear; }
+    guess() { const r = this.svg.getBoundingClientRect(); return r.width * r.height * density(level, this.grade) ** 2 * this.dear; }
 
     /**
      * data-narrow: a different frame when the picture is narrower than 760 px. We write it into the viewBox of the SVG itself, so it also shows
@@ -1954,7 +1965,8 @@ class Scene {
         this.force = false;
         const [bed, bare, tied] = bedOf(svg);
         const frame = bed.getBoundingClientRect();
-        const dots = density();
+        this.grade = width * height > SMALL ? 0 : svg.querySelector('text') ? 2 : 1;
+        const dots = this.dots = density(level, this.grade);
         const zoom = rect.width / (width + ml + mr); // the scale from the ancestors' transforms
         const left = (rect.left - frame.left) / zoom - bed.clientLeft + bed.scrollLeft + ml;
         const top = (rect.top - frame.top) / zoom - bed.clientTop + bed.scrollTop + mt;
