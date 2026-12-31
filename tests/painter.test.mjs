@@ -113,6 +113,8 @@ const same = (a, b, limit, share, what, w) => {
     if (process.env.SHOTS) [a, b].forEach((px, i) => writeFileSync(`${process.env.SHOTS}/${what.replace(/\W+/g, '_').slice(0, 60)}-${i}.ppm`, Buffer.concat([Buffer.from(`P6 ${w} ${px.length / w} 255\n`), Buffer.from([...px].flatMap(v => [v & 255, v >>> 8 & 255, v >>> 16 & 255]))])));
     fail(`${what}: ${d.n} pixels differ by more than ${limit}, the most by ${d.most} at (${d.at % w}, ${Math.floor(d.at / w)})`);
 };
+/** Image b over image a, with the opacity seen(i) at pixel i. */
+const blended = (a, b, seen) => a.map((v, i) => [0, 8, 16].reduce((to, c) => to | Math.round((v >>> c & 255) + ((b[i] >>> c & 255) - (v >>> c & 255)) * seen(i)) << c, 0));
 /** Whether colour v lies between the colours of the pixel and its eight neighbours, with 48 to spare. */
 const between = (v, px, i, w) => {
     const near = [-w, 0, w].flatMap(row => [-1, 0, 1].filter(d => i % w + d >= 0 && i % w + d < w).map(d => px[i + row + d])).filter(q => q !== undefined);
@@ -213,7 +215,31 @@ function wild(random, { kinds, special = 1, lazy = 0, effects = true }) {
     // Windows: sharp, soft and opacity alone, also one inside another.
     const panes = Array.from({ length: Math.max(0, int(-1, 3)) }, (_, i) => ({ up: int(-1, i - 1), alpha: pick([1, 1, real(0, 1)]), ...maybe(.8, pane(random, w, h)) }));
     for (const p of pieces) Object.assign(p, panes.length && maybe(.6, { pane: int(0, panes.length - 1) }), !p.fx && maybe(.2, { blend: pick(['plus-lighter', 'screen', 'multiply']) }));
+    group(pieces, panes);
     return { w, h, nodes, pieces, panes, add, name: `(${w}×${h}; ${pieces.map(p => `${p.fx || nodes[p.node]?.kind || 'still'}${p.morph ? ' changing' : ''}${p.blend ? ` ${p.blend}` : ''}${p.pane >= 0 ? ` in window ${p.pane}` : ''}`)}; windows ${panes.map(o => o.up)})` };
+}
+/**
+ * A window on a page is a group, and all of a group lies in one place. So a piece in a window that others have already left gets another window that
+ * looks the same: the painter may keep a window open for as long as it is the same one, and then the parts of the group do not show through one
+ * another. An orbit gets only the windows that everything from its planet up lies in: one of its own could cut a group in two, see "What not to
+ * combine" in the guide. An orbit that passes behind something in the middle of a group has a test of its own, "window: on its way behind…".
+ */
+function group(pieces, panes) {
+    const chain = (i) => (i >= 0 ? [...chain(panes[i].up), i] : []);
+    const chains = panes.map((_, i) => chain(i));
+    const [taken, lists] = [new Set(), []];
+    for (const p of pieces) {
+        const list = [];
+        if (p.flip >= 0) list.push(...lists.slice(p.anchor).reduce((all, some) => all.filter(o => some.includes(o))));
+        else for (const like of chains[p.pane] || []) {
+            const [last, up] = [lists.at(-1)?.[list.length], list.at(-1)?.at ?? -1];
+            const fresh = !taken.has(like) && panes[like].up === up;
+            list.push(last?.like === like ? last : { like, at: fresh ? like : panes.push({ ...panes[like], up }) - 1 });
+            taken.add(like);
+        }
+        lists.push(list);
+        p.pane = list.at(-1)?.at ?? -1;
+    }
 }
 /**
  * A random plan for morph.js, led by the keyframes list: a few shapes, made of the same commands or not, which may stick out of the piece, stand still
@@ -1476,7 +1502,6 @@ const TESTS = {
     async 'window: gives under + (group - under)·opacity, also one inside another'() {
         const random = dice(Number(process.argv[3] || 7));
         const { int, real, pick } = random;
-        const [blend, blend2] = [(a, b, k) => { let to = 0; for (const c of [0, 8, 16]) to |= Math.round((a >>> c & 255) + ((b >>> c & 255) - (a >>> c & 255)) * k) << c; return to; }, (a, b, seen) => a.map((v, i) => blend(v, b[i], seen(i)))];
         for (let round = 0; round < Number(process.argv[4] || 60); round += 1) {
             const from = random.seed;
             clean();
@@ -1491,11 +1516,47 @@ const TESTS = {
             const shoot = async (list, rest) => (await show(scene(w, h, hills, list.map(p => ({ ...p, ...(p.map && { map: { ...p.map, data: p.map.data.slice() } }) })), nodes.map(n => ({ ...n })), rest))).exact(time);
             const seen = ({ alpha = 1, fill, x, y, w: ow, h: oh }) => (i) => { const [u, v] = [i % w - x, Math.floor(i / w) - y]; return alpha * (!fill ? 1 : u >= 0 && v >= 0 && u < ow && v < oh ? Math.floor(fill(u, v)[3]) / 255 : 0); };
             const [under, mid, all] = [await shoot(pieces.slice(0, low)), await shoot(pieces.slice(0, high)), await shoot(pieces)];
-            const want = blend2(under, blend2(mid, all, seen(panes[1])), seen(panes[0]));
+            const want = blended(under, blended(mid, all, seen(panes[1])), seen(panes[0]));
             // The glow of a swarm, its points and what lies above it enter through the window separately, so at a soft edge (opacity k) the lower
             // ones show through the upper: by 255·(1 - k)·k·(2 - k) = 98 at most.
             const got = await shoot(pieces.map((p, i) => ({ ...p, pane: i < low ? -1 : i < high ? 0 : 1 })), { panes });
             same(got, want, pieces.some(p => p.fx === 'swarm') ? 98 : 3, 0, `seed ${from} ${name} from ${low} and ${high}`, w);
+        }
+    },
+    async 'window: on its way behind a planet inside a group a moon from outside goes into the middle of it, and the group stays one whole'() {
+        const random = dice(Number(process.argv[3] || 7));
+        const { rnd, int, real, pick } = random;
+        for (let round = 0; round < Number(process.argv[4] || 60); round += 1) {
+            const from = random.seed;
+            clean();
+            const [w, h, count] = [int(90, 420), int(60, 300), int(2, 5)];
+            const nodes = [];
+            // Large ones, so that most of them overlap.
+            const pieces = Array.from({ length: count }, () => {
+                const [pw, ph, c] = [int(w / 2, w), int(h / 2, h), [int(0, 255), int(0, 255), int(0, 255)]];
+                return { x: int(0, w - pw), y: int(0, h - ph), w: pw, h: ph, fill: pick([c, (x) => [...c, 255 * x / pw]]), node: nodes.push(node(pick(['float', 'sway', 'spin']), { every: real(1, 9), origin: [w / 2, h / 2] })) - 1 };
+            });
+            const panes = [{ ...pane(random, w, h), alpha: real(0, 1) }, { up: 0, alpha: real(0, 1), ...(int(0, 2) && pane(random, w, h)) }];
+            const [low, high] = [int(0, count - 2), int(0, count)].sort((a, b) => a - b);
+            const planet = Math.min(count - 1, int(low + 1, count - 1)); // something of the group lies under it
+            const own = planet < high ? -1 : pick([-1, 0]); // the window it shares with the planet
+            // It stands still, rotates or waves, so it is painted in each of the three ways.
+            const every = real(2, 9);
+            const orbit = nodes.push(node('orbit', { rx: real(0, w / 2), ry: real(5, h / 3), every })) - 1;
+            const [mw, mh] = [int(9, 90), int(9, 90)];
+            const at = { x: int(0, w - mw), y: int(0, h - mh), w: mw, h: mh };
+            const way = pick(['', 'spin', 'wave']);
+            if (way) nodes.push(node(way, { parent: orbit, every: real(1, 5), origin: [at.x + mw / 2, at.y + mh / 2], by: way === 'wave' ? 3 : 360, pin: pick(['left', 'top']), box: [at.x, at.y, mw, mh] }));
+            const last = nodes.length - 1;
+            const moon = { ...at, fill: pick([RED, (x, y) => [250, 90, 200, 255 * Math.min(1, x / mw + y / mh)]]), node: last, wave: way === 'wave' ? last : -1, ...(rnd() < .2 && { blend: pick(['plus-lighter', 'screen', 'multiply']) }) };
+            const time = every * (int(0, 2) + real(.51, .99)); // the further half of the orbit
+            const shoot = async (list, rest) => (await show(scene(w, h, hills, list.map(p => ({ ...p })), nodes.map(n => ({ ...n })), rest))).exact(time);
+            const seen = ({ alpha, fill, x, y, w: ow, h: oh }) => (i) => { const [u, v] = [i % w - x, Math.floor(i / w) - y]; return alpha * (!fill ? 1 : u >= 0 && v >= 0 && u < ow && v < oh ? Math.floor(fill(u, v)[3]) / 255 : 0); };
+            const upTo = (end, more = true) => pieces.slice(0, end).toSpliced(Math.min(planet, end), 0, ...(more ? [moon] : [])); // with the moon as an ordinary element right under the planet
+            const [under, mid, all] = [await shoot(upTo(low, own < 0)), await shoot(upTo(high)), await shoot(upTo(pieces.length))];
+            const want = blended(under, blended(mid, all, seen(panes[1])), seen(panes[0]));
+            const got = await shoot([...pieces.map((p, i) => ({ ...p, pane: i < low ? -1 : i < high ? 0 : 1 })), { ...moon, flip: orbit, anchor: planet, pane: own }], { panes });
+            same(got, want, 3, 0, `seed ${from} (${w}×${h}) from ${low} and ${high}, a moon ${way} in ${own} behind ${planet}`, w);
         }
     },
     async 'window: motion that cannot be seen through it paints nothing'() {

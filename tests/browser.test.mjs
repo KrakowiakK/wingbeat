@@ -1331,6 +1331,25 @@ const TESTS = {
             quiet(b);
         }
     },
+    async 'data-behind into the middle of a translucent group: the group looks as in the plain SVG, wherever the moon is, with both painters'(b) {
+        const moon = (attrs, x = 200, y = 150, r = 14) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#e00" ${attrs}/>`;
+        const world = (amid = '') => `<rect x="60" y="100" width="280" height="100" fill="#0af" data-move="keys" data-keys="0; 100"/>${amid}<circle id="planet" cx="200" cy="150" r="70" fill="#fd0"/>`;
+        const flight = moon('data-move="orbit" data-behind="#planet" data-rx="110" data-ry="24" data-every="8"');
+        // Where the moon is at second t; behind the planet it goes under the whole group and also into the middle of it.
+        const at = (t) => { const [x, y] = [Math.cos(t / 4 * Math.PI), Math.sin(t / 4 * Math.PI)]; return moon('', 200 + 110 * x, 150 + 24 * y, 14 * (1 + .16 * y)); };
+        for (const how of ['opacity=".5"', 'clip-path="url(#round)" opacity=".7"']) {
+            const page = (before, amid, after) => dark(`<clipPath id="round"><circle cx="200" cy="150" r="120"/></clipPath>${before}<g ${how}>${world(amid)}</g>${after}`);
+            for (const t of [2, 4.5, 6]) {
+                await start(b, t < 4 ? page('', '', at(t)) : page(at(t), at(t), '')); const plain = await b.shot();
+                for (const mode of ['', 'canvas']) {
+                    await start(b, page('', '', flight).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b);
+                    if (await seek(b, t) !== !mode) fail('wrong painter');
+                    await near(b, plain, await b.shot(), .2, .0005, `${mode || 'pixels'}, ${how} at ${t} s`);
+                    quiet(b);
+                }
+            }
+        }
+    },
     async 'an element pointed to by #id in a shifted group: the way of a flight, the guide of a line and the sphere of a swarm'(b) {
         // The same place written twice: with transforms on the group and the element, or with ready numbers.
         const spot = { grouped: (tag, at) => `<g transform="translate(60 40)"><g><${tag} transform="scale(1.5)" ${at(1, 0, 0)}/></g></g>`, numbers: (tag, at) => `<${tag} ${at(1.5, 60, 40)}/>` };

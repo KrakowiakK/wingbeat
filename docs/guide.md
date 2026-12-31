@@ -443,6 +443,7 @@ Each one is ready to paste.
 - **A window with a motion of its own.** A group with `clip-path` or `mask` with something moving inside has to stand still itself, and so does everything above it: put the window outside and the motion (even `alpha` alone) inside. An element that moves as a whole may have them.
 - **Motion inside** `data-draw`, `particles`, `burst` and `<use>` is skipped. Put it on that element or on a group above it.
 - **`swarm` and `water` with something else in the same translucent group** (`opacity`, a soft mask): the things show through one another there. A sharp window is fine.
+- **`data-behind` from one window into the middle of another.** When the orbit has a `clip-path`, a mask or a translucent group of its own, and it passes behind something in the middle of another translucent group, the things in that other group show through one another. Put both in one group. An orbit without a window of its own may stand anywhere.
 - **Light with an effect or with a scene without a background:** on `fog`, `mesh` and the like `mix-blend-mode` does nothing.
 - **Endless CSS animations** beside the engine. Leave continuous motion to it, and short reactions to CSS.
 - **Still things above motion**, if they can lie under it: a background at the start of the SVG is free, and whatever lies above motion is pasted again.

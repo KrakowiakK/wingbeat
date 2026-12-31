@@ -13,10 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - The background is no longer copied where the lowest opaque sprite is about to cover it, and short rows are copied faster. Floating shapes took about 5% fewer processor cycles on an ordinary screen and as many as before on a dense one.
 - On an ordinary canvas an invisible element with `data-draw` no longer changes its bitmap.
-- The engine is 1.4 kB larger to download (gzip). The two new features come in files of their own, only with pictures that use them.
+- The engine is 1.5 kB larger to download (gzip). The two new features come in files of their own, only with pictures that use them.
 
 ### Fixed
 
+- `data-behind`: when an orbit from outside passed behind something in the middle of a group with `opacity`, a mask or a soft clip, the things in that group showed through one another, in the pixel painter only in the strips of the picture around the orbiting element. The group now looks as in the plain SVG all the time.
 - `style="display:none"` on what lies directly in a `particles` or `burst` group works as on the group itself. Until now nothing was drawn, and the console did not say why.
 
 ## [0.2.0] - 2026-12-31

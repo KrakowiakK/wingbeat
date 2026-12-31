@@ -253,6 +253,7 @@ export async function createPixels(data) {
         }
         return low | high << 8;
     }
+    const none = []; // the windows of whatever has none
     /**
      * A window (clip-path, mask, opacity of a group that stands still) as a list of tiles: 0 = nothing shows in it, 1 = everything shows, otherwise
      * the address of the opacity of its 64×16 pixels. Only these last ones cost anything. seen, full: the same, together with the windows it lies in;
@@ -665,7 +666,7 @@ export async function createPixels(data) {
     }
     const flips = pieces.filter(q => q.flip >= 0);
     pieces.forEach((p, i) => {
-        for (const q of flips) if (q.anchor === i) add(q, figure(q, seat(q), undefined, 'behind'));
+        for (const q of flips) if (q.anchor === i) add(q, { ...figure(q, seat(q), undefined, 'behind'), rear: true });
         if (!p.fx) {
             const n = nodes[p.node];
             if (n?.kind === 'particles' || n?.kind === 'burst') {
@@ -842,12 +843,20 @@ export async function createPixels(data) {
                     const first = s.items[max(0, base)];
                     const fresh = base < 0 && !first?.glass && !first?.gone && first?.fresh?.(...q); // the first block takes the background from the lower layer by itself
                     if (base < 0 && !fresh) { const low = s.lines[q[1] / TH].find(item => !item.gone && meets(item, q)); K.restore(...(!low?.glass && low?.hides?.() || [])); }
-                    let through; // the windows through which what we are painting now is seen
+                    let through = none; // the windows through which what we are painting now is seen
                     for (const item of s.lines[q[1] / TH]) if (!item.gone && item.order >= base && meets(item, q)) {
-                        if (item.glass !== through) { look(through || [], item.glass || [], q); through = item.glass; }
+                        const own = item.glass || none;
+                        // On its way behind a planet a moon may have to go in the middle of a group that it does not belong to. It is painted on the
+                        // group and on what lies under it: this is the same as under the whole group, and the group stays one whole.
+                        if (item.rear && own.at(-1) === through[own.length - 1]) {
+                            for (let i = own.length; i <= through.length; i += 1) { target(i < through.length ? kept[i] - q[1] * W * 4 : s.at, s.under, W, H); look(own, own, q); item.draw(0, q); }
+                            look(through, through, q);
+                            continue;
+                        }
+                        if (own !== through) look(through, through = own, q);
                         item.draw(fresh && item === first ? 1 : 0, q);
                     }
-                    if (through) look(through, [], q);
+                    if (through[0]) look(through, none, q);
                 }
                 for (const item of s.items) item.settle?.(s.clean);
                 if (s.dots) {

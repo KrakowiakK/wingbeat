@@ -415,15 +415,20 @@ function paste(scene, exact) {
         while (open.length > n + 1) leave(open.pop(), open.at(-1), scene.data);
         for (; n < glass.length; n += 1) open.push(enter(glass[n], open.at(-1), scene.data));
     };
-    let through; // the windows through which what we are painting now is seen
     for (const { p, m, alpha } of list) {
-        if (p.glass !== through) look((through = p.glass) || []);
-        const { g, x, y } = open.at(-1);
-        g.globalAlpha = alpha;
-        g.globalCompositeOperation = p.blend === 'plus-lighter' ? 'lighter' : p.blend || 'source-over';
-        g.setTransform(m[0], m[1], m[2], m[3], m[4] - x, m[5] - y);
+        // On its way behind a planet a moon may have to go in the middle of a group that it does not belong to. It is painted on the group and on
+        // what lies under it: this is the same as under the whole group, and the group stays one whole.
+        const own = p.glass || [];
+        const from = nodes[p.flip]?.hidden && own.at(-1) === open[own.length]?.w ? own.length : -1;
+        if (from < 0) look(own);
         const { sx, sy, sw, sh } = bitmap(p, m, view);
-        g.drawImage(...(p.wave >= 0 ? ripple(scene.data, p, nodes[p.wave]) : [p.page?.canvas || sheet, sx, sy, sw, sh, p.x, p.y, p.w, p.h]));
+        const art = p.wave >= 0 ? ripple(scene.data, p, nodes[p.wave]) : [p.page?.canvas || sheet, sx, sy, sw, sh, p.x, p.y, p.w, p.h];
+        for (const { g, x, y } of open.slice(from)) {
+            g.globalAlpha = alpha;
+            g.globalCompositeOperation = p.blend === 'plus-lighter' ? 'lighter' : p.blend || 'source-over';
+            g.setTransform(m[0], m[1], m[2], m[3], m[4] - x, m[5] - y);
+            g.drawImage(...art);
+        }
     }
     look([]);
 }

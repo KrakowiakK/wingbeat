@@ -69,12 +69,12 @@ Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 <!-- numbers:size-pl -->
 | Czego używają rysunki na stronie | Do pobrania, gzip |
 |---|---:|
-| Ruchy | 69,1 kB |
-| … i `data-draw` | 71,7 kB |
-| … i `shape:` | 84,3 kB |
-| … i `water` | 72,5 kB |
-| … i `mesh` | 78,2 kB |
-| Wszystko | 122,0 kB |
+| Ruchy | 69,2 kB |
+| … i `data-draw` | 71,9 kB |
+| … i `shape:` | 84,4 kB |
+| … i `water` | 72,6 kB |
+| … i `mesh` | 78,4 kB |
+| Wszystko | 122,1 kB |
 | Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 50,2 kB |
 <!-- /numbers:size-pl -->
 
