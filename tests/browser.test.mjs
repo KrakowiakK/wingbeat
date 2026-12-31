@@ -2384,6 +2384,23 @@ const TESTS = {
         await start(b, page(`${mesh('height="200"').replace('height="300"', '')}${FLOAT}`)); await load(b); await staged(b); await seek(b, 0);
         await expect(b, 'too small', [300, 200, [68, 85, 102]], [90, 90, YELLOW], [300, 400, WHITE]);
     },
+    async 'addEffect: a name of the engine is refused with one line in the console, and the same add-on twice is one'(b) {
+        const paint = body => `URL.createObjectURL(new Blob([${JSON.stringify(body)}],{type:'text/javascript'}))`;
+        const dot = colour => paint(`export const createEffects = ({ tiles }) => ({ dot: (p) => [] });//${colour}`);
+        await start(b, dark(`${EFFECTS.globe}${FLOAT}`)); await load(b); await staged(b); await b.run('api.stats()');
+        await b.run(`(window.one=${dot('one')},window.two=${dot('two')},window.pixels=api.seek(document.querySelector('svg'),0),1)`); await sleep(150);
+        const before = await b.shot();
+        await b.run(`(['draw','shape','globe','float','cue'].forEach(name=>api.addEffect(name,{file:one})),api.refresh(),1)`); await sleep(900); await b.run('api.stats()');
+        const said = () => b.logs.filter(l => /addEffect/.test(l));
+        if (said().length !== 5 || !said().every(l => /wingbeat: addEffect\("\w+"\): this name is taken/.test(l))) fail(`the names of the engine: ${b.logs.join(' | ')}`);
+        await near(b, before, await b.shot(), .05, .0005, 'the globe after the refusal');
+        b.logs.length = 0;
+        // What every object has is not a name of the engine, so an add-on may have it.
+        await b.run("(api.addEffect('constructor',{file:one}),api.addEffect('constructor',{file:one}),1)"); if (said().length) fail(`the same twice: ${said()}`);
+        await b.run("(api.addEffect('constructor',{file:two}),1)"); if (said().length !== 1) fail(`another file under the same name: ${b.logs.join(' | ')}`);
+        const known = await b.run(`(async()=>{const say=console.warn,got=[];console.warn=(...a)=>got.push(a.join(' '));document.querySelector('svg').insertAdjacentHTML('beforeend','<g data-move="nosuch"><path d="M0 0h9v9z"/></g>');api.refresh();await new Promise(r=>setTimeout(r,900));console.warn=say;return got.join()})()`);
+        if (known.split('constructor').length !== 2) fail(`the name is not known exactly once: ${known}`);
+    },
     async 'an unknown motion does not spoil the picture'(b) {
         await start(b, dark('<circle r="9" data-move="nosuch"/>')); await load(b); await sleep(300);
         if (await b.run("document.querySelectorAll('.is-motion, canvas').length")) fail('hid the picture');

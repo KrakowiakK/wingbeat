@@ -2575,6 +2575,7 @@ export const addMove = (name, make) => { custom[name] = make; };
  * It may also come when the pictures are already there: those that use it are built again.
  */
 export function addEffect(name, { file, knows = '', read }) {
+    if (files[name] || Object.hasOwn(KNOWS, name)) { if (files[name] !== file) console.warn(`wingbeat: addEffect("${name}"): this name is taken`); return; }
     files[name] = file;
     KNOWS[name] = knows;
     readers[name] = read;

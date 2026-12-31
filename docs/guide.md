@@ -126,9 +126,9 @@ There is no build step and nothing to configure. The engine finds every `<svg da
 ```
 
 - **It works with** `float`, `sway`, `spin`, `pulse`, `glow`, `orbit`, `path`, `keys`, `particles`, `wave`, `frames` and motions of your own, which get the number instead of the seconds. `data-every` then means nothing, and `data-delay` and `data-each` count in the number: with `data-each=".1"` every next child starts 0.1 later, so the fifth one is at its end at 1.4.
-- **It stops at 0 and 1**, whatever number you give. With `loop` it goes round instead: 1, 2 and −1 look like 0. A strip with ten digits and the first one again under them turns from 9 to 0 and on with `data-lead="units loop" data-keys="0; 100 y:-400"` and `lead(svg, { units: n / 10 })`, where `n` keeps growing. A needle: `data-move="spin" data-by="270"`, or a clock hand with `loop`.
+- **It stops at 0 and 1**, whatever number you give. With `loop` it goes round instead, the same for every motion: 1, 2 and −1 look like 0, and −.25 like .75. (`wave` and `particles` are not where they started after one round, so with `loop` they jump there.) A strip with ten digits and the first one again under them turns from 9 to 0 and on with `data-lead="units loop" data-keys="0; 100 y:-400"` and `lead(svg, { units: n / 10 })`, where `n` keeps growing. A needle: `data-move="spin" data-by="270"`, or a clock hand with `loop`.
 - **Softly:** the picture reaches the number in 0.3 s, or `{ time: 1 }`. When the number changes on the way, the motion goes on from where it is, with its speed. `{ time: 0 }` is for what a finger holds. One number has one speed at a time; what should come later, like the tail of a drop, gets a second number.
-- **A number is never lost:** you may set it before the scene is built, and the first frame already has it. When paused, off screen, stopped with `seek` or with reduced motion the picture goes to the number at once.
+- **A number is never lost:** you may set it before the scene is built, and the first frame already has it. When paused, off screen, in a hidden tab, stopped with `seek` or with reduced motion the picture goes to the number at once, so nobody comes back to a motion halfway.
 - **Over a real control:** put an `<input type="range">` with `opacity: 0` over the picture, so the keys and screen readers work: `examples/numbers.html` in the repository.
 - **Level with the finger.** In Chrome `pointermove` comes just after the painter has begun its frame, so the picture is one frame behind an HTML element moved in the same event. On `pointerrawupdate` it is not.
 
@@ -212,7 +212,7 @@ Icons that answer a click, a loop, a chart and a landscape that turns into a tow
 
 - **Any motion can carry it:** put the lens into a group with `path`, `float`, `keys` or `cue`. For the cursor, a finger or a slider use two groups, one inside the other, each [led by a number](#led-by-a-number-data-lead) of its own, as above. The lens takes the shift, the scale (up to 1.5) and the opacity of the group; it does not turn. While the opacity grows, the glass grows out of nothing: first a slight bend, then the whole lens.
 - **What is drawn after the lens lies on the glass** and stays sharp: a label, or a translucent `<rect>` that makes text on frosted glass easier to read.
-- **What it costs.** Only while something moves: a lens at rest over a still picture lets the scene sleep. A lens takes one more copy of the image in memory; those that stand still, so far apart that not even their shadows meet, share one.
+- **What it costs.** Only while something moves: a lens at rest over a still picture lets the scene sleep. Every lens takes one more copy of the image in memory: 5.3 MB in a picture of 960×360 on a dense screen. A lens so large that its picture would need more than 1 GB stays a plain shape.
 - **Without WebAssembly** the plain shape stays, so give it a faint fill or a stroke.
 - **A finger** scrolls the page. With `touch-action: pan-y` on the picture it can lead the lens sideways while the page still scrolls; `none` gives it both directions.
 

@@ -129,18 +129,22 @@ export async function createPixels(data) {
     let top = 73728; // below: the constants and stacks of our own kernels, see kernel/build.sh
     const alloc = (bytes) => {
         const at = top;
-        top += (bytes + 79) & ~15; // spare room for reading a vector past the end
+        top += ceil(bytes / 16) * 16 + 64; // spare room for reading a vector past the end
+        // A whole 8K screen takes less. Whoever wants more, by mistake or not, gets an ordinary canvas and the plain shape instead of the effect.
+        if (!(top <= 2 ** 30)) throw RangeError('the scene is over 1 GB');
         const missing = top - memory.buffer.byteLength;
         if (missing > 0) memory.grow(ceil(missing / 65536));
         return at;
     };
     /** The kernel of an add-on has no fixed place: ROOM bytes of the scene's memory hold its constants and, above them, its stack. */
     const start = async (file) => {
-        const module = file.KERNEL && await compile(file), base = alloc(file.ROOM || 0);
-        return module && (await WebAssembly.instantiate(module, { env: { memory, __memory_base: base, __table_base: 0, __stack_pointer: new WebAssembly.Global({ value: 'i32', mutable: true }, base + (file.ROOM || 0)) } })).exports;
+        if (!file.KERNEL) return;
+        const { ROOM = 0 } = file;
+        const base = alloc(ROOM);
+        return (await WebAssembly.instantiate(await compile(file), { env: { memory, __memory_base: base, __table_base: 0, __stack_pointer: new WebAssembly.Global({ value: 'i32', mutable: true }, base + ROOM) } })).exports;
     };
     // All kernels see the same image and the clip set by target and clip.
-    const files = data.families || [];
+    const files = data.files || [];
     const [K, ...more] = await Promise.all([{ KERNEL, LOOSE }, ...files].map(start));
     const every = Object.assign({}, K, ...more); // the functions of all kernels
     const { target, clip } = K;
@@ -682,15 +686,12 @@ export async function createPixels(data) {
         if (p.fx === 'swarm') { const m = min(p.area[2] - p.area[0], p.area[3] - p.area[1]) * .3; p.area = [p.area[0] - m, p.area[1] - m, p.area[2] + m, p.area[3] + m]; p.grown = m; }
         p.box = box(p);
         const make = effects[p.fx];
-        // Pieces of glass that stand beside one another see the same picture, so they share a layer, and with it a copy of the whole image.
-        const lone = make.reads && !make.hides && p.node < 0 && p.box.map((v, k) => v + (k < 2 ? -1 : 1) * (p.spare || 0) * view[0]);
-        const beside = ({ lone: o }) => o && lone && (o[2] < lone[0] || lone[2] < o[0] || o[3] < lone[1] || lone[3] < o[1]);
-        if (make.reads && !stage.items.every(beside)) { if (make.hides && p.node < 0 && !p.glass) stage.hidden = p.box; stage = open(); }
+        if (make.reads && stage.items.length) { if (make.hides && p.node < 0 && !p.glass) stage.hidden = p.box; stage = open(); }
         const last = i === pieces.length - 1;
         const from = top;
         const made = make(p, nodes[p.node], seat(p));
         p.bytes = top - from;
-        for (const item of made) { item.piece = p; item.lone = lone; item.delay = p.delay || 0; item.fx ??= true; item.rides = p.node >= 0 && /^(globe|relief|snowflake)$/.test(p.fx); }
+        for (const item of made) { item.piece = p; item.delay = p.delay || 0; item.fx ??= true; item.rides = p.node >= 0 && /^(globe|relief|snowflake)$/.test(p.fx); }
         if (p.fx === 'swarm') { add(p, made[0]); stage.dots = made[1]; if (p.glass) Object.assign(made[1], { glass: p.glass, kept: alloc(W * H * 4) }); if (!last) stage = open(); } else for (const item of made) add(p, item);
     });
     let back = 0;
@@ -698,7 +699,7 @@ export async function createPixels(data) {
         // Under water that spans the full width down to the bottom of the scene, nobody paints or reads anything: the layer ends at its edge.
         const [x0, y0, x1, y1] = s.hidden || [];
         const tall = x0 === 0 && x1 === W && y1 === H ? clamp(ceil(y0 / TH) * TH, TH, H) : H; // at least one row, because the reflection is taken from it
-        if (!i) { const size = W * (s.items[0]?.reads ? H : tall) * 4; back = alloc(size); new Uint8Array(memory.buffer, back, size).set(data.back.data.subarray(0, size)); } // glass that reaches over the edge of water shows the background from further down
+        if (!i) { const seen = data.back.data.subarray(0, W * (s.items[0]?.reads ? H : tall) * 4); back = alloc(seen.length); new Uint8Array(memory.buffer, back).set(seen); } // glass that reaches over the edge of water shows the background from further down
         s.under = i ? stages[i - 1].at : back;
         if (i < stages.length - 1) s.at = alloc(W * tall * 4);
         [s.mask, s.clean, s.wait, s.rubbed] = [alloc(tiles), alloc(tiles), alloc(tiles), alloc(tiles)]; // changed in this frame, painted, waiting

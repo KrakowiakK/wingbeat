@@ -53,13 +53,13 @@ export const lane = ({ points, turn }) => (p, way = 1) => {
     const [x, y, u, v] = points.slice(i * 2, i * 2 + 4);
     return { x: x + (u - x) * f, y: y + (v - y) * f, turn: turn ? Math.atan2((v - y) * way, (u - x) * way) * 180 / Math.PI : 0 };
 };
-/** The phase of a continuous motion: 0..1. ends: led by a number that does not go round, so 1 is the end and not a new beginning. */
-const phase = (t, { every, ends }) => (ends ? t : ((t / every) % 1 + 1) % 1);
+/** The phase of a continuous motion: 0..1. lead: a number, which is a phase already, see paint(). */
+const phase = (t, { every, lead }) => (lead ? t : ((t / every) % 1 + 1) % 1);
 
 export const MOVES = {
     float: ({ by = 14, every }) => (t) => ({ y: -by * wave(t, every) }),
     sway: (n) => (t) => ({ turn: (n.by ?? 4) * (n.force ?? 1) * Math.sin(t / n.every * 2 * Math.PI) }),
-    spin: ({ by = 360, every, ends }) => (t) => ({ turn: by * (ends ? t : (t / every) % 1) }),
+    spin: ({ by = 360, every, lead }) => (t) => ({ turn: by * (lead ? t : (t / every) % 1) }),
     pulse: ({ by = .12, every }) => (t) => { const s = 1 + by * wave(t, every); return { sx: s, sy: s }; },
     glow: ({ by = .65, every }) => (t) => ({ alpha: 1 - by * wave(t, every) }),
     /**
@@ -301,13 +301,17 @@ function advance(n, dt) {
 const spring = (q, dt) => {
     const w = 6.6 / q.time;
     const far = q.at - q.to;
-    q.still = !(q.time > 0) || Math.abs(far) + Math.abs(q.speed / w) < 1e-4;
-    if (q.still) { q.at = q.to; q.speed = 0; return; }
     const push = (q.speed + w * far) * dt;
     const fade = Math.exp(-w * dt);
-    q.at = q.to + (far + push) * fade;
-    q.speed = (q.speed - w * push) * fade;
+    const at = q.to + (far + push) * fade;
+    const speed = (q.speed - w * push) * fade;
+    // No time, endless time and what cannot be counted land at once: a comparison with NaN is never true.
+    q.still = !(w > 0 && Math.abs(at) < 1e99 && Math.abs(far) + Math.abs(q.speed / w) > 1e-4);
+    Object.assign(q, { at, speed });
+    if (q.still) land(q);
 };
+/** Straight to the target, to rest there. */
+const land = q => Object.assign(q, { at: q.to, speed: 0, time: 0 });
 /** The gaze and the scrolling chase their target; over the last fraction of the way, which cannot be seen anyway, they stop. */
 const chase = (from, to, k) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * k);
 
@@ -325,8 +329,8 @@ function paint(scene, dt = 0, exact = false, half = false) {
         const up = nodes[n.parent];
         n.moved = !dt || scene.stirred || t >= n.until;
         if (!n.moved) continue; // neither this motion nor anything above it stirred: the previous pose stays
-        n.now = led ? led.at + n.delay : t + n.delay + (up?.gain || 0);
-        if (n.ends) n.now = Math.max(0, Math.min(1, n.now));
+        n.now = n.delay + (led ? led.at : t + (up?.gain || 0));
+        if (led) n.now = n.ends ? Math.max(0, Math.min(1, n.now)) : (n.now - Math.floor(n.now)) % 1; // the last one for -1e-20
         n.force = blow(n, t);
         let p = {};
         if (n.when) p = { alpha: n.when.includes(scene.state) ? 1 : 0, still: Infinity };
@@ -728,18 +732,20 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
      * without any scrolling, stays where it is.
      */
     const aim = (s, to) => { if (stops(s) && to !== s.scrolled) s.scroll = to; s.scrolled = to; };
-    /** The next frame shows the numbers of the scene where they were going. */
-    const land = (s) => { for (const q of s.leads.values()) q.time = 0; };
-    const number = (s, name) => s.leads.get(name) || s.leads.set(name, { at: 0, to: 0, speed: 0, time: 0 }).get(name);
+    /** Nobody sees the numbers of the scene on their way, so the next frame shows them where they were going. */
+    const settle = (s) => { for (const q of s.leads.values()) land(q); };
+    const number = (s, name) => s.leads.get(name) || s.leads.set(name, { to: 0 }).get(name);
     /**
-     * New targets of the numbers; without a time they go as fast as before. At once when nobody would see the way there: the clock stands still, the
+     * New targets of the numbers; without a time (the scene is built again) a number on its way goes on. At once, and before the next frame, because a
+     * soft target may still come before it: when that is asked for, and when nobody would see the way there, that is when the clock stands still, the
      * scene is off screen, or no frame has had this number yet.
      */
     const steer = (s, to, time) => {
         for (const name in to) {
             const q = number(s, name);
             q.to = to[name];
-            q.time = awake(s) && 'still' in q ? time ?? q.time : 0;
+            q.time = time ?? q.time;
+            if (!(q.time && awake(s) && 'still' in q)) land(q);
         }
     };
     /**
@@ -832,7 +838,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             }
             aim(s, data.scrolled);
             Object.assign(s, { state: data.state, cues: { ...data.cues }, bed: !!data.bed }); // at once: whatever comes while building is newer
-            steer(s, data.leads);
+            if (!data.past) steer(s, data.leads); // the numbers of a scene taken over are in past, and newer ones wait in the queue of the page with their times
             const job = s.job = (s.job || 0) + 1;
             const stale = () => scenes.get(id) !== s || s.job !== job;
             const back = backs.get(id); // at once too: the background of the next build may arrive any moment
@@ -842,8 +848,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (data.extras?.length) {
                 if (data.pixels) commands.warm(data);
                 try {
-                    const files = await Promise.all(data.extras.map(url => import(url)));
-                    data.families = files.filter(file => file.KERNEL || file.createEffects);
+                    const files = data.files = await Promise.all(data.extras.map(url => import(url)));
                     for (const name of ['unfold', 'reshape']) data[name] = files.find(file => file[name])?.[name];
                 } catch (error) {
                     if (!stale()) problem(id, String(error), 'scene');
@@ -920,7 +925,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             const s = scenes.get(id);
             if (!s) return;
             Object.assign(s, { on, band: [from, to] });
-            if (!on) land(s); // nobody sees them on their way
+            if (!on) settle(s);
             if (on && s.data && stops()) draw(s); // the uncovered part remembers an earlier moment
             start();
         },
@@ -969,7 +974,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         roll({ on }) { rolling = on; },
         /** on: true stops everything, 'brief' only while the page scrolls. */
         hold({ on }) { hold = on; start(); },
-        away({ on }) { away = on; start(); },
+        away({ on }) { away = on; if (on) scenes.forEach(settle); start(); },
         hush({ on }) { hush = on; },
         cap({ to }) { cap = to; gaps.length = 0; }, // ticks from the time of the measurement, when nobody painted, say nothing
         /** Stops the scene at the given second (null: at the current one), paints it exactly and returns that second; time = false lets it go on. */
@@ -995,7 +1000,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (to >= STEPS.length) for (const s of scenes.values()) {
                 for (const n of s.nodes || []) if (n.run) finish(n, +(n.run.way > 0));
                 s.scroll = s.scrolled;
-                land(s);
+                settle(s);
                 if (s.on && s.data && !s.frozen) draw(s, 0, true);
             }
             start();

@@ -22,6 +22,8 @@ When a shape moves in an SVG, the browser draws the area it touches from scratch
 
 **A number under a finger** (`lead()` with `time: 0`) goes to the painter in a message and shows in its next frame, also after a sleep, and one frame per tick is painted however many numbers come. Measured from the frames that reach the screen, against an HTML element moved in the same `pointermove`: in Firefox level with it, in Chrome one frame behind, and two in a scene that takes a large part of the frame to paint. Chrome gives `pointermove` to the page when the painters have already begun that frame; on `pointerrawupdate` the light scenes are level with the element. Painting straight away, before the tick, was tried: in Chrome it helps only heavy scenes, and in Firefox the picture runs a frame ahead of the page around it.
 
+**A number that goes softly** is a spring that does not swing (`spring` in `painter.js`), counted from a formula and not step by step: the same motion at 20 and at 144 frames, and after the computer has stalled it goes on from where it was. A new target on the way keeps the speed, so a number turned back may go on a little before it turns, but from rest it never leaves the way between the old value and the new one. When nobody sees the way (the clock stands still, the scene is off screen, the tab is hidden), and when a time or a result cannot be counted, the number lands on its target. The page keeps the newest numbers and the painter the way there: a scene built later starts from them, and one handed over to another painter goes on.
+
 Two routes lead to the screen. When the first element of the picture covers the whole frame, the pixel painter (`pixels.js`) composes an opaque image by itself. Otherwise the pieces are pasted on an ordinary transparent canvas with the methods of the browser: the motions are the same, but the special effects need the pixel painter.
 
 The engine does not need a graphics card, but it uses one when it is there. The pixel painter still computes everything on the CPU; in Chrome with a card it hands the finished image over as a WebGL texture, because the ordinary way (`putImageData`) is slow there on a large canvas. In Firefox with a card WebGL also pastes the pieces of some pictures without a background, see [Fallbacks](#fallbacks).
@@ -30,7 +32,7 @@ The SVG stays in the page, transparent, under the image. It keeps its place in t
 
 ## Memory
 
-A scene usually takes 9–21 bytes per pixel, and up to 30 when it has water, blending, large lines or, on an ordinary screen, many rotated parts. `data-draw` takes another 10 for each non-empty pixel of its element. A changing shape (`shape:`) takes 1–3 more for each pixel of the frame that holds all its outlines, 4 more still when it is not of one colour, and the largest one in a scene 4 on top of that. All finished scenes together may take 320 MB, more on a 5K screen, and 100 MB when the browser reports less than 8 GB of memory or, where it does not say, at most 4 processor cores. Above that, those furthest from the screen give their memory back and are built again on return. The canvas of a scene further than 0.6 of the window away also sleeps, as a thumbnail, but it falls asleep only after 2 s without scrolling, because doing it during a scroll would cost a frame.
+A scene usually takes 9–21 bytes per pixel, and up to 30 when it has water, blending, large lines or, on an ordinary screen, many rotated parts. `data-draw` takes another 10 for each non-empty pixel of its element. A changing shape (`shape:`) takes 1–3 more for each pixel of the frame that holds all its outlines, 4 more still when it is not of one colour, and the largest one in a scene 4 on top of that. All finished scenes together may take 320 MB, more on a 5K screen, and 100 MB when the browser reports less than 8 GB of memory or, where it does not say, at most 4 processor cores. Above that, those furthest from the screen give their memory back and are built again on return. One scene may take 1 GB (`alloc` in `pixels.js`), more than a whole 8K screen needs: a larger one, usually a mistake in a number, gets an ordinary canvas and plain shapes instead of its effects. The canvas of a scene further than 0.6 of the window away also sleeps, as a thumbnail, but it falls asleep only after 2 s without scrolling, because doing it during a scroll would cost a frame.
 
 ## Quality levels
 
@@ -73,9 +75,9 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `globe.js` | 5,932 | 2,859 |
 | `morph.js` | 30,018 | 13,610 |
 | `motion.css` | 974 | 416 |
-| `motion.js` | 104,634 | 37,985 |
-| `painter.js` | 31,398 | 12,613 |
-| `pixels.js` | 47,406 | 18,859 |
+| `motion.js` | 104,775 | 38,033 |
+| `painter.js` | 31,501 | 12,637 |
+| `pixels.js` | 47,247 | 18,808 |
 | `relief.js` | 11,943 | 5,453 |
 | `shape.js` | 5,697 | 2,736 |
 | `snowflake.js` | 12,644 | 6,285 |
@@ -135,9 +137,10 @@ addEffect('ripple', {
 - **`knows`**: its attributes, separated by spaces; with an asterisk any text, without it a number. Numbers and `data-colors` reach the painter by themselves.
 - **`read(element, piece)`** gives whatever else should go there, as plain data. One name means something to the engine: `spare` says how far beyond its frame the effect paints, because the canvas has to be that large. An error thrown here becomes a hint in the console.
 - The painter's part exports `createEffects(the)`, which returns `{ ripple(piece, node, layer) { return [block]; } }`. A block has a `box`, `mark(time, step)` that marks the tiles to repaint, and `draw()` that paints them; `refresh()` may prepare something in between. `the` holds the memory, the kernels and the helpers from `pixels.js`.
-- **To read the picture below**, set `ripple.reads = true` on the function. The effect then gets a layer of its own (those that stand still and do not overlap, `spare` included, share it): `layer.under` is the finished image of everything beneath, and it never sees itself. What has changed there is in `layer.stirred`. `block.reads(from, to)` says which rows of the picture below it needs for rows `from` to `to`, because the rest may not be painted yet when only a part of the picture is on the screen. `fx: false` on a block means: in every frame, also on weak hardware.
+- **To read the picture below**, set `ripple.reads = true` on the function. The effect then gets a layer of its own, and with it a copy of the image: `layer.under` is the finished image of everything beneath, and it never sees itself. What has changed there is in `layer.stirred`. `block.reads(from, to)` says which rows of the picture below it needs for rows `from` to `to`, because the rest may not be painted yet when only a part of the picture is on the screen. `fx: false` on a block means: in every frame, also on weak hardware.
 - **A kernel** goes to `KERNEL`, `LOOSE` and `ROOM`. It has no fixed place in memory: `addon` in `kernel/build.sh` compiles it as position-independent code, and `pixels.js` gives it `ROOM` bytes for its constants and its stack. An effect without a kernel exports only `createEffects`.
 - It may register when pictures are already there: those that use it are built again.
+- **The name** may not belong to the engine (`float`, `globe`, `draw` and so on). The same name with the same `file` twice is one registration, so two scripts of a page may ask for the same add-on. With another file it is refused, with one line in the console, and the first one stays.
 
 `kernel/build.sh` compiles `kernel.c` once. The linker picks the functions of each kernel, and `embed.py` checks where the stack ends and writes the result into the JS files. All the kernels of a scene see the same memory. The first 72 KiB hold the shared parameters of the image, the sine table, and the separate data and stacks of the kernels. JS allocates buffers from byte 73728 on: a new kernel takes its place there and moves that limit, `top` in `pixels.js` and `FREE` in `tests/kernel.test.mjs`. Only `pixels.js` sets the image and the clip (`target`, `clip`) and exposes the shared functions, among them `merge`, `both`, `settle` and `premultiply`.
 

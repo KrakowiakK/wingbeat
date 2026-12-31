@@ -1294,7 +1294,7 @@ const TESTS = {
         if (under[3] !== 150 || under.at(-1) !== 150) fail(`under a finger it stands at ${under}`);
     },
     async 'a number: every motion knows its ends, and with loop it goes round'() {
-        const pose = (kind, n, rest, loop) => { const one = led('n', kind, rest, loop); const at = one.ends ? Math.max(0, Math.min(1, n)) : n; return MOVES[kind](one)(at, {}); };
+        const pose = (kind, n, rest, loop) => { const one = led('n', kind, rest, loop); const at = one.ends ? Math.max(0, Math.min(1, n)) : (n - Math.floor(n)) % 1; return MOVES[kind](one)(at, {}); };
         const strip = { keys: keys([0], [1, { y: -100 }]) };
         for (const [what, got, want] of [
             ['keyframes at the end', pose('keys', 1, strip).y, -100], ['past the end', pose('keys', 7, strip).y, -100], ['before the start', pose('keys', -1, strip).y, 0],
@@ -1380,6 +1380,61 @@ const TESTS = {
             const s = await show({ ...make(), nodes: [node('when', { when: ['b'] }), led('n', 'keys', { parent: 0, keys: keys([0], [1, { x: 300 }]) })], pieces: make().pieces.map(piece => ({ ...piece, node: 1 })), state: 'a' });
             run(5); s.tell('lead', { to: { n: .5 }, time: .5 }); run(60); s.tell('state', { to: 'b' }); run(2);
             if (at(s) !== 150) fail(`in a hidden group: at ${at(s)} instead of 150`);
+        }
+    },
+    async 'a number: what cannot be counted lands, a finger followed by a soft target starts from the finger, and a stalled clock does not jump'() {
+        const make = (rest) => scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) })], rest);
+        const at = s => spot(s.px, 400, red).x - 10;
+        const is = (s, what, want, slack = 0) => { const x = at(s); if (Math.abs(x - want) > slack) fail(`${what}: at ${x} instead of ${want}`); };
+        const lead = (s, n, time) => s.tell('lead', { to: { n }, time });
+        for (const [what, n, time, want] of [['a huge target', 1e308, .3, 300], ['a huge negative one', -1e308, .3, 0], ['no time at all', 1, 1e-310, 300], ['endless time', 1, Infinity, 300], ['time that is not a number', 1, NaN, 300], ['negative time', 1, -.3, 300]]) {
+            clean();
+            const s = await show(make()); run(3);
+            lead(s, n, time); run(2); is(s, what, want);
+            if (Math.abs(n) > 1) { lead(s, n / 2, .3); run(2); is(s, `${what}, then another`, want); }
+            const { puts } = s.canvas; run(60); if (s.canvas.puts !== puts) fail(`${what}: does not sleep afterwards`);
+            lead(s, .5, .3); run(40); is(s, `${what}, then an ordinary one`, 150);
+        }
+        clean();
+        const s = await show(make()); run(3);
+        lead(s, .8, 0); lead(s, 1, .3); run(1);
+        if (at(s) < 240 || at(s) > 262) fail(`.8 at once and then softly to 1, in one frame: at ${at(s)} instead of a little over 240`);
+        run(40); is(s, 'and at the end', 300);
+        lead(s, 0, .4); run(4); lead(s, .5, 0); lead(s, .5, .4); run(1); is(s, 'the speed from before the finger is gone', 150);
+        // The tab froze for two seconds halfway. Nobody waits for the rest of the way, but nothing jumps either.
+        lead(s, 0, .3); run(3); const before = at(s); run(1, 2000); const after = at(s); run(1); const then = at(s);
+        if (!(before > after && after > then) || before - after > 90 || after < 15) fail(`a stalled clock: at ${before}, ${after} and ${then}`);
+        run(30); is(s, 'after the stall', 0);
+        // Whoever comes back finds the number where it was going, also when the page was hidden halfway.
+        for (const [what, off, on] of [['a hidden tab', ['away', { on: true }], ['away', { on: false }]], ['off screen', ['show', { on: false }], ['show', { on: true }]]]) {
+            lead(s, 1, .5); run(4); s.tell(...off); run(20); s.tell(...on); run(1); is(s, `${what} halfway`, 300);
+            lead(s, 0, .5); run(4); s.tell(...off); lead(s, .5, .5); s.tell(...on); run(1); is(s, `${what}, a new target meanwhile`, 150);
+            lead(s, 1, .5); run(4); s.tell(...off); s.tell(...on); lead(s, 0, .5); run(1); if (at(s) < 250) fail(`${what}, then a new target: starts from ${at(s)} instead of the end of the last way`);
+            run(60);
+        }
+        // Handing over: what the page asks for between the two painters goes to the new one softly, with its own time.
+        const old = await show(make({ leads: { n: 0 } })); run(3);
+        const heir = stage(); // the page knows the newest number already, and the message about it waits in a queue
+        const built = heir.build(make({ leads: { n: 1 }, past: structuredClone(old.tell('drop')) }));
+        lead(heir, 1, .5); await built; run(3);
+        if (!(at(heir) > 5 && at(heir) < 150)) fail(`during the handover: at ${at(heir)} instead of on its way`);
+        run(60); is(heir, 'after the handover', 300);
+    },
+    async 'a number that goes round has one phase for every motion: -.25 is .75, and 1 is 0'() {
+        const box = [10, 10, 100, 80];
+        const film = async (kind, rest, n) => {
+            const s = await show(scene(240, 200, NIGHT, [{ x: 40, y: 40, w: 40, h: 40, fill: RED, node: 0, ...(kind === 'wave' && { wave: 0 }) }], [led('n', kind, { origin: [48, 64], ...rest }, true)], { leads: { n } }));
+            return s.exact();
+        };
+        const kinds = { float: { by: 40 }, sway: { by: 50 }, spin: { by: 270 }, pulse: { by: .5 }, glow: {}, orbit: { rx: 60, ry: 20 }, path: { points: [0, 0, 90, 0, 90, 60, 0, 60, 0, 0] }, keys: { keys: keys([0], [1, { x: 90 }]) }, wave: { box, by: 12 }, frames: { part: 3, parts: 4 } };
+        const wrong = [];
+        for (const [kind, rest] of Object.entries(kinds)) for (const [n, as] of [[-.25, .75], [1, 0], [-1, 0], [3.5, .5], [-1e-20, 0]]) try { same(await film(kind, rest, n), await film(kind, rest, as), 1, 0, `${kind}: ${n} is not ${as}`, 240); } catch (error) { wrong.push(error.message); }
+        if (wrong.length) fail(wrong.join('; '));
+        // Ten frames of a drawing: a tenth is a tenth, whatever its rounding.
+        for (let k = 0; k < 10; k += 1) for (const turns of [0, 2, -1]) {
+            const at = turns ? turns + (k + .5) / 10 : k / 10; // 2.3 is a little less than three tenths after two turns
+            const seen = await Promise.all(Array.from({ length: 10 }, async (_, part) => { const px = await film('frames', { part, parts: 10 }, at); return px[60 * 240 + 60] !== px[0]; }));
+            if (seen.indexOf(true) !== k || seen.filter(Boolean).length !== 1) fail(`the number ${at}: frame ${seen.map(Number)}, not ${k}`);
         }
     },
     async 'a number: only what it leads is painted, and at rest nothing is'() {
@@ -1960,6 +2015,19 @@ const TESTS = {
             same(part, part.map((_, i) => whole[(Math.floor(i / 144) + y) * 400 + i % 144 + x]), 4, .002, `cut at ${x}, ${y}`, 144);
         }
     },
+    async 'memory is counted without wrapping: an effect that wants too much does not start, and an ordinary one takes what it took'() {
+        const none = { by: 1, zoom: 1.05, spare: 24 };
+        // 21842 × 21842 with a blur of 1 asks for 32769² × 4 bytes, which in 32 bits is a mere quarter of a megabyte; the second one goes round twice, and the third stays below 4 GB.
+        for (const [side, blur] of [[21842, 1], [46400, 1.1], [15400, 1], [1e6, 0], [2e9, 1]]) {
+            const s = stage();
+            await s.build(scene(100, 60, hills, [{ x: 0, y: 0, w: 9, h: 9, fill: RED }, { fx: 'lens', zone: [0, 0, side, side], round: 9, blur, ...none }]));
+            if (side === 1e6) continue; // without the frost only its table grows, and there is room for that
+            if (s.events[0]?.lost !== 'memory' || s.events.length !== 1) fail(`a lens of ${side} px: ${JSON.stringify(s.events)}`);
+            if (s.canvas.puts) fail(`a lens of ${side} px: painted all the same`);
+        }
+        const s = await show(scene(400, 300, hills, [{ fx: 'lens', zone: [100, 100, 200, 200], round: 50, blur: 3, ...none }]));
+        const bytes = s.paint({ do: 'count' }).bytes; if (bytes > 2.2e6) fail(`an ordinary one takes ${bytes} bytes`);
+    },
     async 'snowflake: its memory grows with its size, and goes back with the scene'() {
         const s = stage();
         const bytes = async (pieces) => { await s.build(scene(400, 400, NIGHT, pieces)); run(3); return s.paint({ do: 'count' }).bytes; };
@@ -2037,18 +2105,16 @@ const TESTS = {
         const [dry, wet] = await Promise.all([[], [{ fx: 'water', zone: [0, 112, 300, 200] }]].map(async more => (await show(scene(300, 200, hills, [{ ...glass }, ...more]))).exact()));
         same(wet.slice(0, 300 * 112), dry.slice(0, 300 * 112), 0, 0, 'above the water', 300);
     },
-    async 'lens: pieces of glass side by side share a layer, and the picture is the same as in layers of their own'() {
+    async 'lens: pieces of glass side by side look as each of them alone'() {
         const glass = (x, y, more) => ({ fx: 'lens', zone: [x, y, x + 80, y + 80], round: 40, by: 1, spare: 24, ...more });
-        const speck = () => ({ x: 390, y: 290, w: 4, h: 4, fill: RED });
-        const shoot = async (list) => { const s = await show(scene(400, 300, hills, [speck(), ...list, speck()])); run(3); return [s.exact(), s.paint({ do: 'count' }).bytes, s.tell('drop')]; };
-        const [one, small] = await shoot([glass(40, 60)]);
-        const [three, shared] = await shoot([glass(40, 60), glass(180, 60, { blur: 3 }), glass(110, 190)]);
-        const [apart, large] = await shoot([glass(40, 60), speck(), glass(180, 60, { blur: 3 }), speck(), glass(110, 190)]);
-        same(three, apart, 0, 0, 'three pieces of glass', 400);
-        same(three.map((v, i) => (i % 400 < 140 && i < 400 * 160 ? v : 0)), one.map((v, i) => (i % 400 < 140 && i < 400 * 160 ? v : 0)), 0, 0, 'the first of them alone', 400);
-        const [, over] = await shoot([glass(40, 60), glass(100, 60)]);
-        const copy = 400 * 300 * 4;
-        if (shared - small > .3 * copy || large - shared < 1.9 * copy || over - small < .8 * copy) fail(`one: ${small} bytes, three: ${shared}, three in layers of their own: ${large}, two that overlap: ${over}`);
+        const shoot = async (...list) => { const s = await show(scene(400, 300, hills, [{ x: 390, y: 290, w: 4, h: 4, fill: RED }, ...list.map(p => ({ ...p }))])); run(3); return s.exact(); };
+        const list = [glass(40, 60), glass(180, 60, { blur: 3 }), glass(110, 190)];
+        const three = await shoot(...list);
+        for (const p of list) {
+            const [x0, y0, x1, y1] = [p.zone[0] - 20, p.zone[1] - 20, p.zone[2] + 20, p.zone[3] + 20];
+            const cut = px => px.filter((_, i) => i % 400 >= x0 && i % 400 < x1 && i >= 400 * y0 && i < 400 * y1);
+            same(cut(three), cut(await shoot(p)), 0, 0, `the glass at ${p.zone}`, 120);
+        }
     },
     async 'lens: calm in the middle, bent and coloured at the rim, lit from its side, with a shadow and light behind it'() {
         const stripes = x => ((x >> 4) & 1 ? [150, 150, 150] : [60, 60, 60]);
