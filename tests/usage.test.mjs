@@ -68,11 +68,23 @@ for (const file of readdirSync(new URL('../examples/', import.meta.url)).filter(
     if (file !== 'own-motion.html') threaded(b, stats); // a motion of the page's own is painted on the main thread
     if (!/entrances|numbers|scroll|shapes|signals/.test(file)) await moves(b, '/dist/wingbeat.js');
 };
-TESTS['the list of examples leads to all of them'] = async (b) => {
-    await b.go(`${root}examples/`);
-    const links = await b.run("[...document.querySelectorAll('a')].map(a=>a.getAttribute('href')).sort().join()");
-    const files = readdirSync(new URL('../examples/', import.meta.url)).filter(f => f.endsWith('.html') && f !== 'index.html').sort().join();
-    if (links !== files) fail(`${links} instead of ${files}`);
+// The elements of the add-on have tests of their own, tests/ui; here only whether their pages work and keep the console quiet.
+for (const file of readdirSync(new URL('../examples/ui/', import.meta.url)).filter(f => f.endsWith('.html') && f !== 'index.html')) TESTS[`example ui/${file}`] = async (b) => {
+    const from = b.logs.length;
+    await b.go(`${root}examples/ui/${file}`);
+    await until('the elements', () => b.run("document.querySelector('[data-ui]')&&[...document.querySelectorAll('[data-ui]')].every(e=>e.classList.contains('is-ui'))"));
+    await sleep(500);
+    const lines = await said(b, from);
+    if (lines.length) fail(`the console says: ${lines.join(' | ')}`);
+    if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/${b.kind}-ui-${file.replace('.html', '')}.png`, Buffer.from(await b.shot(), 'base64'));
+};
+TESTS['the lists of examples lead to all of them'] = async (b) => {
+    for (const [dir, more] of [['', ['ui/']], ['ui/', ['../']]]) {
+        await b.go(`${root}examples/${dir}`);
+        const links = await b.run("[...document.querySelectorAll('a')].map(a=>a.getAttribute('href')).sort().join()");
+        const files = [...readdirSync(new URL(`../examples/${dir}`, import.meta.url)).filter(f => f.endsWith('.html') && f !== 'index.html'), ...more].sort().join();
+        if (links !== files) fail(`${links} instead of ${files}`);
+    }
 };
 TESTS['the example with signals: a click, a state, the button that stops everything'] = async (b) => {
     await check(b, `${root}examples/signals.html`, { api: '/dist/wingbeat.js' });

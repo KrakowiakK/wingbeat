@@ -1,0 +1,64 @@
+// What ui.js does for every element: node tests/ui/frame.test.mjs [browser] [part of a name]. The tools are described in kit.mjs.
+import { tests } from './kit.mjs';
+
+const DIAL = '<div data-ui="dial"><input type="range" value="20" aria-label="Volume"></div>';
+const COPY = '<button type="button" data-ui="copy" data-text="x" data-done="Copied"><span>Copy</span></button>';
+const UI = "import('/wingbeat/ui/ui.js')";
+const own = "document.querySelectorAll('.wing-own').length";
+tests({
+    async 'boxes added later, copied with innerHTML and taken away'(t) {
+        await t.open(DIAL); await t.ready();
+        await t.run(`(document.body.insertAdjacentHTML('beforeend',${JSON.stringify(`<section>${DIAL}</section>`)}),1)`);
+        await t.until('the second dial', `${own}===2&&document.querySelectorAll('svg.is-motion').length===2`);
+        await t.run("(()=>{const copy=document.createElement('section');copy.innerHTML=document.querySelector('section').innerHTML;document.body.append(copy)})()");
+        await t.until('the copy', "document.querySelectorAll('svg.is-motion').length===3");
+        if (await t.run(own) !== 3) t.fail(`${await t.run(own)} pictures in 3 boxes`);
+        await t.run("(window.box=document.querySelector('section [data-ui]'),box.parentNode.remove(),1)");
+        await t.until('the box taken away to be as the author wrote it', "!box.querySelector('.wing-own')&&!box.classList.contains('is-ui')");
+        await t.run("(document.body.append(box),1)");
+        await t.until('it to work again', "box.querySelector('svg.is-motion')");
+    },
+    async 'mount() makes a box again, update() shows what a script has set'(t) {
+        await t.open(DIAL); await t.ready();
+        await t.run(`(window.box=document.querySelector('[data-ui]'),${UI}.then(({mount})=>Promise.all([mount(box),mount(box,{})])).then(all=>{window.given=all.map(it=>typeof it?.update)}))`);
+        await t.ready();
+        if (`${await t.run('given')}` !== 'undefined,function' || await t.run(own) !== 1) t.fail(`two calls gave ${await t.run('given')}, ${await t.run(own)} pictures`);
+        const before = await t.shot('', { of: '.wing-own' });
+        await t.run(`(box.querySelector('input').value=90,${UI}.then(({update})=>update(box)))`); await t.sleep(700);
+        if ((await t.shot('', { of: '.wing-own' })).differs(before) < 300) t.fail('update() changed nothing');
+    },
+    async 'an unknown name is one warning, and the rest of the page works'(t) {
+        await t.open(`<div data-ui="dail">x</div>${DIAL}`, { wait: false }); await t.ready();
+        await t.run("(document.body.append(document.createElement('p')),1)"); await t.sleep(100);
+        const lines = t.logs();
+        if (lines.length !== 1 || !/unknown data-ui="dail" \(known: copy, dial/.test(lines[0])) t.fail(`the console: ${lines}`);
+    },
+    async 'without the file of the engine the native control works on'(t) {
+        await t.open(DIAL, { engine: false }); await t.sleep(500);
+        const lines = t.logs();
+        if (lines.length !== 1 || !lines[0].includes('wingbeat ui:')) t.fail(`the console: ${lines}`);
+        await t.click(t.at('input', .8));
+        if (await t.run("document.querySelector('input').value") < 60) t.fail('the slider does not move');
+        t.b.logs.length = 0;
+    },
+    async 'colours: once for several changes, and only when they really differ'(t) {
+        await t.open(DIAL); await t.ready();
+        await t.run("(window.made=0,(function watch(){const c=document.querySelector('canvas');if(c!==window.last){made++;window.last=c}requestAnimationFrame(watch)})(),1)");
+        const seen = async () => { await t.sleep(400); return t.painted(); };
+        const from = await seen();
+        await t.run("(document.documentElement.classList.add('scrolled'),document.body.dataset.menu='open',1)");
+        if (await seen() !== from) t.fail('an attribute that changes no colour rebuilt the scene');
+        await t.run("(document.documentElement.style.setProperty('--ui-accent','#00f'),document.body.className='x',1)");
+        await t.until('the new accent', async () => (await t.shot('', { of: '.wing-own' })).count((r, g, b) => b > 200 && r < 60 && g < 60) > 50);
+    },
+    async 'one announcement of several fast clicks, inside the open modal dialog'(t) {
+        const clip = "<script>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}})</script>";
+        await t.open(`${COPY}<dialog>${COPY.replace('Copied', 'Copied in the dialog')}</dialog>`, { head: clip });
+        for (let i = 0; i < 4; i += 1) { await t.click('[data-ui]'); await t.sleep(40); }
+        await t.sleep(500);
+        await t.run("(document.querySelector('dialog').showModal(),1)");
+        await t.click('dialog [data-ui]'); await t.sleep(500);
+        if (`${await t.run('said')}` !== 'Copied,Copied in the dialog') t.fail(`said: ${await t.run('said')}`);
+        if (await t.run("[...document.querySelectorAll('[role=status]')].map(e=>e.parentNode.localName).join()") !== 'dialog') t.fail('the region is not in the dialog');
+    },
+});

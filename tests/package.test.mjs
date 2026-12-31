@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 const list = (dir, end) => readdirSync(new URL(dir, root)).filter(f => f.endsWith(end)).map(f => `${dir}${f}`);
 const DOCS = ['README.md', 'README.pl.md', 'CONTRIBUTING.md', 'CHANGELOG.md', ...list('docs/', '.md')];
-const PAGES = list('examples/', '.html');
+const PAGES = [...list('examples/', '.html'), ...list('examples/ui/', '.html')];
 const pack = JSON.parse(read('package.json'));
 
 for (const [name, script] of [['dist is built from src', 'build'], ['the numbers in the README and the docs come from dist', 'numbers']]) test(name, () => {
@@ -17,7 +18,7 @@ for (const [name, script] of [['dist is built from src', 'build'], ['the numbers
 });
 
 test('everything package.json points to exists, and nothing has to be installed', () => {
-    const paths = [pack.main, ...Object.values(pack.exports), ...pack.files].filter(p => !p.includes('*'));
+    const paths = [pack.main, ...Object.values(pack.exports).flatMap(to => (typeof to === 'string' ? to : Object.values(to))), ...pack.files].filter(p => !p.includes('*'));
     for (const path of paths) assert.ok(existsSync(new URL(path, root)), path);
     assert.equal(pack.dependencies ?? pack.devDependencies ?? pack.peerDependencies, undefined);
     assert.match(read('dist/wingbeat.js'), new RegExp(`Wingbeat ${pack.version.replaceAll('.', '\\.')} \\| MIT License`));
@@ -74,4 +75,51 @@ test('links in the documentation and in the examples lead somewhere', () => {
 test('documentation and examples hold no scripts that do not parse', () => {
     for (const file of DOCS) for (const [, code] of read(file).matchAll(/^```js\n([^]*?)^```$/gm)) execFileSync(process.execPath, ['--input-type=module', '--check'], { input: code, stdio: 'pipe' });
     for (const file of PAGES) for (const [, code] of read(file).matchAll(/<script type="module">([^]*?)<\/script>/g)) execFileSync(process.execPath, ['--input-type=module', '--check'], { input: code, stdio: 'pipe' });
+});
+
+// ---------- the add-on, src/ui ----------
+const ELEMENTS = [...read('src/ui/ui.js').matchAll(/^ {4}(\w+): \(\) => import\('\.\/(\w+)\.js'\),$/gm)];
+
+test('the add-on uses only the public file of the engine, and the engine does not know about it', () => {
+    for (const file of list('src/ui/', '.js')) for (const [, name] of read(file).replace(/^export const KERNEL = .*$/m, '').matchAll(/(?:from|import\(?)\s*'([^']+)'/g)) {
+        assert.ok(/^\.\/[\w-]+\.js$/.test(name) || name === '../wingbeat.js', `${file} imports ${name}`);
+    }
+    for (const file of list('src/', '.js')) assert.ok(!/\bui\//.test(read(file)), `${file} mentions ui/`);
+});
+
+test('every element has its script, its styles, its page and its test, and the guide names it', () => {
+    assert.deepEqual(ELEMENTS.map(([, name]) => name), ['copy', 'dial', 'heart', 'lens', 'pill', 'play', 'wave']);
+    for (const [, name, file] of ELEMENTS) {
+        assert.equal(file, name);
+        assert.match(read(`src/ui/${name}.js`), /^export default /m, `src/ui/${name}.js has no default export`);
+        for (const path of [`src/ui/${name}.css`, `examples/ui/${name}.html`, `tests/ui/${name}.test.mjs`]) assert.ok(existsSync(new URL(path, root)), path);
+        assert.ok(read('docs/ui.md').includes(`\`${name}\``), `docs/ui.md does not name ${name}`);
+        assert.ok(read('examples/ui/index.html').includes(`href="${name}.html"`), `examples/ui/index.html does not lead to ${name}`);
+    }
+    const functions = [read('src/ui/ui.js'), read('dist/ui/ui.d.ts')].map(code => [...code.matchAll(/^export (?:const|async function|function) (\w+)/gm)].map(([, name]) => name).sort());
+    assert.deepEqual(...functions, 'ui.d.ts describes other functions than ui.js has');
+});
+
+test('the custom properties in docs/ui.md are the ones in base.css', () => {
+    const [css, docs] = [read('src/ui/base.css'), read('docs/ui.md')];
+    const found = [...css.matchAll(/^ {4}(--ui-[\w-]+): (?:light-dark\((#\w+), (#\w+)\)|([^;]+));$/gm)];
+    assert.ok(found.length > 7);
+    for (const [, name, light, dark, value] of found) assert.ok(docs.includes(light ? `| \`${name}\` | \`${light}\` | \`${dark}\` |` : `| \`${name}\` | \`${value}\` |`), `${name} in docs/ui.md`);
+});
+
+test('the sizes stay within their budgets', () => {
+    const sizes = JSON.parse(read('docs/sizes.json')).files;
+    const gzip = (...names) => names.reduce((sum, name) => {
+        const code = readFileSync(new URL(`dist/${name}`, root));
+        return sum + (sizes[name]?.bytes === code.length ? sizes[name].gzip : gzipSync(code, { level: 9 }).length); // see tools/numbers.mjs: zlib differs a little between computers
+    }, 0);
+    const within = (what, size, most) => assert.ok(size <= most, `${what}: ${size} B gzip, at most ${most}`);
+    within('ui.js', gzip('ui/ui.js'), 2000);
+    within('ui.css', gzip('ui/ui.css'), 2500);
+    within('the lens', gzip('ui/lens.js', 'ui/lens-paint.js'), 8500);
+    for (const file of list('dist/ui/', '.js').map(path => path.slice(5))) if (!/\/(ui|lens|lens-paint)\.js$/.test(file)) within(file, gzip(file), 2400);
+    // The core is downloaded by every page. In 0.3.0 these four files had 68,145 B; both sockets of 0.4.0, data-lead and addEffect, get 1,000.
+    // Repairs of 0.3.0 are counted apart: whoever makes one adds its bytes here and says them in the commit.
+    const repairs = 0;
+    within('the core', gzip('motion.js', 'painter.js', 'pixels.js', 'wingbeat.js'), 68145 + 1000 + repairs);
 });

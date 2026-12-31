@@ -83,6 +83,21 @@ async function counters(send, on) {
     return { take, save };
 }
 
+/** Keys by their names in KeyboardEvent.key: the code of the key for Chrome and the sign that stands for it in WebDriver (Firefox). */
+const KEYS = {
+    Tab: [9, '\uE004'], Enter: [13, '\uE007', '\r'], Escape: [27, '\uE00C'], ' ': [32, ' ', ' '], PageUp: [33, '\uE00E'], PageDown: [34, '\uE00F'], End: [35, '\uE010'], Home: [36, '\uE011'],
+    ArrowLeft: [37, '\uE012'], ArrowUp: [38, '\uE013'], ArrowRight: [39, '\uE014'], ArrowDown: [40, '\uE015'],
+};
+/** A film out of screenshots, for browsers that do not hand over their frames: far fewer than were shown, a few to a dozen a second. */
+const shots = shot => async (work) => {
+    const [frames, times] = [[], []];
+    let going = true;
+    const done = work().finally(() => { going = false; });
+    while (going) { times.push(Date.now()); frames.push(await shot()); }
+    await done;
+    return Object.assign(frames, { times });
+};
+
 async function openWebkit(width, height, dpr) {
     const browser = await playwright().launch();
     const logs = [];
@@ -106,6 +121,10 @@ async function openWebkit(width, height, dpr) {
         go: to => page.goto(to),
         run: code => page.evaluate(`(async()=>(${code}))()`),
         shot: async () => (await page.screenshot()).toString('base64'),
+        film: work => shots(async () => (await page.screenshot()).toString('base64'))(work),
+        media: ({ dark = false, forced = false, calm = false }) => page.emulateMedia({ colorScheme: dark ? 'dark' : 'light', forcedColors: forced ? 'active' : 'none', reducedMotion: calm ? 'reduce' : 'no-preference' }),
+        pointer: async (type, x, y, finger = false) => { if (finger) throw new Error('a finger only in Chrome and Firefox'); await page.mouse.move(x, y); if (type !== 'move') await page.mouse[type](); },
+        key: name => page.keyboard.press(name === ' ' ? 'Space' : name),
     };
 }
 
@@ -137,6 +156,7 @@ export async function open(kind, { width = 1000, height = 700, dpr = 1, colour =
     const waiting = new Map();
     const logs = [];
     let frame = null;
+    let held = false; // a button of the mouse
     const on = {};
     ws.onmessage = ({ data }) => {
         const m = JSON.parse(data);
@@ -147,6 +167,7 @@ export async function open(kind, { width = 1000, height = 700, dpr = 1, colour =
         on[m.method]?.(m.params);
         if (m.method === 'log.entryAdded') logs.push(`${m.params.type === 'javascript' ? 'EXCEPTION ' : ''}${m.params.text}`);
     };
+    /** Commands of the browser: CDP in Chrome, WebDriver BiDi in Firefox. */
     const send = (method, params = {}, sessionId = undefined) => new Promise((ok, bad) => { id += 1; waiting.set(id, [ok, bad]); ws.send(JSON.stringify({ id, method, params, sessionId })); });
     let cover = null;
     const close = async () => {
@@ -162,7 +183,7 @@ export async function open(kind, { width = 1000, height = 700, dpr = 1, colour =
         const view = (w, h, d) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: d, mobile: false });
         await view(width, height, dpr);
         return {
-            kind, logs, close, view,
+            kind, logs, close, view, send, pid: child.pid,
             before: (source) => send('Page.addScriptToEvaluateOnNewDocument', { source }),
             scripts: (on) => send('Emulation.setScriptExecutionDisabled', { value: !on }),
             /** What a screen reader will read. */
@@ -172,12 +193,25 @@ export async function open(kind, { width = 1000, height = 700, dpr = 1, colour =
             crash: () => send('Browser.crashGpuProcess'),
             /** All the frames the browser showed in the meantime. On a busy computer Chrome hands them over in a different order than it showed them. */
             film: async (work) => {
-                const frames = [];
+                const frames = []; // the result has their times too, in ms, as Date.now() gives them
                 frame = ({ data, sessionId, metadata }) => { frames.push([metadata.timestamp, data]); send('Page.screencastFrameAck', { sessionId }); };
                 await send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
                 await work();
                 await send('Page.stopScreencast');
-                return frames.sort(([a], [z]) => a - z).map(([, data]) => data);
+                frames.sort(([a], [z]) => a - z);
+                return Object.assign(frames.map(([, data]) => data), { times: frames.map(([at]) => at * 1000) });
+            },
+            /** What the page learns about the system. Every call sets all of it. */
+            media: ({ dark = false, forced = false, calm = false }) => send('Emulation.setEmulatedMedia', { features: [['prefers-color-scheme', dark ? 'dark' : 'light'], ['forced-colors', forced ? 'active' : 'none'], ['prefers-reduced-motion', calm ? 'reduce' : 'no-preference']].map(([name, value]) => ({ name, value })) }),
+            /** Real input, as if from a hand: type is down, move or up. */
+            pointer: (type, x, y, finger = false) => {
+                if (finger) return send('Input.dispatchTouchEvent', { type: { down: 'touchStart', move: 'touchMove', up: 'touchEnd' }[type], touchPoints: type === 'up' ? [] : [{ x, y }] });
+                if (type !== 'move') held = type === 'down';
+                return send('Input.dispatchMouseEvent', { type: { down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased' }[type], x, y, button: type === 'move' && !held ? 'none' : 'left', buttons: held ? 1 : 0, clickCount: type === 'move' ? 0 : 1 });
+            },
+            key: async (name) => {
+                const [windowsVirtualKeyCode, , text] = KEYS[name];
+                for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: name, code: name === ' ' ? 'Space' : name, windowsVirtualKeyCode, ...(type === 'keyDown' && text ? { text } : {}) });
             },
             go: async (to) => {
                 await cover?.take();
@@ -198,19 +232,23 @@ export async function open(kind, { width = 1000, height = 700, dpr = 1, colour =
     const { context } = (await send('browsingContext.getTree')).contexts[0];
     const view = (w, h, d) => send('browsingContext.setViewport', { context, viewport: { width: w, height: h }, devicePixelRatio: d });
     await view(width, height, dpr);
+    const act = (type, id, actions, parameters) => send('input.performActions', { context, actions: [{ type, id, actions, ...(parameters && { parameters }) }] });
+    // Firefox sometimes deadlocks on a screenshot with a worker: it stands still for an even 10 s and returns an empty canvas. The next picture
+    // is fine.
+    const shot = async () => {
+        for (let i = 0; ; i += 1) {
+            const began = Date.now();
+            const { data } = await send('browsingContext.captureScreenshot', { context });
+            if (Date.now() - began < 9500 || i === 2) return data;
+        }
+    };
     return {
-        kind, logs, close, view,
+        kind, logs, close, view, send, pid: child.pid, shot,
+        film: shots(shot),
+        pointer: (type, x, y, finger = false) => act('pointer', finger ? 'finger' : 'mouse', [{ type: 'pointerMove', x: Math.round(x), y: Math.round(y) }, ...(type === 'move' ? [] : [{ type: type === 'down' ? 'pointerDown' : 'pointerUp', button: 0 }])], { pointerType: finger ? 'touch' : 'mouse' }),
+        key: name => act('key', 'keys', [{ type: 'keyDown', value: KEYS[name][1] }, { type: 'keyUp', value: KEYS[name][1] }]),
         before: (source) => send('script.addPreloadScript', { functionDeclaration: `()=>{${source}}` }),
         go: async (to) => { await send('browsingContext.navigate', { context, url: to, wait: 'complete' }); },
         run: async (code) => { const r = await send('script.evaluate', { expression: `(async()=>JSON.stringify(await (${code})))()`, target: { context }, awaitPromise: true }); if (r.type === 'exception') throw new Error(r.exceptionDetails.text); return r.result.value === undefined ? undefined : JSON.parse(r.result.value); },
-        // Firefox sometimes deadlocks on a screenshot with a worker: it stands still for an even 10 s and returns an empty canvas. The next picture
-        // is fine.
-        shot: async () => {
-            for (let i = 0; ; i += 1) {
-                const began = Date.now();
-                const { data } = await send('browsingContext.captureScreenshot', { context });
-                if (Date.now() - began < 9500 || i === 2) return data;
-            }
-        },
     };
 }
