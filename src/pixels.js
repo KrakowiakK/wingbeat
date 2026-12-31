@@ -515,10 +515,10 @@ export async function createPixels(data) {
             if (x0 < x1) put(r, (now.X + low >> 8) + x0, (now.X + high >> 8) + x1 + 1); else put(r, W, 0);
         };
         const corners = (m, { x, y, w, h } = free) => [apply(m, x, y), apply(m, x + w, y), apply(m, x + w, y + h), apply(m, x, y + h)];
-        /** Marks the tiles under a 16×16 cell of the bitmap in which more of the line has been drawn. */
+        /** Marks the tiles under a 16×16 cell of the bitmap in which more of the line has been drawn. Enlarged, it reaches half a pixel into its neighbours. */
         const patch = ([u, v]) => {
             const [kx, ky] = [p.w / p.sw, p.h / p.sh];
-            const q = corners(now.m, { x: p.x + (u - 1) * kx, y: p.y + (v - 1) * ky, w: 16 * kx, h: 16 * ky });
+            const q = corners(now.m, { x: p.x + (u - 1.5) * kx, y: p.y + (v - 1.5) * ky, w: 17 * kx, h: 17 * ky });
             const [xs, ys] = [q.map(c => c[0]), q.map(c => c[1])];
             fill(stage, [min(...xs) - 1, min(...ys) - 1, max(...xs) + 1, max(...ys) + 1]);
         };
@@ -526,7 +526,7 @@ export async function createPixels(data) {
         // frame that costs more than it gives, unless there is an effect below.
         const map = grain === undefined && !wave && p.broad && (!p.morph || stage.items.some(item => item.fx)) ? alloc(tiles) : 0;
         const cover = map && covering(map);
-        const shade = () => { if (now.alpha === 256) K.shadow(p.first, p.runs, p.bh, now.X, now.Y, map, cols, rows); };
+        const shade = () => { if (now.flat && now.alpha === 256) K.shadow(p.first, p.runs, p.bh, now.X, now.Y, map, cols, rows); };
         const slack = () => p.slack * ease;
         const bend = () => { // bends the wave on a bitmap of its own
             const { at, bw, bh, px, py } = free;

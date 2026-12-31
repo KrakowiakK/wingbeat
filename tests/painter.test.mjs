@@ -961,6 +961,23 @@ const TESTS = {
         const [solid, glass] = [await under(RED), await under([255, 0, 0, 128])];
         if (solid > .6 * glass) fail(`under a solid shape ${solid} tiles of the effect are painted, under a translucent one ${glass}`);
     },
+    async 'a changing shape in a turned or enlarged group: nothing under it freezes, and no seam stays behind'() {
+        // Above an effect, turned: such a shape covers nothing for certain.
+        const s = await show(scene(400, 300, hills, [{ fx: 'aurora', zone: [0, 0, 400, 300], every: 3 }, { x: 60, y: 60, w: 200, h: 160, fill: RED, node: 0, morph: { node: 0, line: null, rule: 'nonzero', forms: [box(80, 80, 240, 200), box(90, 90, 230, 190)], steps: [0, 1, 0] } }],
+            [node('keys', { every: 4, origin: [160, 140], keys: keys([0, { turn: 30 }], [.5, { turn: 30, form: 1 }], [1, { turn: 30 }]) })]));
+        for (let k = 0; k < 10; k += 1) { run(9); const lazy = s.px; same(lazy, s.exact(undefined), 24, 0, `turned, step ${k}`, 400); s.tell('seek', { time: false }); }
+        s.tell('drop');
+        // An edge that moves by a little less than a pixel of the bitmap, at the border of the fields in which the kernel says what has changed.
+        for (const turn of [0, 30]) for (let k = 0; k < 24; k += 1) {
+            const pose = { turn, s: 8, x: 90 + k % 7, y: 3 + k % 5 };
+            const z = await show(scene(512, 352, NIGHT, [{ x: 0, y: 0, w: 40, h: 30, fill: [255, 220, 0], node: 0, morph: { node: 0, line: null, rule: 'nonzero', forms: [box(4, 4, 14, 12), box(4, 4, 14 + k / 4, 12 + k / 5)], steps: [0, 1, 1] } }],
+                [node('keys', { every: 2, keys: keys([0, pose], [.03, { ...pose, form: 1 }], [1, { ...pose, form: 1 }]) })]));
+            run(12);
+            const lazy = z.px;
+            same(lazy, z.exact(undefined), 20, 0, `larger by ${k / 4}, turned by ${turn}`, 512);
+            z.tell('drop');
+        }
+    },
     async 'a changing shape on a plain canvas: the browser draws its outline with the paint of the piece'() {
         const log = [];
         const { getContext } = OffscreenCanvas.prototype;
