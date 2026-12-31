@@ -1,0 +1,12 @@
+:where([data-ui="copy"]) {
+    display: inline-flex;
+    align-items: center;
+    gap: .5em;
+    min-block-size: var(--ui-size);
+}
+
+[data-ui="copy"] > .wing-own {
+    order: -1;
+    flex: none;
+    inline-size: 1.25em;
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dial · Wingbeat UI</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="stylesheet" href="../../dist/ui/ui.css">
+    <link rel="stylesheet" href="stage.css">
+    <script type="module" src="../../dist/ui/ui.js"></script>
+</head>
+<body>
+<main>
+    <nav><a href="./">Wingbeat UI</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <h1>Dial</h1>
+    <p>A range that is turned like a knob. It keeps its keys, its focus and its place in a form.</p>
+    <div class="stage">
+        <div class="ground white">
+            <div data-ui="dial"><input type="range" min="0" max="100" value="68" aria-label="Volume"></div>
+            <small>White</small>
+        </div>
+        <div class="ground dark">
+            <div data-ui="dial"><input type="range" min="0" max="100" value="68" aria-label="Volume"></div>
+            <small>Dark</small>
+        </div>
+        <div class="ground tint">
+            <div data-ui="dial"><input type="range" min="0" max="100" value="68" aria-label="Volume"></div>
+            <small>A page with its own colours</small>
+        </div>
+        <div class="ground white" dir="rtl" lang="ar">
+            <div data-ui="dial"><input type="range" min="0" max="100" value="68" aria-label="مستوى الصوت"></div>
+            <small>Right to left</small>
+        </div>
+    </div>
+</main>
+</body>
+</html>

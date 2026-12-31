@@ -81,8 +81,17 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `snowflake.js` | 12,644 | 6,285 |
 | `style.js` | 1,260 | 550 |
 | `swarm.js` | 14,239 | 5,121 |
+| `ui/copy.js` | 718 | 481 |
+| `ui/dial.js` | 944 | 571 |
+| `ui/heart.js` | 46 | 61 |
+| `ui/icon.js` | 1,509 | 762 |
 | `ui/lens-paint.js` | 17,782 | 7,297 |
-| `ui/lens.js` | 656 | 431 |
+| `ui/lens.js` | 702 | 457 |
+| `ui/pill.js` | 46 | 61 |
+| `ui/play.js` | 46 | 61 |
+| `ui/ui.css` | 1,643 | 593 |
+| `ui/ui.js` | 3,450 | 1,603 |
+| `ui/wave.js` | 46 | 61 |
 | `water.js` | 7,967 | 3,455 |
 | `wingbeat.js` | 247 | 208 |
 

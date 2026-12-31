@@ -1,0 +1,45 @@
+/*
+ * What the elements share. The page loads dist/ui/ui.css from a <link> in its <head>: this file and then the file of every element. So sizes and
+ * places are there before the script, and nothing jumps when it comes.
+ * The defaults stand in :where(), which has no weight, so any rule of the page wins. They lie on the root and are inherited: a page may change them on
+ * :root, on a section or on one control. light-dark() follows the color-scheme of the place where it is used.
+ */
+:where(:root) {
+    --ui-ink: light-dark(#14191b, #e8ece9);
+    --ui-dim: light-dark(#4f5a5c, #9aa8ab);
+    --ui-line: light-dark(#7c8886, #66757b);
+    --ui-body: light-dark(#f8faf9, #172027);
+    --ui-accent: light-dark(#b32b15, #ff8a6b);
+    --ui-round: 14px;
+    --ui-size: 44px;
+    --ui-lift: 1;
+}
+
+/*
+ * A filled part and what lies on it are the ink and the body, unless the page says otherwise. They are put together on the box, not on the root,
+ * because there they would keep the ink of the root in a section that has its own. The elements use --wing-cap and --wing-on-cap.
+ */
+:where([data-ui]) {
+    --wing-cap: var(--ui-cap, var(--ui-ink));
+    --wing-on-cap: var(--ui-on-cap, var(--ui-body));
+    position: relative;
+}
+
+/* Our own nodes lie at the end of the box, and the pointer goes through them to the native control. */
+.wing-own {
+    pointer-events: none;
+}
+
+.wing-own > svg {
+    display: block;
+}
+
+/* The region with announcements: for screen readers only. */
+.wing-status {
+    position: fixed;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

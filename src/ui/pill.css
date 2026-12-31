@@ -1,0 +1,6 @@
+:where([data-ui="pill"]) {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    min-block-size: var(--ui-size);
+}

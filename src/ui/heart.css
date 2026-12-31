@@ -1,0 +1,6 @@
+:where([data-ui="heart"]) {
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: var(--ui-size);
+    min-block-size: var(--ui-size);
+}

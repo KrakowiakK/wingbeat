@@ -1,0 +1,84 @@
+:where(:root) {
+--ui-ink: light-dark(#14191b, #e8ece9);
+--ui-dim: light-dark(#4f5a5c, #9aa8ab);
+--ui-line: light-dark(#7c8886, #66757b);
+--ui-body: light-dark(#f8faf9, #172027);
+--ui-accent: light-dark(#b32b15, #ff8a6b);
+--ui-round: 14px;
+--ui-size: 44px;
+--ui-lift: 1;
+}
+:where([data-ui]) {
+--wing-cap: var(--ui-cap, var(--ui-ink));
+--wing-on-cap: var(--ui-on-cap, var(--ui-body));
+position: relative;
+}
+.wing-own {
+pointer-events: none;
+}
+.wing-own > svg {
+display: block;
+}
+.wing-status {
+position: fixed;
+inline-size: 1px;
+block-size: 1px;
+overflow: hidden;
+clip-path: inset(50%);
+white-space: nowrap;
+}
+:where([data-ui="copy"]) {
+display: inline-flex;
+align-items: center;
+gap: .5em;
+min-block-size: var(--ui-size);
+}
+[data-ui="copy"] > .wing-own {
+order: -1;
+flex: none;
+inline-size: 1.25em;
+}
+:where([data-ui="dial"]) {
+display: inline-grid;
+justify-items: center;
+align-content: end;
+inline-size: 10rem;
+block-size: 12.5rem;
+}
+[data-ui="dial"] > .wing-own {
+position: absolute;
+inset: 0 0 auto;
+aspect-ratio: 1;
+}
+:where([data-ui="heart"]) {
+display: inline-grid;
+place-items: center;
+min-inline-size: var(--ui-size);
+min-block-size: var(--ui-size);
+}
+:where([data-ui="lens"]) {
+display: block;
+margin: 0;
+}
+:where([data-ui="lens"]) > :is(img, svg) {
+display: block;
+inline-size: 100%;
+block-size: auto;
+}
+:where([data-ui="pill"]) {
+display: inline-flex;
+align-items: center;
+gap: .25rem;
+min-block-size: var(--ui-size);
+}
+:where([data-ui="play"]) {
+display: inline-grid;
+place-items: center;
+inline-size: var(--ui-size);
+block-size: var(--ui-size);
+}
+:where([data-ui="wave"]) {
+display: grid;
+align-items: center;
+block-size: 4rem;
+}

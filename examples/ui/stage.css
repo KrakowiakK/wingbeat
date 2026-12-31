@@ -1,0 +1,10 @@
+/* The grounds on which the pages of this folder show an element. The elements need none of it, only dist/ui/ui.css. */
+.stage { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; margin: 1rem 0 }
+.ground { display: grid; gap: .75rem; place-items: center; align-content: center; min-height: 13rem; padding: 2rem 1.25rem 1.25rem; border-radius: .75rem; color: var(--ui-ink); overflow: hidden }
+.ground > small { align-self: end; color: var(--ui-dim) }
+.white { color-scheme: light; background: #fff; box-shadow: inset 0 0 0 1px #0001 }
+.dark { color-scheme: dark; background: #0f1518; box-shadow: inset 0 0 0 1px #fff2 }
+/* A page with colours of its own: every property of the set can be changed in one place. */
+.tint { color-scheme: light; background: #f3d9b1; --ui-ink: #3b1d0f; --ui-dim: #6e4a35; --ui-line: #94694c; --ui-body: #fbeedb; --ui-accent: #1c5f58 }
+.many { display: flex; flex-wrap: wrap; gap: .5rem }
+.wide { grid-column: 1 / -1; place-items: stretch }

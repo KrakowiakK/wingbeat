@@ -1,0 +1,6 @@
+:where([data-ui="play"]) {
+    display: inline-grid;
+    place-items: center;
+    inline-size: var(--ui-size);
+    block-size: var(--ui-size);
+}

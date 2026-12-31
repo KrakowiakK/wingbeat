@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Waveform · Wingbeat UI</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="stylesheet" href="../../dist/ui/ui.css">
+    <link rel="stylesheet" href="stage.css">
+    <script type="module" src="../../dist/ui/ui.js"></script>
+</head>
+<body>
+<main>
+    <nav><a href="./">Wingbeat UI</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
+    <h1>Waveform</h1>
+    <p>A slider in the shape of a sound. Made with HTML and CSS, without the engine.</p>
+    <div class="stage">
+        <div class="ground white">
+            <div data-ui="wave" data-peaks="18 39 54 62 60 52 41 29 20 19 19 26 35 43 47 44 34 18 39 60 76 86 85 75 55 30 32 55 70 77 75 64 49 32 18 28 30 27 20 23 29 29 23 25 41 57 70 77 74 62 42 19 45 68 82 87 82 68 48 27 28 42 48 47 40 31 22 18 18 25 35 47"><input type="range" min="0" max="214" value="83" aria-label="Position in the song"></div>
+            <small>White</small>
+        </div>
+        <div class="ground dark">
+            <div data-ui="wave" data-peaks="18 39 54 62 60 52 41 29 20 19 19 26 35 43 47 44 34 18 39 60 76 86 85 75 55 30 32 55 70 77 75 64 49 32 18 28 30 27 20 23 29 29 23 25 41 57 70 77 74 62 42 19 45 68 82 87 82 68 48 27 28 42 48 47 40 31 22 18 18 25 35 47"><input type="range" min="0" max="214" value="83" aria-label="Position in the song"></div>
+            <small>Dark</small>
+        </div>
+        <div class="ground tint">
+            <div data-ui="wave" data-peaks="18 39 54 62 60 52 41 29 20 19 19 26 35 43 47 44 34 18 39 60 76 86 85 75 55 30 32 55 70 77 75 64 49 32 18 28 30 27 20 23 29 29 23 25 41 57 70 77 74 62 42 19 45 68 82 87 82 68 48 27 28 42 48 47 40 31 22 18 18 25 35 47"><input type="range" min="0" max="214" value="83" aria-label="Position in the song"></div>
+            <small>A page with its own colours</small>
+        </div>
+        <div class="ground white" dir="rtl" lang="ar">
+            <div data-ui="wave" data-peaks="18 39 54 62 60 52 41 29 20 19 19 26 35 43 47 44 34 18 39 60 76 86 85 75 55 30 32 55 70 77 75 64 49 32 18 28 30 27 20 23 29 29 23 25 41 57 70 77 74 62 42 19 45 68 82 87 82 68 48 27 28 42 48 47 40 31 22 18 18 25 35 47"><input type="range" min="0" max="214" value="83" aria-label="الموضع في الأغنية"></div>
+            <small>Right to left</small>
+        </div>
+    </div>
+</main>
+</body>
+</html>

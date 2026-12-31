@@ -1,0 +1,5 @@
+:where([data-ui="wave"]) {
+    display: grid;
+    align-items: center;
+    block-size: 4rem;
+}

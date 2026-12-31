@@ -13,10 +13,12 @@
   "exports": {
     ".": "./dist/wingbeat.js",
     "./motion.css": "./dist/motion.css",
+    "./ui": { "types": "./dist/ui/ui.d.ts", "default": "./dist/ui/ui.js" },
+    "./ui/*": "./dist/ui/*",
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },
-  "files": ["dist", "docs/guide.md", "docs/internals.md", "CHANGELOG.md"],
+  "files": ["dist", "docs/guide.md", "docs/internals.md", "docs/ui.md", "CHANGELOG.md"],
   "sideEffects": true,
   "scripts": {
     "build": "node tools/build.mjs",

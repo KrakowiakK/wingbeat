@@ -1,0 +1,13 @@
+:where([data-ui="dial"]) {
+    display: inline-grid;
+    justify-items: center;
+    align-content: end;
+    inline-size: 10rem;
+    block-size: 12.5rem;
+}
+
+[data-ui="dial"] > .wing-own {
+    position: absolute;
+    inset: 0 0 auto;
+    aspect-ratio: 1;
+}

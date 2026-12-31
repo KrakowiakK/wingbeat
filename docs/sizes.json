@@ -61,13 +61,49 @@
       "bytes": 14239,
       "gzip": 5121
     },
+    "ui/copy.js": {
+      "bytes": 718,
+      "gzip": 481
+    },
+    "ui/dial.js": {
+      "bytes": 944,
+      "gzip": 571
+    },
+    "ui/heart.js": {
+      "bytes": 46,
+      "gzip": 61
+    },
+    "ui/icon.js": {
+      "bytes": 1509,
+      "gzip": 762
+    },
     "ui/lens-paint.js": {
       "bytes": 17782,
       "gzip": 7297
     },
     "ui/lens.js": {
-      "bytes": 656,
-      "gzip": 431
+      "bytes": 702,
+      "gzip": 457
+    },
+    "ui/pill.js": {
+      "bytes": 46,
+      "gzip": 61
+    },
+    "ui/play.js": {
+      "bytes": 46,
+      "gzip": 61
+    },
+    "ui/ui.css": {
+      "bytes": 1643,
+      "gzip": 593
+    },
+    "ui/ui.js": {
+      "bytes": 3450,
+      "gzip": 1603
+    },
+    "ui/wave.js": {
+      "bytes": 46,
+      "gzip": 61
     },
     "water.js": {
       "bytes": 7967,
@@ -151,7 +187,7 @@
         "ui/lens.js",
         "ui/lens-paint.js"
       ],
-      "gzip": 77396
+      "gzip": 77422
     },
     {
       "name": "Everything",
