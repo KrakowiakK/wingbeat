@@ -141,7 +141,7 @@
     padding: 0;
 }
 
-[data-state="busy"] > .wing-icon > svg:not([data-motion]) > circle + path {
+[data-ui="copy"][data-state="busy"] svg:not([data-motion]) > circle + path {
     transform-origin: 50% 50%;
     animation: wing-turn .9s linear infinite;
 }
@@ -153,7 +153,7 @@
 }
 
 /* A mark that appears without a scene is drawn with one stroke. */
-.wing-icon [pathLength] {
+[data-ui="copy"] [pathLength] {
     stroke-dasharray: 1 2;
     animation: wing-draw .3s ease-out var(--wing-wait, 0s) backwards;
 }
