@@ -2390,6 +2390,22 @@ const TESTS = {
         await start(b, dark('<circle cx="60" cy="60" r="30" fill="#fd0"/>')); await load(b); await sleep(300);
         if (!b.logs.some(l => l.includes('nothing moves'))) fail(`a picture without motion: ${b.logs.join(' | ')}`);
     },
+    async 'seek and lead go straight to the painter, and the first picture shows as soon as the painter says it is on the screen'(b) {
+        await b.before("window.asked=0;{const ask=requestAnimationFrame;window.requestAnimationFrame=f=>{asked+=1;return ask(f)}}");
+        const icon = '<div style="position:relative"><svg data-motion viewBox="0 0 90 90" style="width:90px;height:90px"><rect y="40" width="10" height="10" fill="#fd0" data-lead="at" data-move="keys" data-keys="0 linear; 100 x:80"/></svg></div>';
+        await start(b, icon); await load(b); await staged(b); await sleep(400);
+        const same = await b.run(`(async()=>{
+            const svg=document.querySelector('svg'),was=asked; let read=0; const box=Element.prototype.getBoundingClientRect; Element.prototype.getBoundingClientRect=function(){read+=1;return box.call(this)};
+            for(let i=0;i<20;i+=1){api.lead(svg,{at:i/20},{time:0});api.seek(svg);await api.stats()}
+            await new Promise(r=>setTimeout(r,200)); Element.prototype.getBoundingClientRect=box; return [asked-was,read].join();})()`);
+        if (same !== '0,0') fail(`20 calls of seek on a finished scene took frames of the page and reads of the layout: ${same}`);
+        await expect(b, 'the last number', [76 + 5, 45, YELLOW]);
+        // How many frames of the page pass between the message of the painter and the swap. That nothing flashes then: the next test, on film.
+        await start(b, icon); await b.run("(document.addEventListener('motion:ready',()=>{window.at=asked}),1)");
+        const frames = await b.run(`(async()=>{const W=window.Worker;window.Worker=class extends W{set onmessage(f){super.onmessage=e=>{if(e.data.shown)window.first??=asked;f(e)}}};window.api=await import('/motion/motion.js');while(window.at===undefined)await new Promise(r=>setTimeout(r,20));return at-first})()`);
+        if (frames) fail(`the swap waited ${frames} frames of the page`);
+        quiet(b);
+    },
     async 'from the plain SVG to the scene without an empty frame'(b) {
         if (!b.film) return 'only in Chrome can we record the frames of the screen';
         const many = Array.from({ length: 24 }, (_, i) => `<g data-move="float" data-by="${10 + i}"><circle cx="${40 + i * 14}" cy="${60 + (i * 53) % 200}" r="${20 + i}" fill="hsl(${i * 15} 80% 60%)"/></g>`).join('');

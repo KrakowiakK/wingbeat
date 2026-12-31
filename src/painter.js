@@ -759,7 +759,17 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     const free = (s) => { s?.data?.sheet?.close?.(); s?.screen?.free(); s?.glue?.free(); };
     const extra = ({ veil, sw, sh }) => (veil ? veil.bytes + sw * sh * 8 : 0); // on a plain canvas: the map of moments and two copies of the bitmap, or the shape and its paint
     const weigh = ({ engine, sheet, pieces }) => (engine ? engine.size() : pieces.reduce((n, p) => n + extra(p), sheet.width * sheet.height * 4));
-    const ready = ({ id, data }) => shown(id, data.job, weigh(data));
+    /**
+     * The first picture of a build is painted. From a worker it reaches the screen by a separate route, usually a refresh later. Only the worker
+     * knows that it has left: the frames of the page say nothing about it, and on a slow computer an empty place showed after four of them. So the
+     * page hears about it after the second tick from here. Nobody sees a hidden page, and there are no ticks there. seek() paints it once more.
+     */
+    const ready = ({ id, data }) => {
+        if (data.told) return;
+        data.told = true;
+        const how = [id, data.job, weigh(data)];
+        if (away) shown(...how); else next(() => next(() => shown(...how)));
+    };
     /**
      * A browser keeps as many as five full images for a canvas, even when the scene is far off screen. Such a scene (bed) gives them back and leaves
      * a thumbnail: whoever jumps straight to it sees a blurred image for a frame or two instead of an empty space.

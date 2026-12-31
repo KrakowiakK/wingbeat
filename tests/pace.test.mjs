@@ -23,7 +23,9 @@ const webgl = (paint, gpu) => {
 const hire = (paint, calls = {}, dots = 1, gpu = 0) => new Promise((done) => {
     clock = 0;
     callback = null;
-    const p = createPainter({ ...calls, shown: () => done(p) });
+    // Nobody watches yet, so the painter does not wait with its answer for ticks that this clock has not begun.
+    const p = createPainter({ ...calls, shown: () => { p({ do: 'away', on: false }); done(p); } });
+    p({ do: 'away', on: true });
     const ctx = { setTransform() {}, drawImage() {}, clearRect: paint };
     const canvas = { width: 10, height: 10, addEventListener() {}, getContext: () => (gpu ? webgl(paint, gpu) : ctx) };
     p({ do: 'scene', id: 1, canvas, data: { glued: gpu > 0, sheet: { width: 9, height: 9, close() {} }, w: 10, h: 10, nodes: [spin], pieces: [{ node: 0, flip: -1, anchor: -1, wave: -1, x: 0, y: 0, w: 90, h: 90 }], view: IDENTITY, dots, scrolled: 0 } });

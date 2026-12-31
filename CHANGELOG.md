@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Small pictures (up to 50,000 page pixels, a square of 223) are as sharp as the screen up to density 3, so on a phone an icon no longer gets softer at the moment it starts to move. On weak hardware a small picture with text stays at density 2 when the others go down to 1.
+- A scene takes the place of the plain SVG about 30 ms sooner (a small icon, from `scan()`: 33 ms instead of 66), because the painter itself says when its first picture is on the screen.
+- `seek` goes straight to the painter. It no longer takes four frames of the page and a measurement of the layout with every call.
 - The engine is 1.0 kB larger to download (gzip).
 
 ### Fixed
@@ -20,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Text on a page that asks for thinner letters (`-webkit-font-smoothing: antialiased`) no longer becomes bolder in a scene.
 - A picture taken off the page (`remove()`) is let go by itself. Until now the engine held it until the next `scan()`. When the same element comes back, its scene starts again, also without a call, and a picture stopped with `seek` stands where it stood.
 - `stats()` said 0 MB for ordinary canvases (pictures without an opaque background). It counts them now, and the smallest ones too.
+- On a slow computer an empty place could show for a moment where a scene without a background took over from its SVG.
 - A `mask` limits the canvas as a `clip-path` does. Before that a long reel behind a small soft window took a canvas as long as the reel.
 - On a page written from right to left (`dir="rtl"`) moving text disappeared from the picture or landed in a wrong place.
 

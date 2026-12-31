@@ -2277,7 +2277,7 @@ class Scene {
     /** Only the SVG remains, still, until someone calls refresh(). */
     fail() { this.clear(); this.svg.classList.remove('is-waiting'); this.svg.classList.add('is-shown'); this.failed = true; }
 
-    /** The painter has drawn the first frame: only now do we hide the SVG, so nothing flashes. */
+    /** The first frame of the painter is on the screen: only now do we hide the SVG, so nothing flashes. */
     reveal(job, bytes) {
         const { canvas, svg } = this;
         if (!canvas || job < this.since) return; // a message about the previous canvas
@@ -2292,9 +2292,8 @@ class Scene {
             if (!this.ready) { this.ready = true; svg.dispatchEvent(new CustomEvent('motion:ready', { bubbles: true })); }
             if (this.near) this.slide(true);
         };
-        // A frame from a worker reaches the screen by a separate route, sometimes one refresh later than this message.
-        const show = () => { if (canvas === this.canvas && this.image) this.image.style.visibility = ''; };
-        if (document.hidden) { show(); swap(); } else requestAnimationFrame(() => requestAnimationFrame(() => { show(); requestAnimationFrame(() => requestAnimationFrame(swap)); }));
+        if (this.image) this.image.style.visibility = '';
+        if (document.hidden || !this.image) swap(); else requestAnimationFrame(() => requestAnimationFrame(swap)); // the browser unpacks a large image only when it is to be seen
     }
 
     /** Gives the memory back: a picture far from the screen waits to be built again. */
