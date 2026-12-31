@@ -46,10 +46,19 @@
     cursor: grabbing;
 }
 
-/* Two ranges, across and down, for the keys and for screen readers: the glass shows their focus. */
+/* With all its ranges switched off it only lies there, and a finger scrolls the page. */
+[data-ui="lens"]:has(> input:disabled):not(:has(> input:enabled)) > .wing-own > i {
+    pointer-events: none;
+}
+
+/* Two ranges, across and down, for the keys and for screen readers: the glass shows their focus. Without the glass nobody would see where it is. */
 [data-ui="lens"] > input[type="range"] {
     position: absolute;
     clip-path: inset(50%);
+}
+
+[data-ui="lens"]:is(:not(.is-ui), :has(> .is-plain)) > input[type="range"] {
+    visibility: hidden;
 }
 
 [data-ui="lens"]:has(> input:focus-visible) > .wing-own > i {
