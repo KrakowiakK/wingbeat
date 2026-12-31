@@ -3,12 +3,16 @@ import { tests } from './kit.mjs';
 
 const PEAKS = '18 39 54 62 60 52 41 29 20 19 19 26 35 43 47 44 34 18 39 60 76 86 85 75 55 30 32 55 70 77 75 64 49 32 18 28 30 27 20 23 29 29 23 25 41 57 70 77';
 const wave = (attrs = '', input = 'max="200" value="50"') => `<div data-ui="wave" data-peaks="${PEAKS}" ${attrs}><input type="range" ${input} aria-label="Position"></div>`;
-const SOUND = "<audio id=\"song\"></audio><script>{const n=8000*20,v=new DataView(new ArrayBuffer(44+n)),w=(at,text)=>{[...text].forEach((c,i)=>v.setUint8(at+i,c.charCodeAt(0)))};w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i+=1)v.setUint8(44+i,128+4*Math.sin(i/6));song.src=URL.createObjectURL(new Blob([v.buffer],{type:'audio/wav'}))}</script>";
+/** A quiet tone made in the page: its id and its seconds. Muted, because WebKit without a window sometimes stops for good when it uses the sound card. */
+const tone = (id, seconds) => `<audio id="${id}" muted></audio><script>{const n=8000*${seconds},v=new DataView(new ArrayBuffer(44+n)),w=(at,text)=>{[...text].forEach((c,i)=>v.setUint8(at+i,c.charCodeAt(0)))};w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i+=1)v.setUint8(44+i,128+4*Math.sin(i/6));${id}.src=URL.createObjectURL(new Blob([v.buffer],{type:'audio/wav'}))}</script>`;
+const SOUND = tone('song', 20);
 const CSS = '[data-ui]{width:412px}';
 /** The middle of the painted handle, and how wide the marks are, in px from the left edge of the box. */
 const HANDLE = "(()=>{const own=document.querySelector('.wing-own'),box=own.parentNode.getBoundingClientRect(),i=own.lastElementChild.getBoundingClientRect(),rtl=getComputedStyle(own).direction==='rtl';return (rtl?i.right:i.left)-box.left})()";
 const MARKS = "document.querySelector('path').getAttribute('d')";
 const value = "+document.querySelector('input').value";
+const said = "document.querySelector('input').getAttribute('aria-valuetext')";
+const update = (before = '') => `import('/wingbeat/ui/ui.js').then(ui=>{const box=document.querySelector('[data-ui]'),input=box.querySelector('input');${before};ui.update(box);return 1})`;
 const drawn = "+document.querySelector('.wing-own').style.getPropertyValue('--wing-at')";
 tests({
     async 'the painted handle stands on the thumb of the browser, in both directions'(t) {
@@ -75,6 +79,86 @@ tests({
         await t.run('(song.currentTime=5,1)'); await t.sleep(600);
         if (Math.abs(await t.run(drawn) - .25) > .01) t.fail(`a script sets the sound to 5 of 20, the picture shows ${await t.run(drawn)}`);
         if (await t.run("document.querySelector('input').getAttribute('aria-valuetext')") !== '5 seconds') t.fail('the text says something else');
+    },
+    async 'held, it is under the pointer whatever the sound says, and another pointer lets nothing go'(t) {
+        await t.open(`${SOUND}${wave('data-for="#song" data-format="time"', 'value="0"')}`, { css: CSS });
+        await t.until('the length of the sound', "document.querySelector('input').max==='20'");
+        await t.click([700, 500]);
+        await t.run('(song.currentTime=5,song.play(),1)'); await t.sleep(200);
+        await t.press([24 + 106, 50]); await t.move([24 + 306, 50]); await t.sleep(100);
+        const HELD = `[${value},Math.round(20*${drawn}),${said},document.querySelector('input').max]`;
+        const should = '15,15,15 seconds,20';
+        if (`${await t.run(HELD)}` !== should) t.fail(`dragged to three quarters: ${await t.run(HELD)}`);
+        // More of the file has come, and it is longer than it seemed.
+        await t.run("(Object.defineProperty(song,'duration',{value:40,configurable:true}),song.dispatchEvent(new Event('durationchange')),1)");
+        if (`${await t.run(HELD)}` !== should) t.fail(`another length while it is held: ${await t.run(HELD)}`);
+        await t.run("(dispatchEvent(new PointerEvent('pointerup',{pointerId:77})),dispatchEvent(new PointerEvent('pointercancel',{pointerId:78})),1)"); await t.sleep(700);
+        if (`${await t.run(HELD)}` !== should) t.fail(`another pointer went up: ${await t.run(HELD)}`);
+        await t.run(update()); await t.sleep(80);
+        if (`${await t.run(HELD)}` !== should) t.fail(`update() while it is held: ${await t.run(HELD)}`);
+        await t.lift([24 + 306, 50]); await t.sleep(400);
+        const [time, max, shown] = await t.run(`[song.currentTime,document.querySelector('input').max,40*${drawn}]`);
+        if (Math.abs(time - 15.4) > .4 || max !== '40' || Math.abs(shown - time) > .3) t.fail(`let go: the sound at ${time}, the picture at ${shown} of ${max}`);
+        await t.run('(song.pause(),1)');
+    },
+    async 'update(): another data-for, another sound under the same name; the old one is let go'(t) {
+        await t.open(`${tone('song', 20)}${tone('other', 8)}${wave('data-for="#song" data-format="time"', 'value="0"')}`, { css: CSS });
+        await t.until('the length of the sound', "document.querySelector('input').max==='20'&&other.duration===8");
+        await t.click([700, 500]);
+        await t.run('(song.currentTime=10,song.play(),other.currentTime=2,1)'); await t.sleep(300);
+        const ALL = `[document.querySelector('input').max,Math.round(${value}),${said},Math.round(100*${drawn})]`;
+        await t.run(update("box.dataset.for='#other'")); await t.sleep(700);
+        if (`${await t.run(ALL)}` !== '8,2,2 seconds,25') t.fail(`led to the other, which stands at 2 of 8: ${await t.run(ALL)}`);
+        await t.press([24 + 306, 50]); await t.lift([24 + 306, 50]); await t.sleep(200);
+        if (`${await t.run('[Math.round(other.currentTime),song.currentTime<12]')}` !== '6,true') t.fail(`a press at three quarters set them to ${await t.run('[other.currentTime,song.currentTime]')}`);
+        await t.run('(song.pause(),other.currentTime=1,1)'); await t.run(update("box.dataset.for='#song';song.currentTime=12")); await t.sleep(400);
+        if (`${await t.run(ALL)}` !== '20,12,12 seconds,60') t.fail(`and back to the first, at 12 of 20: ${await t.run(ALL)}`);
+        await t.run(update("box.dataset.for='#other'"));
+        await t.run('(window.old=other,old.replaceWith(Object.assign(old.cloneNode(),{muted:true})),1)');
+        await t.until('the new one', "document.querySelector('#other').duration===8"); await t.run(update()); await t.sleep(400);
+        if (`${await t.run(ALL)}` !== '8,0,0 seconds,0') t.fail(`another <audio> under the same name, at the beginning: ${await t.run(ALL)}`);
+        await t.run("(old.dispatchEvent(new Event('seeked')),document.querySelector('#other').play(),1)"); await t.sleep(1000);
+        if (!(await t.run(`8*${drawn}`) > .5)) t.fail('it does not go with the new one');
+        await t.run("(document.querySelector('#other').pause(),1)");
+        await t.run(update("box.dataset.for='#none'")); await t.sleep(80);
+        const lines = t.logs().filter(line => line.startsWith('wingbeat ui:'));
+        if (lines.length !== 1 || !lines[0].includes('#none')) t.fail(`the console: ${lines}`);
+        t.b.logs.length = 0;
+        await t.run(update("box.removeAttribute('data-for');input.value=4")); await t.sleep(50);
+        if (await t.run(drawn) !== .5) t.fail(`without data-for it shows its own value: ${await t.run(ALL)}`);
+    },
+    async 'what screen readers hear is never an old value'(t) {
+        await t.open(`${SOUND}${wave('data-for="#song" data-format="time"', 'value="0"')}<p tabindex="0">x</p>`, { css: CSS });
+        await t.until('the length of the sound', "document.querySelector('input').max==='20'");
+        await t.click([700, 500]);
+        // The text goes with the value, once a second; while somebody listens to the slider it does not talk into the song.
+        const SAME = `(()=>{const i=document.querySelector('input'),n=Math.floor(i.value);return i.getAttribute('aria-valuetext')===n+(n===1?' second':' seconds')?'':i.value+' '+i.getAttribute('aria-valuetext')})()`;
+        await t.run('(song.currentTime=3,song.play(),1)'); await t.sleep(2600);
+        if (await t.run(SAME) || await t.run(value) < 4) t.fail(`after 2.6 s: ${await t.run(SAME)}, ${await t.run(value)}`);
+        await t.run("(document.querySelector('input').focus(),window.spoken=0,new MutationObserver(list=>{spoken+=list.length}).observe(document.querySelector('input'),{attributeFilter:['aria-valuetext']}),1)"); await t.sleep(2300);
+        if (t.kind !== 'firefox' && await t.run('spoken')) t.fail(`${await t.run('spoken')} announcements while the slider has the focus`); // Firefox without a window has no focus
+        await t.run('(song.pause(),1)'); await t.sleep(200);
+        if (await t.run(SAME)) t.fail(`paused: ${await t.run(SAME)}`);
+        // Without a sound: a script sets the value; without data-format, and without the element, the text of ours is gone.
+        await t.open(wave('data-format="time"', 'max="200" value="5"'), { css: CSS });
+        await t.run(update('input.value=10'));
+        if (await t.run(said) !== '10 seconds') t.fail(`a script has set it to 10: ${await t.run(said)}`);
+        await t.run(update("box.removeAttribute('data-format')"));
+        if (await t.run(said) !== null) t.fail(`without data-format it still says ${await t.run(said)}`);
+        await t.run(update("box.dataset.format='time'"));
+        if (await t.run(said) !== '10 seconds') t.fail(`with data-format again it says ${await t.run(said)}`);
+        await t.run("(window.input=document.querySelector('input'),document.querySelector('[data-ui]').remove(),1)"); await t.sleep(80);
+        if (await t.run("input.getAttribute('aria-valuetext')") !== null) t.fail('its text stays behind without the element');
+    },
+    async 'an input guarded by a framework: the time of the sound is no change of a person, and every change of a person is heard'(t) {
+        // What React does: a setter on the element itself notes down what scripts write, and an event that brings nothing new is not passed on.
+        const GUARD = "<script>{const i=document.querySelector('input'),p=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');let known=i.value;Object.defineProperty(i,'value',{configurable:true,get(){return p.get.call(this)},set(v){known=''+v;p.set.call(this,v)}});window.noted=[];document.addEventListener('input',()=>{const now=p.get.call(i);if(now!==known){known=now;noted.push(+now)}})}</script>";
+        await t.open(`${SOUND}${wave('data-for="#song"', 'value="0" step="1"')}${GUARD}`, { css: CSS });
+        await t.until('the length of the sound', "document.querySelector('input').max==='20'");
+        await t.run('(song.currentTime=10,1)'); await t.sleep(300);
+        if (await t.run('noted.length')) t.fail(`it heard ${await t.run('noted')}, and nobody touched it`);
+        await t.press([24 + 6, 50]); await t.lift([24 + 6, 50]); await t.sleep(200);
+        if (`${await t.run('noted')}` !== '0') t.fail(`a press at the beginning, which is the value it knew first: heard ${await t.run('noted')}`);
     },
     async 'times in the language of the page'(t) {
         for (const [lang, text] of [['en', '1 minute, 23 seconds'], ['de', '1 Minute, 23 Sekunden'], ['fr', '1 minute 23 secondes']]) {

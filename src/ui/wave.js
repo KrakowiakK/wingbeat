@@ -8,6 +8,8 @@
  *   data-for      a selector of the <audio> or <video>: the wave goes with it, and what a person sets is where it goes on
  *   data-format   "time": screen readers hear "1 minute, 23 seconds" instead of 83, in the language of the page
  *
+ * While somebody holds the handle it is under the pointer, whatever the sound says in the meantime. After another data-for, or another <audio> under the
+ * same name, update() takes that sound and lets the old one go.
  * A narrower wave has fewer marks, not thinner ones. While a sound plays, the handle moves only when it has gone a third of a pixel, so a song of three
  * minutes takes a few paints a second, and nothing is laid out anew.
  */
@@ -21,23 +23,23 @@ const spoken = (seconds, lang) => {
 };
 
 /** The interface of an element is described at the top of ui.js. */
-export default (box, options, { signal, calm }) => {
+export default (box, options, { signal, calm, find }) => {
     const input = box.querySelector('input[type="range"]');
     if (!input) throw new Error('data-ui="wave" needs an <input type="range"> inside');
-    const { for: name, format } = box.dataset;
-    const sound = name ? document.querySelector(name) : null;
-    if (name && !sound?.play) throw new Error(`data-for="${name}" of a wave leads to no <audio> or <video>`);
     box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"><svg><path/></svg><svg><path/></svg><i></i></div>');
     const own = box.lastElementChild;
-    const on = (el, types, work) => { for (const type of types.split(' ')) el.addEventListener(type, work, { signal }); };
+    const on = (el, types, work, stop = signal) => { for (const type of types.split(' ')) el.addEventListener(type, work, { signal: stop }); };
+    let sound; // null without data-for
+    let deaf; // stops the listeners on the sound
     let [wide, tall] = [0, 0]; // the room for the marks, in px
     let at = 0; // where the handle is drawn, 0..1
-    let held = false; // somebody has the pointer on it
+    let held = null; // the pointer that somebody has on it
     let fresh = false; // and has not moved it yet
     let until = 0; // when the handle will have arrived
     let near = false;
     let wait = 0;
     let written = 0; // when the value was written while playing
+    let spelt = false; // aria-valuetext is ours
 
     const range = () => { const min = Number(input.min); return [min, (Number(input.max || 100) - min) || 1]; };
     /** A place far away is travelled to, wherever the change comes from. What somebody drags is under the pointer, also while it is still on its way. */
@@ -45,25 +47,57 @@ export default (box, options, { signal, calm }) => {
         const now = performance.now();
         const [min, all] = range();
         const to = Math.max(0, Math.min(1, (value - min) / all));
-        if ((fresh || !held) && Math.abs(to - at) * wide > 12) until = now + TRAVEL;
+        if ((fresh || held === null) && Math.abs(to - at) * wide > 12) until = now + TRAVEL;
         fresh = false;
         at = to;
         own.style.transitionDuration = `${calm() ? 0 : Math.max(0, until - now)}ms`;
         own.style.setProperty('--wing-at', at);
     };
-    const say = () => { if (format === 'time') input.setAttribute('aria-valuetext', spoken(input.valueAsNumber, box.closest('[lang]')?.lang || undefined)); };
-    const show = () => { if (!held) draw(input.valueAsNumber); };
-    /** The sound says where it is. The value is for forms and screen readers, and once a second is enough for them. */
+    const say = () => {
+        const time = box.dataset.format === 'time';
+        if (time) input.setAttribute('aria-valuetext', spoken(input.valueAsNumber, box.closest('[lang]')?.lang || undefined)); else if (spelt) input.removeAttribute('aria-valuetext');
+        spelt = time;
+    };
+    /**
+     * The sound says where it is. The value is for forms and screen readers, and once a second is enough for them; into a song that somebody listens to
+     * with the focus here they say nothing. It is written with the setter of the element, so that React knows this value and hears every other one.
+     */
     const hear = (now = Infinity) => {
         draw(sound.currentTime);
-        if (now - written > 1000) { written = performance.now(); input.value = sound.currentTime; }
+        if (now - written < 1000) return;
+        written = performance.now();
+        input.value = sound.currentTime;
+        if (now === Infinity || !input.matches(':focus')) say();
     };
     /** Follows the sound for as long as it plays: the next look comes when the handle has gone a third of a pixel. */
     const follow = () => {
         clearTimeout(wait);
-        if (!near || sound.paused || sound.ended) return;
+        if (!near || !sound || sound.paused || sound.ended) return;
         const speed = wide * sound.playbackRate / range()[1]; // px in a second
-        wait = setTimeout(() => requestAnimationFrame((now) => { if (signal.aborted) return; if (!held) hear(now); follow(); }), Math.min(500, 333 / Math.abs(speed) - 8));
+        const stop = deaf.signal;
+        wait = setTimeout(() => requestAnimationFrame((now) => { if (stop.aborted) return; if (held === null) hear(now); follow(); }), Math.min(500, 333 / Math.abs(speed) - 8));
+    };
+    /** Takes the sound that data-for leads to now. Gives whether there is another one than before. */
+    const tune = () => {
+        const { for: name } = box.dataset;
+        const next = name ? find(name) : null;
+        if (next === sound) return false;
+        deaf?.abort();
+        sound = next?.play ? next : null;
+        if (name && !sound) throw new Error(`data-for="${name}" of a wave leads to no <audio> or <video>`);
+        if (!sound) return false;
+        deaf = new AbortController();
+        on(sound, 'play playing pause ended ratechange seeked durationchange', () => { show(); }, deaf.signal);
+        return true;
+    };
+    /** What is true now: the sound says it, or the input, when nothing is known about the sound yet or when a script may have set the value (mine). */
+    const show = (mine) => {
+        if (held !== null) return; // it comes again when the pointer goes
+        const other = tune();
+        if (Number.isFinite(sound?.duration)) input.max = sound.duration;
+        if (other) input.value = sound.currentTime;
+        if (mine || !sound?.duration) { draw(input.valueAsNumber); say(); } else hear();
+        follow();
     };
 
     /** The marks: 2 px wide, 3 px apart, on whole pixels; each one as high as the loudest moment it stands for. */
@@ -86,26 +120,24 @@ export default (box, options, { signal, calm }) => {
     const size = new ResizeObserver(([{ contentRect: { width, height } }]) => { [wide, tall] = [width, height]; mark(); });
     size.observe(own.firstElementChild);
 
-    on(input, 'pointerdown', () => { held = fresh = true; });
-    on(window, 'pointerup pointercancel', () => { held = false; });
+    on(input, 'pointerdown', (e) => { if (e.isPrimary && !e.button) { held = e.pointerId; fresh = true; } });
+    on(window, 'pointerup pointercancel', (e) => {
+        if (e.pointerId !== held) return;
+        held = null;
+        setTimeout(show); // what has changed in the meantime; the change event, which sets the sound, comes before that
+    });
     on(input, 'input', () => {
         draw(input.valueAsNumber);
         say();
         if (sound?.videoWidth) sound.currentTime = input.value;
     });
-    on(input, 'focus', () => { if (sound && !held) hear(); say(); });
-    if (sound) {
-        const learn = () => { if (Number.isFinite(sound.duration)) input.max = sound.duration; hear(); follow(); };
-        on(input, 'change', () => { sound.currentTime = input.value; });
-        on(sound, 'play playing pause ended ratechange', () => { if (!held) hear(); follow(); });
-        on(sound, 'seeked', () => { if (!held) { hear(); say(); } });
-        on(sound, 'durationchange', learn);
-        if (sound.duration) learn(); else show();
-    } else show();
-    say();
+    on(input, 'change', () => { if (sound) sound.currentTime = input.value; });
+    on(input, 'focus', () => { show(); });
+    tune(); // on its own, because the first sound takes nothing from the value that the author has written
+    show();
     return {
-        update() { mark(); show(); },
-        release() { size.disconnect(); clearTimeout(wait); },
-        near(close) { near = close; if (sound) { if (close && !held && sound.duration) hear(); follow(); } },
+        update() { mark(); show(sound?.paused); },
+        release() { size.disconnect(); clearTimeout(wait); deaf?.abort(); if (spelt) input.removeAttribute('aria-valuetext'); },
+        near(close) { near = close; show(); },
     };
 };
