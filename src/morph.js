@@ -82,9 +82,9 @@ function around({ rows, mid, span }, [u, v]) {
     }
     return turns;
 }
-/** How many of ten places of p lie inside q. Two that are too far apart are not looked at: there may be a thousand of them. */
-const lies = (p, q) => (p === q || 4 * apart(p.mid, q.mid) > (p.size + q.size) ** 2 ? 0
-    : times(10, k => around(q, p.rows[floor((k + .5) / 10 * p.n * STOPS)])).filter(v => v).length);
+/** Which part of the places p.spots lies inside q. Two that are too far apart are not looked at: there may be a thousand of them. */
+const lies = (p, q) => (4 * apart(p.mid, q.mid) > (p.size + q.size) ** 2 ? 0
+    : p.spots.filter(spot => around(q, spot)).length / p.spots.length);
 /**
  * All outlines should run the same way round, otherwise a shape would turn inside out on its way. But with fill-rule nonzero the direction decides what is
  * a hole, so a subpath may only turn together with the largest one it lies on. hole: 1 no, 2 yes, false an open line, which goes with anything; free: may
@@ -92,10 +92,13 @@ const lies = (p, q) => (p === q || 4 * apart(p.mid, q.mid) > (p.size + q.size) *
  */
 function sort(parts, even) {
     const list = parts.filter(p => p.curves.length).map(measure);
+    // so many that a thin bar does not slip through between them where it crosses another one
+    const n = list.length > 50 ? 10 : 64;
+    for (const p of list) p.spots = times(n, k => seek(p.rows, 2, (k + .5) / n));
     return list.map((p) => {
-        const under = list.filter(q => lies(p, q) > (even ? 5 : 0));
-        const top = even ? p : under.reduce((a, b) => (abs(b.area) > abs(a.area) ? b : a), p);
-        return { ...(top.area < 0 ? turned(p) : p), free: even || !list[1], hole: p.closed && (even ? under.length % 2 : p.area * top.area < 0) + 1 };
+        const under = list.filter(q => p === q || lies(p, q) > (even ? .5 : 0));
+        const top = even ? p : under.reduce((a, b) => (abs(b.area) > abs(a.area) ? b : a)); // of two equal ones the first, so both choose the same
+        return { ...(top.area < 0 ? turned(p) : p), free: even || !list[1], hole: p.closed && (even ? under.length % 2 < 1 : p.area * top.area < 0) + 1 };
     });
 }
 /** Which subpath turns into which: pairs, without the first or the second when a subpath is left over. */
@@ -104,13 +107,12 @@ function couple(A, B) {
     const gap = (p, q, span) => sqrt(4 * apart(p.mid, q.mid) + apart(p.span, span));
     // Some of the longer list will be left over. What does it cost to shrink a subpath to the centre of the nearest one?
     const lone = B.map(q => A.reduce((least, p) => min(least, gap(q, p, [0, 0])), Infinity));
-    const most = max(...lone);
     const free = new Map(B.map((q, j) => [q, j]));
     const pairs = A.map((p, i) => {
         let [least, who] = [Infinity];
         for (const [q, j] of free) if (!(p.hole && q.hole && p.hole !== q.hole)) {
             // When places do not decide, the order does: of the three lines of a menu the outer ones make the cross.
-            const cost = gap(p, q, q.span) - lone[j] + most * (((i + .5) / A.length - (j + .5) / B.length) ** 2 + (p.closed === q.closed ? 0 : 1));
+            const cost = gap(p, q, q.span) - lone[j] + q.size * (((i + .5) / A.length - (j + .5) / B.length) ** 2 + (p.closed === q.closed ? 0 : 1));
             if (cost < least) [least, who] = [cost, q];
         }
         free.delete(who);
@@ -194,11 +196,12 @@ function chart(p) {
  * is the first.
  */
 function walk(p, q, n) {
-    if (!q.closed && q.free && reach(p, 0) * reach(q, 0) + reach(p, 1) * reach(q, 1) < 0) q = turned(q); // two open lines should run roughly the same way
-    if (p.closed === q.closed) {
-        const [f, g] = [p, q].map(chart);
+    const either = !q.closed && q.free ? [q, turned(q)] : [q]; // an open line may run the other way
+    if (p.closed === q.closed) for (const r of either) {
+        const [f, g] = [p, r].map(chart);
         if (f.side * g.side > 0) return [f, g, [[0, 0], [1, 1]]];
     }
+    if (reach(p, 0) * reach(q, 0) + reach(p, 1) * reach(q, 1) < 0) q = either.at(-1);
     let m = n; // so many steps have to be found; the others mirror them
     if (q.closed) {
         // First at an even pace: which step of q does the start of p go to? Where an outline opens there is no join, and near a corner that would be seen:
@@ -257,7 +260,7 @@ function pair(a, b, even) {
         return [p.closed && q.closed, 0, ...(swap ? [to, from] : [from, to])];
     });
     // A subpath left over appears or vanishes in its own centre, if the other shape covers it. If not, the centre goes with the outlines nearby: so a
-    // hole stays in the body instead of getting into another hole.
+    // hole stays in the body instead of getting into another hole. But never out of the frame of both shapes: beyond it there is no paint.
     const vanish = ({ curves, mid }, k, other) => {
         let [all, dx, dy] = [1e-99, 0, 0];
         const turns = other.reduce((sum, r) => sum + around(r, mid), 0);
@@ -268,7 +271,8 @@ function pair(a, b, even) {
             dx += pull * (there[i] - here[i]);
             dy += pull * (there[i + 1] - here[i + 1]);
         }
-        return curves.map((_, i) => mid[i % 2] + (i % 2 ? dy : dx) / all);
+        const to = [dx, dy].map((d, k) => { const [low, high] = [-.5, .5].map(s => [...A, ...B].map(p => p.mid[k] + s * p.span[k])); return max(min(...low), min(max(...high), mid[k] + d / all)); });
+        return curves.map((_, i) => to[i % 2]);
     };
     const rest = pairs.filter(([p, q]) => !p || !q);
     return [...both, ...rest.map(([p, q]) => (p ? [p.closed, -1, p.curves, vanish(p, 2, B)] : [q.closed, 1, vanish(q, 3, A), q.curves]))];

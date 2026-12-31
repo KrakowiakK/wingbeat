@@ -281,6 +281,11 @@ test('the points of a chart only go up and down, also under a filled one', () =>
             assert.ok(Math.abs(x - m.to[i]) < .02, `${m.from[i]} > ${m.to[i]}`);
         }
     }
+    // Also when one goes steeply up and the other steeply down
+    for (const [a, b] of [['M2 120L12 60L22 0', 'M2 0L9 40L15 80L22 120'], ['M2 0L22 300', 'M22 0L10 80L2 300']]) {
+        const m = match(shape(a), shape(b), 'evenodd');
+        for (let i = 0; i < m.from.length; i += 2) assert.ok(Math.abs(m.from[i] - m.to[i]) < .02, `${a}: ${m.from[i]} > ${m.to[i]}`);
+    }
 });
 
 test('a hole goes with a hole and stays in the body', () => {
@@ -300,6 +305,12 @@ test('a hole goes with a hole and stays in the body', () => {
             for (const hole of holes) assert.ok(hole.every(inside), `${a} > ${b}: a hole leaves the body at ${t}`);
         }
     }
+    // Two thin bars that run in opposite directions have a hole where they cross, and it stays there on the way
+    for (const wide of [2, 10]) {
+        const [a, b] = ['', 'L10 48'].map(more => shape(`M4 48${more}L90 48L90 ${48 + wide}L4 ${48 + wide}ZM48 90L${48 + wide} 90L${48 + wide} 4L48 4Z`));
+        const m = match(a, b, 'nonzero');
+        assert.ok(m.parts.length === 2 && [m.from, m.to].every(c => area(trace(part(c, m.parts[0]), 4)) * area(trace(part(c, m.parts[1]), 4)) < 0), `bars ${wide} wide: the crossing gets filled`);
+    }
     // A disc in the very place of the hole is still no partner for it: the hole closes and the disc grows
     const two = match(S.ring, shape(circle(12, 12, 5) + box(24, 2, 20, 20)));
     assert.deepEqual(two.parts.map(p => p.lone), [0, -1, 1]);
@@ -318,6 +329,10 @@ test('subpaths are paired by place, whatever their order', () => {
     const three = match(shape(circle(5, 12, 2.5)), S.dots);
     assert.deepEqual(three.parts.map(p => p.lone), [0, 1, 1]);
     assert.ok(three.from.every((v, i) => i % 2 || Math.abs(v - 5) < 2.51 || i >= three.parts[1].at * 8) && Math.abs(three.to[0] - 5) < 2.01);
+    // Also when something far larger lies beside them
+    const [one, two, bar] = [box(10, 10, 8, 8), box(20, 10, 8, 8), box(10, 30, 500, 30)];
+    const beside = match(shape(one + two + bar), shape(two + one + bar.replace('L510 30', 'L260 30L510 30')), 'evenodd');
+    for (const p of beside.parts.slice(0, 2)) assert.equal(part(beside.from, p)[0], part(beside.to, p)[0], 'two small ones change places');
     // Of the lines of a menu the outer ones make the cross
     const cross = match(S.menu, S.cross);
     assert.deepEqual(cross.parts.map(p => [p.lone, cross.from[p.at * 8 + 1]]), [[0, 6], [0, 18], [-1, 12]]);
@@ -326,6 +341,14 @@ test('subpaths are paired by place, whatever their order', () => {
         const m = match(shape(`M4 6L20 6M4 12L20 12${last}`), S.cross, 'evenodd');
         const [x, y] = part(m.to, m.parts.find(p => p.lone));
         assert.ok(Math.hypot(x - 12, y - 12) < .01, `${last}: ${x} ${y}`);
+    }
+});
+
+test('nothing goes outside the frame of both shapes, because there is no paint', () => {
+    for (const a of NAMES) for (const b of NAMES) {
+        const m = match(S[a], S[b]);
+        const [most, least] = [Math.max, Math.min].map(f => [0, 1].map(k => f(...[S[a], S[b]].flatMap(s => s.parts.flatMap(p => p.curves.filter((_, i) => i % 2 === k))))));
+        for (const list of [m.from, m.to]) assert.ok(list.every((v, i) => v < most[i % 2] + .001 && v > least[i % 2] - .001), `${a} > ${b}`);
     }
 });
 
