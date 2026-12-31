@@ -1074,11 +1074,11 @@ async function dissect(svg, effects, pen) {
         flush();
     }
     // Hidden states (display: none or visibility: hidden in the page's CSS) are visible while the picture is being cut: the browser measures only
-    // visible things. The same goes for things seen only in motion (sparks, a shock wave): data-move with style="display:none" written in.
-    // For every break they go back, because the browser may show a frame then.
+    // visible things. The same goes for things seen only in motion (sparks, a shock wave): style="display:none" written on an element with data-move
+    // or on what a speck is made of. For every break they go back, because the browser may show a frame then.
     const steps = walk(svg.children, [], IDENTITY, -1, -1, null);
     for (let done = false; !done; await pen.pause()) {
-        const states = [...svg.querySelectorAll('[data-when], [data-move][style*="display"], [data-move="frames"] > *')].map(el => [el, el.getAttribute('style'), el.dataset.when && getComputedStyle(el).opacity === '0']);
+        const states = [...svg.querySelectorAll('[data-when], [data-move][style*="display"], [data-move="particles"] > [style*="display"], [data-move="burst"] > [style*="display"], [data-move="frames"] > *')].map(el => [el, el.getAttribute('style'), el.dataset.when && getComputedStyle(el).opacity === '0']);
         for (const [el, , faded] of states) for (const [name, value] of [['display', 'inline'], ['visibility', 'visible'], ...(faded ? [['opacity', '1']] : [])]) el.style.setProperty(name, value, 'important');
         try { visibly(svg, () => { if (!svg.getClientRects().length) throw STALE; do ({ done } = steps.next()); while (!done && !pen.tired()); }); } finally { for (const [el, style] of states) restyle(el, style); }
     }
@@ -2040,7 +2040,7 @@ class Scene {
                 return { x: c[0], y: c[1], w: Math.max(1, c[2] - c[0]), h: Math.max(1, c[3] - c[1]) };
             };
             const measure = () => {
-                if (!pieces.length) throw new Error('nothing moves in the picture (no data-move)');
+                if (!pieces.length) throw new Error('nothing moves in the picture (no data-move, or it is hidden)');
                 area = clip(moving);
                 // The canvas covers only the area where something moves; the still image shows the rest of a huge background.
                 if (pixels && (area.w * area.h > .7 * full.w * full.h || css.borderRadius !== '0px')) area = full; // only the whole frame can be rounded

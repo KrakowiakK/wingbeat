@@ -251,7 +251,7 @@ The element only marks the area; its `fill` shows without JS. `#symbol` is a `<s
 | Without JS, in print, after an error | the picture exactly as in the file, so it should look good standing still; photos with `data-href` may be missing |
 | Before the engine builds the scene | the same SVG; off screen it is invisible, because a raw SVG makes scrolling stutter |
 | An entrance, `data-cue="view"` | nothing (the page background) instead of the whole picture until the engine starts, for 2.5 s at most. Whoever then jumps to a picture that is not built yet sees it finished, without the entrance |
-| Sparks and other things that exist only in motion | give them `style="display:none"`: the engine draws them anyway. On the elements themselves, because on an ordinary group above them it hides them for good |
+| Sparks and other things that exist only in motion | give them `style="display:none"`: the engine draws them anyway. Write it on the element with `data-move`, or in `particles` and `burst` on what lies directly in it. On an ordinary group above them, or deeper inside, it hides them for good |
 | `data-when` | all the states at once, so add a CSS rule that hides the ones that do not match |
 | `frames`; `data-narrow` | the first frame; the ordinary `viewBox` |
 | `prefers-reduced-motion` | the image stands at `data-still`, entrances are over, lines in `keys` and `scroll` are whole (hide a line that shows only for a moment with `alpha:0` outside that moment), `scroll` stands at `data-still-scroll` |

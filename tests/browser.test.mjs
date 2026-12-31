@@ -1902,6 +1902,24 @@ const TESTS = {
         }
         if (bad.length) fail(bad.join('; '));
     },
+    async 'sparks and specks seen only in motion: display:none on the group or on what is inside it, with both painters'(b) {
+        const hidden = 'style="display:none"';
+        const parts = (how = '') => `<use href="#dot" ${how}/><circle cx="215" cy="150" r="5" fill="#e00" ${how}/>`;
+        const particles = 'data-move="particles"', burst = 'data-move="burst" data-cue="b" data-from="40" data-every="6"';
+        for (const mode of ['', 'canvas']) {
+            const shoot = async (inner) => {
+                await start(b, dark(`<defs><circle id="dot" cx="200" cy="150" r="9" fill="#fd0"/></defs>${inner}${FLOAT}`).replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b);
+                await b.run("(api.play(document.querySelector('svg'),'b'),1)"); await sleep(400); // sparks are at another moment every time, so there it is enough that they are seen
+                await seek(b, 3); quiet(b);
+                return b.shot();
+            };
+            const [bare, want] = [await shoot(''), await shoot(`<g ${particles}>${parts()}</g>`)];
+            if ((await compare(b, bare, want)).far < .001) fail('nothing is drawn');
+            await near(b, want, await shoot(`<g ${particles} ${hidden}>${parts()}</g>`), 0, 0, `${mode || 'pixels'}, a hidden group`);
+            await near(b, want, await shoot(`<g ${particles}>${parts(hidden)}</g>`), 0, 0, `${mode || 'pixels'}, hidden parts`);
+            for (const inner of [`<g ${burst} ${hidden}>${parts()}</g>`, `<g ${burst}>${parts(hidden)}</g>`]) if ((await compare(b, bare, await shoot(inner))).far < .001) fail(`${mode || 'pixels'}: no sparks from ${inner}`);
+        }
+    },
     async 'opacity outside the range 0-1 (the back curve, too strong a glow) looks like full or none'(b) {
         // On a plain canvas an opacity of 1.1 left the one the previous element had. Effects compute opacity in their own way, so we compare them
         // with the same effect at opacity 1.

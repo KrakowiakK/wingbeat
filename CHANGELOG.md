@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - On an ordinary canvas an invisible element with `data-draw` no longer changes its bitmap.
 - The engine is 1.4 kB larger to download (gzip). The two new features come in files of their own, only with pictures that use them.
 
+### Fixed
+
+- `style="display:none"` on what lies directly in a `particles` or `burst` group works as on the group itself. Until now nothing was drawn, and the console did not say why.
+
 ## [0.2.0] - 2026-12-31
 
 ### Added
