@@ -2,7 +2,7 @@
 
 **Smooth SVG animation without a graphics card.** You draw a plain SVG and add `data-motion` and `data-move`. The engine cuts the drawing into bitmaps, a worker blends pixel tiles with a WebAssembly SIMD kernel, and only the parts that changed go to the screen. No dependencies, no build step.
 
-[Website and live demos](https://wingbeat.krakowiak.eu) · [Guide](docs/guide.md) · [How it works](docs/internals.md) · [Examples](examples/) · [Polski](README.pl.md)
+[Website and live demos](https://wingbeat.krakowiak.eu) · [Guide](docs/guide.md) · [Wingbeat UI](docs/ui.md) · [How it works](docs/internals.md) · [Examples](examples/) · [Polski](README.pl.md)
 
 ![A boat with a waving flag on a moonlit sea: one of the examples](docs/preview.png)
 
@@ -38,10 +38,29 @@ When something moves in an SVG, the browser draws that area again in every frame
 - **Your own keyframes** in a loop, on a signal, or led by scrolling: `data-keys="0 y:40 alpha:0 back; 100"`.
 - **Lines that draw themselves**, texts that enter letter by letter, entrances when a picture comes on screen, states.
 - **Shapes that turn into one another:** `shape:#star` in a keyframe, whatever commands the two outlines are made of.
+- **Motion led by a number** from your script: `data-lead="volume"` and `lead(svg, { volume: .4 })`, at once under a finger or softly. For sliders, gauges and counters.
+- **A glass lens** that bends the picture under it, also what moves there. An add-on in a file of its own.
 - **Special effects**, all on the CPU: a mesh gradient, water with reflections, northern lights, fog, a rotating globe, a swarm of points, a fluid stirred by the cursor, a lit relief, a snowflake that grows cell by cell.
-- **A small API:** `play`, `pause`, `seek`, `refresh`, `addMove` and a few more.
+- **A small API:** `play`, `pause`, `seek`, `lead`, `refresh`, `addMove` and a few more.
 
 The [guide](docs/guide.md) describes every attribute and function, with recipes to paste.
+
+## Wingbeat UI
+
+Seven ready-made controls for a page: a Copy button, a dial, a lens over a photo, a heart, a row of links with a marker that travels, a play button and a slider in the shape of a sound.
+
+```html
+<link rel="stylesheet" href="/wingbeat/ui/ui.css">
+<script type="module" src="/wingbeat/ui/ui.js"></script>
+
+<button type="button" data-ui="copy" data-text="npm run build"><span>Copy command</span></button>
+```
+
+- **It is separate.** It lies in `dist/ui`, and a page that does not load it downloads nothing more. A page that does downloads the files of the elements it has, and the engine when one of them needs it: [how much](docs/ui.md#what-a-page-downloads).
+- **A real control stays underneath**, a `<button>`, an `<input>`, a link, with its value, its name, its focus, its keys and its events. In a form it works as it always did, and a screen reader meets the control and not our picture.
+- **Three of them do not use the engine.** We built the marker, the play button and the sound slider both ways and measured. Plain CSS needed less work or less memory, so that is what they are made of. A toggle is not in the set at all: seven lines of CSS do it, and [they are in the documentation](docs/ui.md#what-is-not-in-the-set).
+
+[All seven, with their attributes, events and limits](docs/ui.md). To see them move, run `npm run serve` and open [examples/ui](examples/ui/).
 
 ## Installation
 
@@ -74,12 +93,12 @@ Each effect is loaded only when a picture uses it.
 | … and `shape:` | 86.6 kB |
 | … and `water` | 73.7 kB |
 | … and `mesh` | 79.4 kB |
-| … and the `lens` | 78.0 kB |
+| … and the `lens` | 78.3 kB |
 | Everything | 124.4 kB |
 | Motions, when every picture has `data-motion="canvas"` | 51.4 kB |
 <!-- /numbers:size -->
 
-Measured on `dist` by `npm run numbers`, every file compressed separately with gzip at level 9. Comments are removed, names are not shortened.
+Measured on `dist` by `npm run numbers`, every file compressed separately with gzip at level 9. Comments are removed, names are not shortened. Wingbeat UI has [a table of its own](docs/ui.md#what-a-page-downloads).
 
 ## Benchmarks
 

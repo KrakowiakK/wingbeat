@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Wingbeat UI, an add-on with seven controls for a page: a Copy button, a dial, a lens over a photo, a heart, a row of links, tabs or radio buttons with a marker that travels, a play button and a slider in the shape of a sound. You write an ordinary `<button>`, `<input>` or `<nav>` and add `data-ui`. The control keeps its value, name, focus, keys and events, and without JavaScript the browser's own shows (only the Copy button hides). The elements follow light and dark, take their colours from `--ui-*`, and know reduced motion, forced colours and pages from right to left. The marker, the play button and the sound slider are made with CSS alone, because that measured cheaper than the engine. A page without the add-on downloads nothing more. Everything about it: `docs/ui.md`, the live pages: `examples/ui/`.
+- New names in `package.json`: `wingbeat/ui` (with types), `wingbeat/ui.css` and `wingbeat/ui/lens.js`.
 - `data-move="lens"`: a round, pill-shaped or rounded piece of clear or frosted glass that bends the picture under it, also what moves there. Any motion can carry it, also one led by a number, so by the cursor or a finger. It is an add-on, `ui/lens.js`; pages without it download nothing more. An example: `examples/lens.html`.
 - `addEffect()`: a special effect in a file of its own, with its own kernel, also registered after the engine has started.
 - `data-lead="name"` and `lead(svg, { name: .4 })`: a number set by a script leads a motion instead of time, at once under a finger or softly, stopped at its ends or going round with `loop`. For sliders, gauges, counters and progress.
