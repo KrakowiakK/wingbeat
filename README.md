@@ -86,7 +86,7 @@ Seven scenes, each built with every library's own tools, in Chrome 159 and Firef
 
 - **Where it wins.** Six scenes, two browsers and two screen densities make 24 comparisons. Wingbeat did the least work in 20 of them, and in 14 it was first in every one of the five rounds. The gap is widest when the whole picture slides (the next best needed 1.6 to 3.2 times as much) and when lines are drawn (1.6 to 2.3 times).
 - **Where it loses.** When almost nothing moves, CSS did about a quarter less work in Chrome. In the crowd in Chrome on a 1× screen PixiJS is a few per cent cheaper, the character in Firefox on a 2× screen is level with CSS. On a 1× screen the character is only 6% ahead of CSS. CSS and Lottie show the first moving frame sooner, CSS takes far less memory (Wingbeat needs the most of all in most scenes, up to 300 MB in Firefox on a 2× screen).
-- **Shape morph was added later.** Wingbeat can do it only since 0.3.0, so this scene was measured on another day, all its nine contestants together. Compare its rows only with each other. Wingbeat did the least work in all 4 comparisons, in every one of the five rounds; the cheapest of the others needed 2.2 to 3.4 times as much ([details](bench/README.md#the-scene-morph-measured-on-its-own)).
+- **Shape morph was added later.** Wingbeat can do it only since 0.3.0, so this scene was measured on another day, all its nine contestants together. Compare its rows only with each other. Wingbeat did the least work in all 4 comparisons, in every one of the five rounds; the cheapest of the others needed 2.1 to 3.3 times as much ([details](bench/README.md#the-scene-morph-measured-on-its-own)).
 
 <!-- numbers:benchmarks -->
 **Chrome, 1× screen**
