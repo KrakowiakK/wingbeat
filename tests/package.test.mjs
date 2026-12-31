@@ -120,6 +120,6 @@ test('the sizes stay within their budgets', () => {
     for (const file of list('dist/ui/', '.js').map(path => path.slice(5))) if (!/\/(ui|lens|lens-paint)\.js$/.test(file)) within(file, gzip(file), 2400);
     // The core is downloaded by every page. In 0.3.0 these four files had 68,145 B; both sockets of 0.4.0, data-lead and addEffect, get 1,000.
     // Repairs of 0.3.0 are counted apart: whoever makes one adds its bytes here and says them in the commit.
-    const repairs = 151; // the text: 29, the density of small pictures: 122
+    const repairs = 361; // the text: 29, the density of small pictures: 122, the region of a mask: 210
     within('the core', gzip('motion.js', 'painter.js', 'pixels.js', 'wingbeat.js'), 68145 + 1000 + repairs);
 });

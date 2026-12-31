@@ -2121,6 +2121,42 @@ const TESTS = {
         await near(b, plain, await b.shot(), .2, .002, 'crop');
         quiet(b);
     },
+    async 'mask: a small window in front of a long reel is a small canvas, and it cuts nothing that the browser shows'(b) {
+        const G = '<linearGradient id="fade" x2="0" y2="1"><stop stop-color="#000"/><stop offset=".3" stop-color="#fff"/><stop offset=".7" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>';
+        const reel = Array.from({ length: 12 }, (_, i) => `<circle cx="${95 + i % 3 * 5}" cy="${20 + i * 50}" r="24" fill="${i % 2 ? '#fc3' : '#4bf'}"/>`).join('');
+        const all = '<rect x="-900" y="-900" width="2400" height="2400" fill="#fff"/>', soft = '<rect x="60" y="200" width="80" height="90" fill="url(#fade)"/>';
+        // [what, the mask, how much of the 200×600 picture may be painted at most (one side of the motion: 200×600), the reel, on a group (or on the reel itself)]
+        const cases = [
+            ['its region in units of the picture', `<mask id="m" maskUnits="userSpaceOnUse" x="60" y="200" width="80" height="90">${all}</mask>`, 90 * 100],
+            ['its region in percent of the picture', `<mask id="m" maskUnits="userSpaceOnUse" x="30%" y="33.5%" width="40%" height="15%">${all}</mask>`, 90 * 100],
+            ['the default region: what the mask shows', `<mask id="m">${soft}</mask>`, 90 * 100],
+            ['a line in the mask is wider than its frame', '<mask id="m"><path d="M100 220v50" stroke="#fff" stroke-width="60"/></mask>', 190 * 180],
+            ['a blur in the mask reaches beyond its frame', '<filter id="b" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="9"/></filter><mask id="m"><circle cx="100" cy="250" r="30" fill="#fff" filter="url(#b)"/></mask>', 150 * 150],
+            ['the default region does not cut what comes from afar', `<mask id="m">${all}</mask>`, 200 * 600],
+            ['a region in parts of the group', `<mask id="m" x="0" y=".3" width="1" height=".2" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="#fff"/></mask>`, 160 * 200, 'mask="url(#m)"', x => x.replace('><g', '><path d="M0-60H200V660H0" fill="none"/><g')],
+            ['two masks', `<mask id="m">${soft}</mask><mask id="n" ><rect x="60" y="400" width="80" height="90" fill="#fff"/></mask>`, 200 * 600, 'style="mask:url(#m),url(#n)"'],
+            ['together with clip-path', `<clipPath id="c"><rect x="100" y="100" width="90" height="400"/></clipPath><mask id="m">${soft}</mask>`, 50 * 100, 'clip-path="url(#c)" mask="url(#m)"'],
+            ['a mask in a picture inside the picture', `<mask id="m" maskUnits="userSpaceOnUse">${all}</mask>`, 200 * 600, 'mask="url(#m)"', x => `<svg viewBox="0 0 200 1200" width="200" height="600" preserveAspectRatio="none">${x.replaceAll('cy="', 'cy="1').replaceAll('r="24"', 'r="20"')}</svg>`],
+            ['on an element that moves', `<mask id="m" x="0" y=".3" width="1" height=".2">${all}</mask>`, 90 * 200, null],
+        ];
+        const page = moved => `<div class="box" style="display:flex;width:2200px">${cases.map(([, mask, , how = 'mask="url(#m)"', around = x => x], i) => {
+            const shift = moved ? 'data-move="keys" data-every="9" data-keys="0 y:-20; 100 y:-20"' : 'transform="translate(0 -20)"';
+            const inner = how ? `<g ${how}><g ${shift}>${reel}</g></g>` : `<g ${shift} mask="url(#m)">${reel}</g>`;
+            return `<svg ${moved ? 'data-motion' : ''} viewBox="0 0 200 600" style="width:200px;height:600px;flex:none"><rect width="200" height="600" fill="#024"/>${`<defs>${G}${mask}</defs>${around(inner)}`.replace(/(id="|#)([mncb]|fade)(?=[")])/g, `$1$2${i}`)}</svg>`;
+        }).join('')}</div>`;
+        await b.view(2200, 600, 1);
+        await start(b, page(false)); const plain = await b.shot();
+        await start(b, page(true)); await load(b); await staged(b, cases.length); for (const i of cases.keys()) await seek(b, 3, i);
+        const areas = await b.run("[...document.querySelectorAll('canvas')].map(c=>c.getBoundingClientRect()).map(r=>[r.width,r.height])");
+        if (areas.length !== cases.length) fail(`${areas.length} canvases`);
+        const now = await b.shot();
+        if (process.env.SHOTS) { writeFileSync(`${process.env.SHOTS}/mask-a.png`, Buffer.from(plain, 'base64')); writeFileSync(`${process.env.SHOTS}/mask-b.png`, Buffer.from(now, 'base64')); }
+        const same = await b.run(`diff('${plain}','${now}',24,${JSON.stringify(cases.map((_, i) => [i * 200, 0, 200, 600]))})`);
+        // Firefox alone counts the percentages of the inner picture there, and has always shown it otherwise in a scene.
+        const wrong = cases.flatMap(([what, , most], i) => [...(areas[i][0] * areas[i][1] > most ? [`${what}: the canvas has ${areas[i].join('×')}`] : []), ...((same[i].mean > .3 || same[i].far > .003) && !(b.kind === 'firefox' && /inside/.test(what)) ? [`${what}: the look is different, ${same[i].mean.toFixed(2)}, ${(100 * same[i].far).toFixed(2)} %`] : [])]);
+        if (wrong.length) fail(wrong.join(' | '));
+        quiet(b);
+    },
     async 'motion led by scrolling'(b) {
         await start(b, `<div style="height:300px"></div>${dark('<g data-move="scroll" data-keys="0 linear; 100 x:200 turn:90"><rect x="50" y="130" width="60" height="40" fill="#4bf"/></g>')}<div style="height:2000px"></div>`);
         await load(b); await staged(b); await sleep(150);

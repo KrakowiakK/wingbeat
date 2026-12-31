@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - Text on a page that asks for thinner letters (`-webkit-font-smoothing: antialiased`) no longer becomes bolder in a scene.
+- A `mask` limits the canvas as a `clip-path` does. Before that a long reel behind a small soft window took a canvas as long as the reel.
 - On a page written from right to left (`dir="rtl"`) moving text disappeared from the picture or landed in a wrong place.
 
 ## [0.3.0] - 2026-12-31

@@ -493,16 +493,32 @@ const bbox = once((el) => {
 });
 const named = (svg, value) => { const id = value?.match(/url\(["']?#([^"')]+)/)?.[1]; return id && find(svg, `#${CSS.escape(id)}`); };
 const WIDE = [-Infinity, -Infinity, Infinity, Infinity];
-/** The rectangle outside which clip-path shows nothing, in the coordinates of m. */
-function hole(svg, m, css) {
-    const clip = named(svg, css.clipPath);
-    if (!clip?.children.length || clip.clipPathUnits.baseVal !== 1) return WIDE;
-    const probe = document.createElementNS(NS, 'g'); // Firefox measures only what is really in the picture
-    probe.append(...[...clip.children].map(c => c.cloneNode(true)));
-    svg.append(probe);
-    const q = probe.getBBox();
-    probe.remove();
-    return spread([q.x, q.y, q.x + q.width, q.y + q.height], mul(m, attrMatrix(clip) || IDENTITY));
+/**
+ * The rectangle outside which clip-path and mask show nothing, in the coordinates of m. A mask ends with its region and with what lies in it.
+ * b: the frame of the element. Without it (a group in which something moves) whatever is counted from the frame limits nothing.
+ */
+function hole(svg, m, css, b) {
+    let box = WIDE;
+    const mask = css.getPropertyValue('mask');
+    for (const el of [named(svg, css.clipPath), mask.includes(',') ? null : named(svg, mask)]) if (el?.children.length) { // a comma: many masks, and they add up
+        const { maskUnits } = el;
+        const parts = maskUnits ? [...el.querySelectorAll('*')].map(c => getComputedStyle(c)) : [];
+        if ((el.clipPathUnits || el.maskContentUnits).baseVal === 1 && parts.every(c => c.transform === 'none')) { // a transform may widen a line or a blur
+            const probe = document.createElementNS(NS, 'g'); // Firefox measures only what is really in the picture
+            probe.append(...[...el.children].map(c => c.cloneNode(true)));
+            svg.append(probe);
+            const q = probe.getBBox();
+            probe.remove();
+            const pad = Math.max(0, ...parts.map(c => overhang(c, svg) + 1));
+            box = overlap(box, spread([q.x - pad, q.y - pad, q.x + q.width + pad, q.y + q.height + pad], mul(m, attrMatrix(el) || IDENTITY)));
+        }
+        const user = maskUnits?.baseVal === 1;
+        if (user || maskUnits && b) {
+            const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => { const v = el[k].baseVal; return user || v.unitType !== 2 ? v.value : v.valueInSpecifiedUnits / 100; });
+            box = overlap(box, spread([x, y, x + w, y + h], user ? m : mul(m, [b.width, 0, 0, b.height, b.x, b.y])));
+        }
+    }
+    return box;
 }
 /** The element's frame in the coordinates of m. */
 const framed = (el, m = IDENTITY, b = bbox(el)) => spread([b.x, b.y, b.x + b.width, b.y + b.height], m);
@@ -937,7 +953,7 @@ async function dissect(svg, effects, pen) {
         if (!shaped && alpha === 1) return up;
         const own = inner || (cut && named(svg, css.clipPath)?.clipPathUnits.baseVal !== 1) || (soft && named(svg, mask)?.maskContentUnits.baseVal === 2);
         const white = shaped && own && framed(el);
-        const box = shaped ? overlap(hole(svg, m, css), inner ? spread(white, m) : WIDE) : WIDE;
+        const box = shaped ? overlap(hole(svg, m, css, white && bbox(el)), inner ? spread(white, m) : WIDE) : WIDE;
         const made = { el, m, up, alpha, shaped, white, box, span: EMPTY, soft: soft || !shaped || alpha < 1, skip: shaped ? FRAME : ['opacity'] };
         panes.push(made);
         return made;
@@ -958,7 +974,7 @@ async function dissect(svg, effects, pen) {
             const own = attrMatrix(el);
             const m = own ? mul(matrix, own) : matrix;
             if (side) sign = forge.dye(el, side, m, node, nodes[node], chain, pen);
-            box = join(box, overlap(side ? sign.box : sign ? spread(sign.box, m) : framed(el, m, b), hole(svg, m, pen.style(el))));
+            box = join(box, overlap(side ? sign.box : sign ? spread(sign.box, m) : framed(el, m, b), hole(svg, m, pen.style(el), b)));
             if (side) continue;
             const zoom = Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
             for (const e of [el, ...el.querySelectorAll('*')]) pad = Math.max(pad, (overhang(pen.style(e), svg) + (sign?.over || 0)) * zoom + 1);

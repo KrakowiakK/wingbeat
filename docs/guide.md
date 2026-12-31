@@ -282,7 +282,7 @@ The window stands still and something moves behind it:
 | `opacity=".5"` | opacity of the whole group at once, the parts do not show through one another |
 | `<svg x y width height viewBox>` inside the picture | a picture in a picture, clipped to its frame |
 
-A sharp window usually speeds a scene up, because nobody paints what cannot be seen. A soft one over a whole busy frame costs about 40% more. For a window in a room, draw the frame and the bars in the background and make the `clip-path` of the panes alone, because everything that lies above motion is pasted again in every frame.
+A window usually speeds a scene up, because nobody paints what cannot be seen: the canvas ends where the `clip-path` ends, or the region of the mask (its `x`, `y`, `width` and `height`) and what is drawn in it. So a long reel of digits behind a small window is cheap. A soft window over a whole busy frame costs about 40% more. For a window in a room, draw the frame and the bars in the background and make the `clip-path` of the panes alone, because everything that lies above motion is pasted again in every frame.
 
 `style="mix-blend-mode:plus-lighter"` adds light (a lamp, sparks) and is exact. `screen` (fog, smoke) and `multiply` (shadows) are exact for greys and approximate for colours. They cost as much as an ordinary element but need a full background. There are no other modes above motion.
 
