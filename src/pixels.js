@@ -29,8 +29,8 @@ const kernel = ({ KERNEL, LOOSE }) => {
     return WebAssembly.validate(loose) ? loose : strict;
 };
 const compiled = new Map();
-/** The kernel from the given file, compiled once. */
-export const compile = (file) => { if (!compiled.has(file.KERNEL)) compiled.set(file.KERNEL, WebAssembly.compile(kernel(file))); return compiled.get(file.KERNEL); };
+/** The kernel from the given file, compiled once; for a file with ALONE for every scene anew. */
+export const compile = (file) => { if (file.ALONE || !compiled.has(file.KERNEL)) compiled.set(file.KERNEL, WebAssembly.compile(kernel(file))); return compiled.get(file.KERNEL); };
 
 // We give large arrays back at once instead of waiting for the browser to clean up: at 5K that is hundreds of megabytes.
 const { min, max, abs, round, ceil, floor } = Math;

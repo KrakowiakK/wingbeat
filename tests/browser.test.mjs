@@ -1768,6 +1768,15 @@ const TESTS = {
             quiet(b);
         }
     },
+    async 'shape: many pictures at once, built again and again, do not kill the page'(b) {
+        // Three dots turn into a gear: enough work for the browser to compile the kernel a second time, better, while new pictures come. That is what killed WebKit.
+        const gear = 'M44 8h12l2 12 10 4 10-7 8 8-7 10 4 10 12 2v12l-12 2-4 10 7 10-8 8-10-7-10 4-2 12h-12l-2-12-10-4-10 7-8-8 7-10-4-10-12-2v-12l12-2 4-10-7-10 8-8 10 7 10-4zM50 36A14 14 0 1 0 50 36z';
+        const page = Array.from({ length: 9 }, (_, i) => `<div style="float:left;width:320px;height:228px"><svg data-motion viewBox="0 0 280 200" style="width:320px;height:228px"><rect width="280" height="200" fill="#0a1020"/><path id="gear${i}" d="${gear}" fill="none"/>
+            <path transform="translate(142 109)" d="${[20, 50, 80].map(x => `M${x} 40a10 10 0 1 1 0 .1z`).join('')}" fill="#fd0" stroke="#4bf" stroke-opacity=".4" stroke-width="12" stroke-linejoin="round" data-move="keys" data-every="1.1" data-keys="0 x:-2 y:19 turn:2 ease-in; 30 shape:#gear${i} back; 80 shape:#gear${i}; 100 turn:-156"/></svg></div>`).join('');
+        await start(b, page); await load(b); await staged(b, 9);
+        for (let i = 1; i < 16; i += 1) { await sleep(300); await b.run(`(${i % 4 ? '' : 'api.refresh(),'}api.stats().then(()=>1))`).catch(() => fail(`the page is dead after ${i} rounds`)); }
+        quiet(b);
+    },
     async 'shape: what does not work gives one warning, and the rest of the motion goes on'(b) {
         const step = 'data-move="keys" data-every="10" data-keys="0 linear; 100 x:100 shape:#to"';
         const box = (more = '') => `<rect x="40" y="40" width="60" height="60" fill="#fd0" ${more}/>`;
