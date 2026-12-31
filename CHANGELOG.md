@@ -19,7 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Small pictures (up to 50,000 page pixels, a square of 223) are as sharp as the screen up to density 3, so on a phone an icon no longer gets softer at the moment it starts to move. On weak hardware a small picture with text stays at density 2 when the others go down to 1.
 - A scene takes the place of the plain SVG about 30 ms sooner (a small icon, from `scan()`: 33 ms instead of 66), because the painter itself says when its first picture is on the screen.
 - `seek` goes straight to the painter. It no longer takes four frames of the page and a measurement of the layout with every call.
-- The engine is 1.8 kB larger to download (gzip).
+- The engine is 1.7 kB larger to download (gzip).
 
 ### Fixed
 

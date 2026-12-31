@@ -33,7 +33,7 @@ The SVG stays in the page, transparent, under the image. It keeps its place in t
 
 ## Memory
 
-A scene usually takes 9–21 bytes per pixel, and up to 30 when it has water, blending, large lines or, on an ordinary screen, many rotated parts. `data-draw` takes another 10 for each non-empty pixel of its element. A changing shape (`shape:`) takes 1–3 more for each pixel of the frame that holds all its outlines, 4 more still when it is not of one colour, and the largest one in a scene 4 on top of that. All finished scenes together may take 320 MB, more on a 5K screen, and 100 MB when the browser reports less than 8 GB of memory or, where it does not say, at most 4 processor cores. Above that, those furthest from the screen give their memory back and are built again on return. One scene may take 1 GB (`alloc` in `pixels.js`), more than a whole 8K screen needs: a larger one, usually a mistake in a number, gets an ordinary canvas and plain shapes instead of its effects. The canvas of a scene further than 0.6 of the window away also sleeps, as a thumbnail, but it falls asleep only after 2 s without scrolling, because doing it during a scroll would cost a frame.
+A scene usually takes 9–21 bytes per pixel, and up to 30 when it has water, blending, large lines or, on an ordinary screen, many rotated parts. `data-draw` takes another 10 for each non-empty pixel of its element. A changing shape (`shape:`) takes 1–3 more for each pixel of the frame that holds all its outlines, 4 more still when it is not of one colour, and the largest one in a scene 4 on top of that. All finished scenes together may take 320 MB, more on a 5K screen, and 100 MB when the browser reports less than 8 GB of memory or, where it does not say, at most 4 processor cores. Above that, those furthest from the screen give their memory back and are built again on return. One scene may take 1 GB (`alloc` in `pixels.js`), more than a whole 8K screen needs: a larger one, usually a mistake in a number, gets an ordinary canvas and plain shapes instead of its effects. A worker that has had no picture for five seconds goes, because one with nothing to paint does not clean up its memory; the next picture gets another. The canvas of a scene further than 0.6 of the window away also sleeps, as a thumbnail, but it falls asleep only after 2 s without scrolling, because doing it during a scroll would cost a frame.
 
 ## Quality levels
 
@@ -77,7 +77,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `morph.js` | 30,018 | 13,610 |
 | `motion.css` | 974 | 416 |
 | `motion.js` | 105,085 | 38,145 |
-| `painter.js` | 31,737 | 12,734 |
+| `painter.js` | 31,706 | 12,722 |
 | `pixels.js` | 47,247 | 18,808 |
 | `relief.js` | 11,943 | 5,453 |
 | `shape.js` | 5,697 | 2,736 |
