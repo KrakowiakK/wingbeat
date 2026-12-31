@@ -1061,7 +1061,7 @@ const TESTS = {
         }
     },
     async 'a repeated signal: a shape goes back through the ones on its way, and only between neighbours'() {
-        const spy = `data:text/javascript,${encodeURIComponent('export const seen = []; export const reshape = (px, w, h, { node }) => ({ node, bytes: 0, full: false, show: ({ form, part }) => { seen.push([form, part]); return []; } });')}`;
+        const spy = `data:text/javascript,${encodeURIComponent('export const seen = []; export const reshape = (px, w, h, { node }, place, kernel) => ({ node, bytes: 0, full: false, first: kernel?.alloc(h * 4 + 4), runs: 0, show: ({ form, part }) => { seen.push([form, part]); return []; } });')}`;
         const { seen } = await import(spy);
         for (const way of ['pixels', 'canvas']) {
             const steps = [0, 1, 1, 2];
