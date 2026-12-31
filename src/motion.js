@@ -565,12 +565,13 @@ function overhang(css, svg, el) {
 
 // The data-* attributes of every motion: numbers, and with an asterisk anything else. We warn about the rest, so add a new attribute here first.
 const KNOWS = {
+    __proto__: null, // an add-on may call its effect "constructor"
     float: 'by', sway: 'by', spin: 'by', pulse: 'by', glow: 'by', blink: 'by', orbit: 'rx ry fade angle behind*', path: 'along* turn* rest keys*', follow: 'by turn',
     keys: 'keys* draw*', cue: 'cue* keys* draw*', scroll: 'keys* draw*', burst: 'cue* count from by', particles: 'count by spread angle turn fall sway', wave: 'by waves shade pin* axis*', frames: '',
     aurora: 'by count colors*', fog: 'by colors* pin*', mesh: 'by steep shine colors*', water: 'by squash shine colors*', globe: 'map* angle sun*', swarm: 'by count shapes* colors* around*', fluid: 'by colors*',
     relief: 'by steep shine map* bump* colors*', snowflake: 'by kind* colors*',
 };
-const readers = {}; // the effects of add-ons: what reads their own attributes, see addEffect
+const readers = { __proto__: null }; // the effects of add-ons: what reads their own attributes, see addEffect
 const RIGID = /^(wave|particles|burst)$/; // their bitmap always has normal density: specks and rows of a wave are counted in its pixels
 const told = new WeakMap(); // element -> what we have already said about it, because a picture is sometimes cut several times
 /** An author's mistake: one warning, and the scene goes on. */
@@ -741,7 +742,7 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
     const { dataset } = el;
     const kind = dataset.move.trim();
     const effect = EFFECTS.includes(kind);
-    if (!custom[kind] && !Object.hasOwn(KNOWS, kind)) throw new Error(`unknown motion data-move="${kind}" (known: ${list([...Object.keys(KNOWS), ...Object.keys(custom)])})`);
+    if (!custom[kind] && !(kind in KNOWS)) throw new Error(`unknown motion data-move="${kind}" (known: ${list([...Object.keys(KNOWS), ...Object.keys(custom)])})`);
     const bad = (name, want, value = dataset[name]) => { throw new Error(value === undefined ? `data-move="${kind}" needs data-${name}: ${want}` : `data-${name}="${value}": expected ${want}`); };
     const number = (name) => {
         const v = dataset[name];
@@ -2473,7 +2474,7 @@ export const play = (svg, name, { back = false } = {}) => {
  */
 export const lead = (svg, to = {}, { time = .3 } = {}) => {
     if (!svg) return;
-    const all = {};
+    const all = { __proto__: null };
     for (const name in to) if (Number.isFinite(Number(to[name]))) all[name] = Number(to[name]); else hint(svg, `lead: "${name}" is not a number`);
     numbers.set(svg, { ...numbers.get(svg), ...all });
     const s = scenes.get(svg);
@@ -2603,7 +2604,7 @@ export const addMove = (name, make) => { custom[name] = make; };
  * It may also come when the pictures are already there: those that use it are built again.
  */
 export function addEffect(name, { file, knows = '', read }) {
-    if (files[name] || Object.hasOwn(KNOWS, name)) { if (files[name] !== file) console.warn(`wingbeat: addEffect("${name}"): this name is taken`); return; }
+    if (files[name] || name in KNOWS) { if (files[name] !== file) console.warn(`wingbeat: addEffect("${name}"): this name is taken`); return; }
     files[name] = file;
     KNOWS[name] = knows;
     readers[name] = read;

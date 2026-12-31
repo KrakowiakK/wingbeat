@@ -407,6 +407,17 @@ const TESTS = {
             const files = extras(names);
             if (files.join() !== want.join()) fail(`${names}: ${files} instead of ${want}`);
         }
+        engine.files.undefined = ['mine']; // an add-on with such a name is not a file for whatever has none
+        try { if (`${extras([undefined, 'undefined'])}` !== 'mine' || extras([undefined, '']).length) fail('a piece without an effect gets a file'); } finally { delete engine.files.undefined; }
+    },
+    async 'a signal may have a name that every object has'() {
+        for (const cue of ['constructor', '__proto__']) {
+            const s = await show(scene(100, 40, NIGHT, [{ x: 0, y: 10, w: 10, h: 10, fill: RED, node: 0 }], [node('cue', { cue, every: 1, keys: keys([0], [1, { x: 80 }]) })]));
+            run(20);
+            if (spot(s.px, 100, red).x !== 0) fail(`${cue}: the motion is over before its signal`);
+            s.tell('play', { name: cue }); run(80);
+            if (spot(s.px, 100, red).x !== 80) fail(`${cue}: the signal starts nothing`);
+        }
     },
     async 'shared memory: adding the other kernels does not change the image'() {
         const kinds = ['aurora', 'fog', 'mesh', 'water', 'globe', 'swarm', 'fluid', 'relief', 'snowflake'];

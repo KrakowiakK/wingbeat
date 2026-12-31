@@ -2683,6 +2683,18 @@ const TESTS = {
             if (b.logs.filter(l => l.includes('wingbeat:')).length !== 1) fail(`${what}: ${b.logs.join(' | ')}`);
         }
     },
+    async 'names that every object has are good names of effects and of numbers'(b) {
+        const file = "URL.createObjectURL(new Blob(['export const createEffects = () => { const f = () => []; return { constructor: f, toString: f, [\"__proto__\"]: f, undefined: f }; };'],{type:'text/javascript'}))";
+        for (const name of ['constructor', 'toString', '__proto__', 'undefined']) {
+            await start(b, ''); await load(b);
+            const inner = `${FLOAT}<rect data-move="${name}" x="200" y="100" width="100" height="100" fill="#e00"/><rect data-lead="${name}" data-move="keys" data-keys="0 linear; 100 x:300" y="250" width="40" height="40" fill="#0a5"/>`;
+            await b.run(`(api.addEffect(${JSON.stringify(name)},{file:${file}}),show(${JSON.stringify(dark(inner))}),api.lead(document.querySelector('svg'),{[${JSON.stringify(name)}]:.5},{time:0}),api.scan(),1)`); await staged(b); await sleep(300);
+            quiet(b);
+            if (await seek(b, 1) !== true) fail(`${name}: a plain canvas`);
+            // The effect paints nothing, so the place of its shape is empty.
+            await expect(b, name, [375, 225, NIGHT], [255, 405, GREEN], [30, 405, NIGHT]);
+        }
+    },
     async 'stats() counts ordinary canvases too, also the smallest'(b) {
         const icon = '<svg data-motion viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M4 13l5 5L20 6" fill="none" stroke="#123" stroke-width="2" data-move="float" data-by="2"/></svg>';
         const total = async (n) => { await start(b, `<div class="box">${icon.repeat(n)}</div>`); await load(b); await staged(b, n); return (await b.run('api.stats()')).megabytes; };

@@ -121,7 +121,7 @@ export const MOVES = {
     cue: keyed,
     scroll: (n) => { const at = keyed(n); return (to, look) => { const p = at(to); p.still = look.still; return p; }; },
 };
-export const PERIOD = { wave: 5, aurora: 6, fog: 6, mesh: 12, water: 5, globe: 40, swarm: 7, fluid: 6, relief: 9, snowflake: 16, float: 6, sway: 6, spin: 20, pulse: 2.6, glow: 3, blink: 5.4, orbit: 9, path: 14, follow: 1, particles: 6, burst: 1, cue: .6, frames: 1 };
+export const PERIOD = { __proto__: null, wave: 5, aurora: 6, fog: 6, mesh: 12, water: 5, globe: 40, swarm: 7, fluid: 6, relief: 9, snowflake: 16, float: 6, sway: 6, spin: 20, pulse: 2.6, glow: 3, blink: 5.4, orbit: 9, path: 14, follow: 1, particles: 6, burst: 1, cue: .6, frames: 1 };
 
 export const hash = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 /**
@@ -846,7 +846,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                 canvas.addEventListener?.('contextrestored', () => { if (scenes.get(id) === s) { wake(); doze(s, true); } });
             }
             aim(s, data.scrolled);
-            Object.assign(s, { state: data.state, cues: { ...data.cues }, bed: !!data.bed }); // at once: whatever comes while building is newer
+            Object.assign(s, { state: data.state, cues: { __proto__: null, ...data.cues }, bed: !!data.bed }); // at once: whatever comes while building is newer
             if (!data.past) steer(s, data.leads); // the numbers of a scene taken over are in past, and newer ones wait in the queue of the page with their times
             const job = s.job = (s.job || 0) + 1;
             const stale = () => scenes.get(id) !== s || s.job !== job;
@@ -1067,7 +1067,7 @@ const families = {
 export const EFFECTS = Object.keys(families);
 export const files = { __proto__: null, ...families, draw: 'draw', shape: 'morph' }; // data-draw, and shape: in data-keys; addEffect in motion.js adds more, with whole addresses. No prototype: data-move="constructor" has no file
 /** The files for what a picture uses: names of effects, draw and shape. Other names are left out. */
-export const extras = names => [...new Set(names.flatMap(name => files[name] || []))];
+export const extras = names => [...new Set(names.flatMap(name => name && files[name] || []))];
 
 // ---------- work in a worker ----------
 if (typeof document === 'undefined') {
