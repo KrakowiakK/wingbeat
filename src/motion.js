@@ -261,6 +261,19 @@ function hire(i) {
     if (rolling) one.tell({ do: 'roll', on: true });
     return greet(one.tell);
 }
+/**
+ * A worker left without a scene goes after a few seconds, because it would keep what the last ones used: with nothing to do it never collects its
+ * garbage. The next scene hires another.
+ */
+let idle = 0;
+const retire = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => {
+        const all = [...scenes.values()];
+        if (asked.size || all.some(s => s.making)) { retire(); return; } // somebody waits for an answer or is about to send a scene
+        crew.forEach((c, i) => { if (all.every(s => s.tell !== c?.tell)) { c?.fire(); crew[i] = null; } });
+    }, 5000);
+};
 /** Who packs the images that belong to no scene. */
 const clerk = () => (workerBroken ? mainPainter() : crew.find(Boolean)?.tell || hire(0));
 const painters = () => [...crew.map(c => c?.tell), local_].filter(Boolean);
@@ -2368,7 +2381,7 @@ class Scene {
         this.image?.remove();
         this.svg.classList.remove('is-motion');
         this.canvas = this.image = undefined;
-        if (!kept) this.tell = undefined;
+        if (!kept) { this.tell = undefined; retire(); }
         this.size = '';
         this.weight = 0;
     }

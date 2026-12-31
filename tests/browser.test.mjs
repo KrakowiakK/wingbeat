@@ -1501,6 +1501,28 @@ const TESTS = {
             quiet(b);
         }
     },
+    async 'a worker left without a picture goes after a few seconds, and the next picture gets another'(b) {
+        const [one, two] = ['#fd0', '#0a5'].map(fill => dark(`<circle data-move="spin" data-every="4" cx="200" cy="60" r="30" fill="${fill}"/>`));
+        await start(b, one + two);
+        await b.run('(()=>{window.crew=[];const W=Worker;window.Worker=class extends W{constructor(...a){super(...a);crew.push(1)}terminate(){crew[crew.indexOf(1)]=0;super.terminate()}}})()');
+        await load(b); await staged(b, 2);
+        const alive = () => b.run('crew.filter(Boolean).length');
+        const moves = async () => { const [a, c] = [await b.run('api.stats()'), (await sleep(300), await b.run('api.stats()'))]; if (!(c.drawn > a.drawn)) fail('the picture stands still'); return c.crew.length; };
+        const all = await alive();
+        await b.run("(document.querySelectorAll('.box')[1].remove(),1)");
+        await sleep(3000);
+        if (await alive() !== all) fail('it went at once');
+        await sleep(3500);
+        if (all > 1 && await alive() !== 1) fail(`${await alive()} of ${all} workers for one picture`);
+        if (await moves() !== 1) fail('stats() counts those that went');
+        await b.run("(document.querySelector('.box').remove(),1)");
+        await sleep(6500);
+        if (await alive()) fail('one is left on an empty page');
+        await b.run(`(show(${JSON.stringify(two)}),api.scan(),1)`); await staged(b);
+        await moves();
+        await expect(b, 'the new picture', [300, 90, GREEN]);
+        quiet(b);
+    },
     async 'the bitmap of the moving parts is only as wide as they are'(b) {
         await start(b, dark('<path data-move="float" d="M20 60H380V70H20Z" fill="#fd0"/><circle data-move="float" cx="200" cy="200" r="20" fill="#0a5"/>'));
         await b.run('(()=>{window.sheets=[];const make=createImageBitmap;window.createImageBitmap=async(...a)=>{const map=await make(...a);sheets.push([map.width,map.height]);return map}})()');
