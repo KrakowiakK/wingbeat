@@ -25,6 +25,7 @@ const whole = v => Number.isInteger(v) && v >= 0 && v <= 100;
 /** The interface of an element is described at the top of ui.js. */
 export default (box, options, { signal, engine, calm }) => {
     const control = box.querySelector('input, meter, progress');
+    if (!control) throw new Error('data-ui="dial" needs an <input>, a <meter> or a <progress>');
     const turns = control.matches('input'); // the others only show
     box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"></div>');
     const own = box.lastElementChild;

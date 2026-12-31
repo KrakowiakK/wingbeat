@@ -5,12 +5,13 @@
  *
  * THE INTERFACE OF AN ELEMENT, the same for every file beside this one:
  *
- *   export default (box, options, { signal, find, say, engine, calm, look }) => ({ update, release, near, colours, calm });
+ *   export default (box, options, { signal, find, warn, say, engine, calm, look }) => ({ update, release, near, colours, calm });
  *
  *   box         the author's element with data-ui; its native control is the box itself or lies in it
  *   options     what the page gave to mount(); {} when the box was found by itself
  *   signal      an AbortSignal for addEventListener: the listeners go away together with the element
  *   find(name)  what a selector in an attribute leads to: first where the box lies, then in the whole page; null when there is nothing
+ *   warn(why)   one warning in the console for this box, however often it is called; the page goes on
  *   say(text)   one announcement for screen readers, in the one role="status" of the page
  *   engine()    a promise of the engine (../wingbeat.js), downloaded once; an element made with CSS never asks for it
  *   calm()      whether nothing may move now: reduced motion, the stop button of the page, a computer that cannot keep up
@@ -27,8 +28,8 @@
  * its canvas right after the SVG, so the canvas lands in there too. This file takes that node away: before an element is made, because a box copied
  * with innerHTML may hold an old one, and after release(). A box whose element works has the class is-ui.
  * The element is made again when a patch or a framework has put another node in the place of ours or of the native control, or changed data-ui.
- * An error while an element is made is one warning in the console, and the native control works on without the picture. An error in these methods, also
- * in a promise they give, is one warning too.
+ * An error while an element is made is one warning in the console, and the native control works on without the picture. When something is put into such
+ * a box later, perhaps the control that was missing, it is tried again. An error in these methods, also in a promise they give, is one warning too.
  * Icons that are a plain SVG at rest and a scene only around the moment they move (copy, heart) share icon.js.
  */
 const FILES = { // whole addresses, so that bundlers, import maps and the tests see them
@@ -45,8 +46,9 @@ const ours = box => box.querySelectorAll(':scope > .wing-own');
 const root = document.documentElement;
 const files = {}; // name -> the promise of its file
 const live = new Map(); // box -> { name, stop, options, element, near, look, held }; without an element while its file is on the way
-/** What an element holds on to: our nodes, the native controls, the picture of a lens. The pill looks after its items, the radios too, itself. */
-const parts = box => [...box.querySelectorAll(':scope > .wing-own, :is(input:not([type="radio"]), meter, progress):not(.wing-own *)'), ...(box.dataset.ui === 'lens' ? [box.querySelector('img, svg')] : [])];
+const broken = new WeakSet(); // boxes whose element could not be made
+/** What an element holds on to: our nodes, the native controls, the picture of a lens. The pill looks after what lies in it, also other elements, itself. */
+const parts = (box, { ui } = box.dataset) => [...ours(box), ...(ui === 'pill' ? [] : box.querySelectorAll('input, meter, progress')), ...(ui === 'lens' ? [box.querySelector('img, svg')] : [])];
 
 const told = new WeakSet();
 /** Something is wrong with a box: one warning, and the page goes on. */
@@ -98,6 +100,7 @@ function tell(box, text) {
 async function make(box, options = {}) {
     release(box);
     if (box.isConnected && !document.contains(box)) { hint(box, 'this box stays as it is: it lies in a shadow root or another document'); return; }
+    broken.delete(box);
     const { ui: name } = box.dataset;
     const mine = { name, stop: new AbortController(), options };
     live.set(box, mine);
@@ -106,7 +109,7 @@ async function make(box, options = {}) {
         const { default: element } = await (files[name] ??= FILES[name]()); // Safari gives the second of two import() of one file before the file has run
         if (live.get(box) !== mine) return; // it has left the page, or was made again, while the file was on the way
         const find = selector => box.getRootNode().querySelector(selector) ?? document.querySelector(selector);
-        mine.element = element(box, options, { signal: mine.stop.signal, find, say: (text) => { tell(box, text); }, engine, calm, look });
+        mine.element = element(box, options, { signal: mine.stop.signal, find, warn: (why) => { hint(box, why); }, say: (text) => { tell(box, text); }, engine, calm, look });
         mine.look = look(box);
         mine.held = parts(box);
         box.classList.add('is-ui');
@@ -114,7 +117,7 @@ async function make(box, options = {}) {
         sight.observe(box);
     } catch (problem) {
         hint(box, problem);
-        if (live.get(box) === mine) release(box); // whatever it has done until then
+        if (live.get(box) === mine) { release(box); broken.add(box); } // whatever it has done until then
     }
     return mine.element && { update() { renew(box); } }; // not the element itself: the frame may make another one at any time
 }
@@ -189,7 +192,13 @@ const page = new MutationObserver((list) => {
         if (name === 'class') { if (live.get(target)?.element && !target.matches('.is-ui')) mend(target, () => { target.classList.add('is-ui'); }); }
         else if (name === 'open') opened.set(target, count += 1);
         else if (name && live.get(target)?.name !== target.dataset.ui) { release(target); search(target); }
-        for (const node of addedNodes) if (node.matches && document.contains(node)) search(node);
+        for (const node of addedNodes) if (node.matches && document.contains(node)) {
+            search(node);
+            // A control that comes later than its box, or comes back.
+            const home = node.parentElement?.closest('[data-ui]');
+            const it = live.get(home);
+            if (!node.closest('.wing-own') && (broken.has(home) || (it?.held && parts(home).some(part => !it.held.includes(part))))) mend(home, () => { make(home, it?.options); });
+        }
     }
 });
 function start() {
