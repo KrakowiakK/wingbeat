@@ -46,6 +46,12 @@ const apart = (a, b) => {
     return Math.round(most);
 };
 const open = async (t, html, how) => { await t.open(html, how); await t.ready(); await t.sleep(250); };
+/** The number that the page itself shows, put together from left to right: a text, or the digits of the plain drawing (they are read under a scene too, a second later). */
+const shown = t => t.run("[...document.querySelectorAll('.wing-own > svg:not([data-motion]) text')].filter(e=>e.textContent).sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(e=>e.textContent).join('')");
+const heard = t => t.run("document.querySelector('[data-ui] > :is(input, meter, progress)').getAttribute('aria-valuetext')");
+/** An event of another pointer on the ring, at an angle. */
+const other = async (t, type, turn, more = '') => { const [x, y] = await point(t, turn); return t.run(`document.querySelector('.wing-grip').dispatchEvent(new PointerEvent('${type}',{pointerId:77,bubbles:true,buttons:1,clientX:${x},clientY:${y}${more}}))`); };
+const events = async t => (await t.run('log')).filter(e => /change/.test(e)).join();
 
 tests({
     async 'digits: the number that is read always lies between the old one and the new one'(t) {
@@ -62,6 +68,7 @@ tests({
             const step = Math.sign(to - from);
             if (seen.at(-1) !== to || seen.some((v, i) => (v - from) * step < 0 || (to - v) * step < 0 || (i && (v - seen[i - 1]) * step <= 0))) t.fail(`${from} -> ${to}: ${seen.join(' ')}`);
         }
+        for (let from = 0; from <= 100; from += 1) for (let to = 0; to <= 100; to += 1) if (way(from, to).length > 11) t.fail(`${from} -> ${to}: ${way(from, to).length} numbers`);
         if (way(19, 28).join() !== '19,20,21,22,23,24,25,26,27,28') t.fail(`19 -> 28 goes ${way(19, 28)}`);
         // Hundreds of sequences with new values on the way: always between the lowest and the highest one since the last rest, and at the end exactly there.
         let seed = 5;
@@ -278,6 +285,87 @@ tests({
         await open(t, dial(20, { more: 'disabled' }));
         await turn(t, -81, 60, 200);
         if (await value(t) !== '20') t.fail('a disabled dial was turned');
+    },
+    async 'a second pointer changes nothing: it does not turn the dial and does not end the drag'(t) {
+        await open(t, dial(40));
+        await t.run(NOTE);
+        await turn(t, -27, 27, 300, { hold: true });
+        for (const type of ['pointerdown', 'pointerrawupdate', 'pointermove', 'lostpointercapture', 'pointerup']) await other(t, type, 100);
+        await t.sleep(250);
+        if (await value(t) !== '60' || off(await at(t), 27) > 1.2 || await events(t)) t.fail(`${await value(t)}, the mark at ${await at(t)}, ${await events(t)}`);
+        await turn2(t, 27, 54);
+        await t.lift(point(t, 54));
+        await t.sleep(400);
+        if (await value(t) !== '70' || await events(t) !== 'change70') t.fail(`after it: ${await value(t)}, ${await events(t)}`);
+        await turn(t, 54, 0, 200);
+        await t.sleep(100);
+        if (await events(t) !== 'change70,change50') t.fail(`the next drag: ${await events(t)}`);
+        if (!t.kind.startsWith('chrome')) return;
+        // Two real fingers. The second one comes down on the ring, moves and goes away (it is not in the list any more) before the first.
+        const touch = async (type, ...turns) => t.b.send('Input.dispatchTouchEvent', { type, touchPoints: await Promise.all(turns.map(async ([id, turn_]) => { const [x, y] = await point(t, turn_); return { id, x, y }; })) });
+        await touch('touchStart', [1, -80]);
+        for (const a of [-70, -60, -54]) await touch('touchMove', [1, a]);
+        await touch('touchStart', [1, -54], [2, 90]);
+        for (const a of [95, 100, 108]) await touch('touchMove', [1, -54], [2, a]);
+        if (await value(t) !== '30') t.fail(`two fingers: ${await value(t)}`);
+        for (const a of [-54, -60, -70, -81]) await touch('touchMove', [1, a]);
+        await touch('touchEnd');
+        await t.sleep(400);
+        if (await value(t) !== '20' || await events(t) !== 'change70,change50,change20') t.fail(`after two fingers: ${await value(t)}, ${await events(t)}`);
+    },
+    async 'a rebuild waits until the drag is over: another font, another scale'(t) {
+        const wide = "(document.querySelector('[data-ui]').style.fontFamily='Courier New, monospace',document.fonts.dispatchEvent(new Event('loadingdone')))";
+        const half = "(e=>{e.max=50;e.parentNode.dataset.unit='°'})(document.querySelector('input'))";
+        for (const [change, end, number] of [[wide, 80, '80%'], [half, 50, '50°']]) {
+            await open(t, dial(40));
+            await t.run(NOTE);
+            await turn(t, -27, 27, 300, { hold: true });
+            await t.run(`(window.grip=document.querySelector('.wing-grip'),${change})`);
+            await t.sleep(400);
+            if (!await t.run('grip.isConnected')) t.fail('what the finger holds was thrown away');
+            await turn2(t, 27, 81);
+            await t.sleep(250);
+            if (off(await at(t), 81) > 1.2) t.fail(`the mark left the finger: ${await at(t)}`);
+            await t.lift(point(t, 81));
+            await t.sleep(300); await t.ready(); await t.sleep(1100);
+            if (await t.run('grip.isConnected')) t.fail('it was not made again after the drag');
+            if (await shown(t) !== number || await events(t) !== `change${end}` || off(await at(t), end === 50 ? 135 : 81) > 1) t.fail(`${await shown(t)}, ${await events(t)}, the mark at ${await at(t)}`);
+            await turn(t, 81, 0, 200);
+            await t.sleep(100);
+            if (await events(t) !== `change${end},change${end === 50 ? 25 : 50}`) t.fail(`the next drag: ${await events(t)}`);
+        }
+    },
+    async 'disabled in the middle of a drag, also by a fieldset: the finger changes nothing more, and the end comes once'(t) {
+        for (const off_ of ["document.querySelector('input').disabled=true", "document.querySelector('fieldset').disabled=true"]) {
+            await open(t, `<fieldset style="border:0;padding:0;margin:0">${dial(40)}</fieldset>`, { css: '[data-ui]>*{opacity:1!important}.wing-hand{fill:#b32b15}' });
+            await t.run(NOTE);
+            await turn(t, -27, 27, 300, { hold: true });
+            await t.run(off_);
+            await turn2(t, 27, 108);
+            await t.sleep(400);
+            if (await value(t) !== '60' || off(await at(t), 27) > 1) t.fail(`${off_}: ${await value(t)}, the mark at ${await at(t)}`);
+            await t.lift(point(t, 108));
+            await t.sleep(200);
+            if (await events(t) !== 'change60') t.fail(`${off_}: ${await events(t)}`);
+            await t.run("document.querySelector('fieldset').disabled=document.querySelector('input').disabled=false");
+            await turn(t, 27, 54, 200);
+            await t.sleep(100);
+            if (await events(t) !== 'change60,change70') t.fail(`${off_}, and then enabled again: ${await events(t)}`);
+        }
+    },
+    async 'coarse steps: the mark stays under the finger, without the engine too, and the number is the value'(t) {
+        for (const engine of [false, true]) {
+            await t.open(dial(0).replace('max="100"', 'max="4"'), { engine });
+            if (engine) await t.ready();
+            await t.sleep(300);
+            await turn(t, -130, -90, 300, { hold: true });
+            await t.sleep(250);
+            if (await value(t) !== '1' || off(await at(t), -90) > 1.2) t.fail(`engine ${engine}: ${await value(t)}, the mark at ${await at(t)}`);
+            await t.lift(point(t, -90));
+            await t.sleep(400);
+            if (off(await at(t), -67.5) > 1) t.fail(`engine ${engine}, let go: ${await at(t)}`);
+        }
+        t.logs();
     },
 }, { width: 500, height: 420 });
 

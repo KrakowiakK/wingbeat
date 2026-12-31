@@ -31,7 +31,7 @@ export default (box, options, { signal, engine, calm }) => {
     const move = (moves ??= import('./dial-move.js')).then(({ wheels, turning }) => {
         if (signal.aborted) return;
         digits = wheels(Number(control.value), (numbers) => { wing?.lead(svg, numbers, { time: 0 }); });
-        if (control.matches('input')) held = turning(own, control, signal, () => [from, by, low, high], show);
+        if (control.matches('input')) held = turning(own, control, signal, () => [from, by, low, high], update);
     });
 
     function build() {
@@ -108,7 +108,7 @@ export default (box, options, { signal, engine, calm }) => {
         return text.getComputedTextLength() || 34;
     }
     function still() {
-        now.innerHTML = art(part());
+        now.innerHTML = art(held?.()?.[0] ?? part());
         text.textContent = rolls ? '' : write(control.value) + unit;
         text.style.fontSize = `${Math.min(54, 200 / text.textContent.length)}px`;
     }
@@ -117,28 +117,35 @@ export default (box, options, { signal, engine, calm }) => {
         if (signal.aborted || svg) return;
         own.insertAdjacentHTML('beforeend', `<svg data-motion="canvas" viewBox="0 0 240 240">${art()}</svg>`);
         svg = own.lastElementChild;
-        show(0); // before scan(), so the first frame already has it
+        update(0); // before scan(), so the first frame already has it
         wing.scan();
     }
 
-    /** The ring gets there in time seconds, and the digits in a little more under a finger. */
-    function show(time, at = part()) {
+    /**
+     * The control may have another value: the ring gets there in time seconds, and the digits with it. As long as a finger holds the ring, it has a place
+     * and a time of its own, and what has to be built anew waits until it is gone.
+     */
+    function update(time = .6) {
+        if (signal.aborted) return; // by a listener of the page, in the middle of a drag
+        const finger = held?.();
+        if (!finger && look !== shape()) { build(); return; }
+        let at = part();
+        if (finger) [at, time] = finger;
+        const scene = svg?.matches('.is-motion');
+        if (!scene || calm()) time = 0;
         if (spoken && unit) control.setAttribute('aria-valuetext', write(control.value) + unit);
-        const [scene, value, hold] = [svg?.matches('.is-motion'), Number(control.value), held?.()];
-        if (!scene || calm()) time = 0; else if (hold) digits.to(value, Math.max(time, .14), Math.ceil); else digits.to(value, time);
-        if (!time) digits?.to(value, 0);
+        digits?.to(Number(control.value), time, finger && Math.ceil);
         wing?.lead(svg, { value: at }, { time });
         clearTimeout(later);
         if (scene) later = setTimeout(still, 1000); else still(); // under the scene it has to be right only when the scene is put away
     }
-    function update() { if (!held?.()) if (look === shape()) show(.6); else build(); }
 
-    control.addEventListener('input', () => { if (!held?.()) show(.3); }, { signal });
-    const watch = new MutationObserver(update); // <meter> and <progress> write their value into the attribute
+    control.addEventListener('input', () => { update(.3); }, { signal });
+    const watch = new MutationObserver(() => { update(); }); // <meter> and <progress> write their value into the attribute
     watch.observe(control, { attributes: true, attributeFilter: ['value', 'min', 'max', 'step'] });
     build();
     // The font of the page may come later, with digits of another width.
-    document.fonts.addEventListener('loadingdone', () => { if (width() === wide) still(); else build(); }, { signal });
+    document.fonts.addEventListener('loadingdone', () => { if (width() !== wide) look = ''; still(); update(); }, { signal });
     return {
         update,
         release() { watch.disconnect(); clearTimeout(later); digits?.stop(); },
