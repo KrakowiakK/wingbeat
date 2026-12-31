@@ -73,13 +73,13 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `motion.css` | 974 | 416 |
 | `motion.js` | 102,600 | 37,299 |
 | `painter.js` | 30,058 | 12,098 |
-| `pixels.js` | 47,170 | 18,759 |
+| `pixels.js` | 47,421 | 18,866 |
 | `relief.js` | 11,943 | 5,453 |
 | `shape.js` | 5,697 | 2,736 |
 | `snowflake.js` | 12,644 | 6,285 |
 | `style.js` | 1,260 | 550 |
 | `swarm.js` | 14,239 | 5,121 |
-| `ui/lens-paint.js` | 18,125 | 7,468 |
+| `ui/lens-paint.js` | 18,452 | 7,585 |
 | `ui/lens.js` | 1,418 | 813 |
 | `water.js` | 7,967 | 3,455 |
 | `wingbeat.js` | 242 | 205 |
@@ -125,7 +125,7 @@ addEffect('ripple', {
 - **`uses`**: our own files whose kernels the effect needs. **`knows`**: its attributes, separated by spaces; with an asterisk any text, without it a number. Numbers and `data-colors` reach the painter by themselves.
 - **`read(element, piece)`** gives whatever else should go there, as plain data. Two names mean something to the engine: `spare` says how far beyond its frame the effect paints (the canvas has to be that large), and `follows` that it watches the cursor. An error thrown here becomes a hint in the console.
 - The painter's part exports `createEffects(the)`, which returns `{ ripple(piece, node, layer) { return [block]; } }`. A block has a `box`, `mark(time, step)` that marks the tiles to repaint, and `draw()` that paints them; `refresh()` may prepare something in between. `the` holds the memory, the kernels and the helpers from `pixels.js`.
-- **To read the picture below**, set `ripple.reads = true` on the function. The effect then gets a layer of its own: `layer.under` is the finished image of everything beneath, and it never sees itself. What has changed there is in `layer.stirred`. `block.reads(from, to, step)` says which rows of the picture below it needs for rows `from` to `to`, because the rest may not be painted yet when only a part of the picture is on the screen. `fx: false` on a block means: in every frame, also on weak hardware.
+- **To read the picture below**, set `ripple.reads = true` on the function. The effect then gets a layer of its own (standing ones that do not overlap share it): `layer.under` is the finished image of everything beneath, and it never sees itself. What has changed there is in `layer.stirred`. `block.reads(from, to, step)` says which rows of the picture below it needs for rows `from` to `to`, because the rest may not be painted yet when only a part of the picture is on the screen. `fx: false` on a block means: in every frame, also on weak hardware.
 - **A kernel** goes to `KERNEL`, `LOOSE` and `ROOM`. It has no fixed place in memory: `addon` in `kernel/build.sh` compiles it as position-independent code, and `pixels.js` gives it `ROOM` bytes for its constants and its stack. An effect without a kernel exports only `createEffects`.
 - It may register when pictures are already there: those that use it are built again.
 

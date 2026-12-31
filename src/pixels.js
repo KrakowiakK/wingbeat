@@ -682,12 +682,15 @@ export async function createPixels(data) {
         if (p.fx === 'swarm') { const m = min(p.area[2] - p.area[0], p.area[3] - p.area[1]) * .3; p.area = [p.area[0] - m, p.area[1] - m, p.area[2] + m, p.area[3] + m]; p.grown = m; }
         p.box = box(p);
         const make = effects[p.fx];
-        if (make.reads && stage.items.length) { if (make.hides && p.node < 0 && !p.glass) stage.hidden = p.box; stage = open(); }
+        // Pieces of glass that stand beside one another see the same picture, so they share a layer, and with it a copy of the whole image.
+        const lone = make.reads && !make.hides && p.node < 0 && !p.follows && p.box.map((v, k) => v + (k < 2 ? -1 : 1) * (p.spare || 0) * view[0]);
+        const beside = ({ lone: o }) => o && lone && (o[2] < lone[0] || lone[2] < o[0] || o[3] < lone[1] || lone[3] < o[1]);
+        if (make.reads && !stage.items.every(beside)) { if (make.hides && p.node < 0 && !p.glass) stage.hidden = p.box; stage = open(); }
         const last = i === pieces.length - 1;
         const from = top;
         const made = make(p, nodes[p.node], seat(p));
         p.bytes = top - from;
-        for (const item of made) { item.piece = p; item.delay = p.delay || 0; item.fx ??= true; item.rides = p.node >= 0 && /^(globe|relief|snowflake)$/.test(p.fx); }
+        for (const item of made) { item.piece = p; item.lone = lone; item.delay = p.delay || 0; item.fx ??= true; item.rides = p.node >= 0 && /^(globe|relief|snowflake)$/.test(p.fx); }
         if (p.fx === 'swarm') { add(p, made[0]); stage.dots = made[1]; if (p.glass) Object.assign(made[1], { glass: p.glass, kept: alloc(W * H * 4) }); if (!last) stage = open(); } else for (const item of made) add(p, item);
     });
     let back = 0;
@@ -797,8 +800,11 @@ export async function createPixels(data) {
             // Water on the screen also needs what it reflects, even when that has already left the window.
             for (let i = stages.length - 1; i >= 0; i -= 1) {
                 stages[i].need = need;
-                const more = need[0] < need[1] && stages[i].items[0]?.reads?.(need[0] * TH, need[1] * TH, dt);
-                if (more) need = [min(need[0], clamp(floor(more[0] / TH), 0, rows)), max(need[1], clamp(ceil(more[1] / TH), 0, rows))];
+                const [from, to] = need;
+                if (from < to) for (const item of stages[i].items) {
+                    const more = item.reads?.(from * TH, to * TH, dt);
+                    if (more) need = [min(need[0], clamp(floor(more[0] / TH), 0, rows)), max(need[1], clamp(ceil(more[1] / TH), 0, rows))];
+                }
             }
             let below = null;
             for (const s of stages) {

@@ -1880,6 +1880,19 @@ const TESTS = {
         const [dry, wet] = await Promise.all([[], [{ fx: 'water', zone: [0, 112, 300, 200] }]].map(async more => (await show(scene(300, 200, hills, [{ ...glass }, ...more]))).exact()));
         same(wet.slice(0, 300 * 112), dry.slice(0, 300 * 112), 0, 0, 'above the water', 300);
     },
+    async 'lens: pieces of glass side by side share a layer, and the picture is the same as in layers of their own'() {
+        const glass = (x, y, more) => ({ fx: 'lens', zone: [x, y, x + 80, y + 80], round: 40, by: 1, spare: 24, ...more });
+        const speck = () => ({ x: 390, y: 290, w: 4, h: 4, fill: RED });
+        const shoot = async (list) => { const s = await show(scene(400, 300, hills, [speck(), ...list, speck()])); run(3); return [s.exact(), s.paint({ do: 'count' }).bytes, s.tell('drop')]; };
+        const [one, small] = await shoot([glass(40, 60)]);
+        const [three, shared] = await shoot([glass(40, 60), glass(180, 60, { blur: 3 }), glass(110, 190)]);
+        const [apart, large] = await shoot([glass(40, 60), speck(), glass(180, 60, { blur: 3 }), speck(), glass(110, 190)]);
+        same(three, apart, 0, 0, 'three pieces of glass', 400);
+        same(three.map((v, i) => (i % 400 < 140 && i < 400 * 160 ? v : 0)), one.map((v, i) => (i % 400 < 140 && i < 400 * 160 ? v : 0)), 0, 0, 'the first of them alone', 400);
+        const [, over] = await shoot([glass(40, 60), glass(100, 60)]);
+        const copy = 400 * 300 * 4;
+        if (shared - small > .3 * copy || large - shared < 1.9 * copy || over - small < .8 * copy) fail(`one: ${small} bytes, three: ${shared}, three in layers of their own: ${large}, two that overlap: ${over}`);
+    },
     async 'lens: calm in the middle, bent and coloured at the rim, lit from its side, with a shadow and light behind it'() {
         const stripes = x => ((x >> 4) & 1 ? [150, 150, 150] : [60, 60, 60]);
         const shoot = async (more, back = stripes) => (await show(scene(320, 320, back, [{ fx: 'lens', zone: [80, 80, 240, 240], round: 80, ...more }]))).exact();

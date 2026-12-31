@@ -63,6 +63,7 @@ export function createEffects(the) {
             const lead = { x: 0, y: 0, dx: 0, dy: 0, on: false }; // where the cursor holds it, and how much of the way there is left
             let far = 0; // the longest way that light goes sideways
             let made = ''; // for what the profile in memory was made
+            let views = null; // see survey; made only when it stands and something moves under it
             let dirty = false;
             const still = () => Math.hypot(lead.dx, lead.dy) < .05;
             if (p.follows) Object.defineProperty(p, 'idle', { get: () => still() && (!pointer.to || (pointer.to[0] === pointer.x && pointer.to[1] === pointer.y)) }); else p.idle = true;
@@ -85,6 +86,7 @@ export function createEffects(the) {
             };
             const set = (now) => {
                 Object.assign(drawn, now);
+                views = null;
                 const { x, y, wide, high, round, k } = now;
                 const small = Math.min(wide, high);
                 const calm = Math.max(1, Math.min(round, (p.rim ?? .52) * small));
@@ -128,6 +130,13 @@ export function createEffects(the) {
                 set(now);
             };
             const tilesOf = ([a, b, c, d]) => [clamp(Math.floor(a / TW), 0, cols), clamp(Math.floor(b / TH), 0, rows), clamp(Math.ceil(c / TW), 0, cols), clamp(Math.ceil(d / TH), 0, rows)];
+            /** Every tile of the lens and the tiles that are seen through it: [tile, first column, first row, end of the columns, end of the rows]. */
+            const survey = () => {
+                const [c0, r0, c1, r1] = tilesOf(self.box);
+                const list = [];
+                for (let r = r0; r < r1; r += 1) for (let c = c0; c < c1; c += 1) list.push([r * cols + c, ...tilesOf(source([c * TW, r * TH, (c + 1) * TW, (r + 1) * TH]))]);
+                return list;
+            };
             const self = {
                 box: [0, 0, 0, 0],
                 fx: false, // like a sprite: in every frame, also on weak hardware, because it has to follow whatever moves under it
@@ -141,12 +150,19 @@ export function createEffects(the) {
                         return;
                     }
                     if (!drawn.k) return;
-                    // It stands: only what looks through the glass at something that has changed.
-                    const [c0, r0, c1, r1] = tilesOf(self.box);
-                    for (let r = r0; r < r1; r += 1) for (let c = c0; c < c1; c += 1) {
-                        const [a, b, d, e] = tilesOf(source([c * TW, r * TH, (c + 1) * TW, (r + 1) * TH]));
-                        for (let j = b; j < e; j += 1) if (stage.stirred.subarray(j * cols + a, j * cols + d).includes(1)) { stage.flags[r * cols + c] = 1; dirty = true; break; }
-                    }
+                    // It stands: only the tiles through which something that has changed is seen.
+                    const { flags, stirred } = stage;
+                    const first = stirred.indexOf(1);
+                    if (first < 0) return;
+                    const last = stirred.lastIndexOf(1);
+                    views ||= survey();
+                    const seen = views.filter(([, a, b, c, d]) => {
+                        if (first >= d * cols || last < b * cols) return false;
+                        for (let r = b; r < d; r += 1) if (stirred.subarray(r * cols + a, r * cols + c).includes(1)) return true;
+                        return false;
+                    });
+                    for (const [tile] of seen) flags[tile] = 1; // only now, because it may be the same list
+                    dirty ||= seen.length > 0;
                 },
                 /** The rows of the picture that show through the visible rows of the glass. It is the first question of a frame, so the lens moves here. */
                 reads(from, to, dt) {

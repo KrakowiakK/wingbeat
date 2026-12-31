@@ -173,7 +173,7 @@ Icons that answer a click, a loop, a chart and a landscape that turns into a tow
 
 - **Any motion can carry it:** put the lens into a group with `path`, `float`, `keys` or `cue`. It takes the shift, the scale (up to 1.5) and the opacity of the group; it does not turn. While the opacity grows, the glass grows out of nothing: first a slight bend, then the whole lens.
 - **What is drawn after the lens lies on the glass** and stays sharp: a label, or a translucent `<rect>` that makes text on frosted glass easier to read.
-- **What it costs.** Only while something moves: a lens at rest over a still picture lets the scene sleep. Every lens in the picture takes one more copy of the image in memory.
+- **What it costs.** Only while something moves: a lens at rest over a still picture lets the scene sleep. A lens takes one more copy of the image in memory; those that stand side by side and do not overlap share one.
 - **Without WebAssembly** the plain shape stays, so give it a faint fill or a stroke.
 - **A finger:** with `touch-action: pan-y` on the picture it can lead the lens sideways while the page still scrolls; `none` gives it both directions.
 
