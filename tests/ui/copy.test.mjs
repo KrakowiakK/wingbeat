@@ -21,6 +21,8 @@ addEventListener('ui:run', ({ target: { dataset: { job, bad } }, detail }) => {
 </script>`;
 const state = (id = '') => `document.querySelector('button${id}').dataset.state`;
 const ACCENT = (r, g, b) => r > 190 && g < 130 && b < 110; // the mark on a dark body
+/** How much of the mark there is, in whole px, with the soft edges in parts: a count of full ones jumps while the mark turns. */
+const red = ({ px }) => { let sum = 0; for (let i = 0; i < px.length; i += 3) sum += Math.max(0, px[i] - Math.max(px[i + 1], px[i + 2])) / 150; return sum; };
 
 /** From outside, because Firefox sends nothing when the mouse is already there. */
 const hover = async (t, of) => { await t.move([1, 1]); await t.move(t.at(of)); };
@@ -165,11 +167,11 @@ tests({
         for (const engine of [true, 250, 500]) {
             await t.open(COPY, { head: HEAD, engine });
             const film = await t.film(`cold-${engine}`, () => t.click('[data-ui]'), { of: '.wing-icon', spare: 30, tail: 1500 });
-            const marks = film.map(f => f.count(ACCENT));
+            const marks = film.map(red);
             const [most, first] = [Math.max(...marks), marks.findIndex((n, i) => i && n > Math.max(...marks) * .7)];
             const gone = marks.findIndex((n, i) => i > first && n < most * .45);
-            if (most < 20) t.fail(`no tick (${most} px)`);
-            if (gone >= 0) t.fail(`engine ${engine}: the tick was there and went away: ${marks}`);
+            if (most < 25) t.fail(`no tick (${most} px)`);
+            if (gone >= 0) t.fail(`engine ${engine}: the tick was there and went away: ${marks.map(Math.round)}`);
         }
     },
     async 'a button that is taken away while it works leaves nothing behind'(t) {

@@ -76,7 +76,10 @@ ${sheet ? `<link rel="stylesheet" href="${from}ui/ui.css">` : ''}<style>:root{co
         },
         /** A page of the repository, for example /examples/ui/dial.html. */
         async go(path, { wait = true } = {}) {
+            const before = b.logs.length;
             await b.go(root + path.slice(1));
+            // Safari throws away the pictures of the page that is being left, and a scene in the middle of its building says so.
+            if (kind === 'webkit') b.logs.push(...b.logs.splice(before).filter(line => !/^wingbeat: Loading (error|was canceled)/.test(line)));
             if (wait) await t.until('the elements', "[...document.querySelectorAll('[data-ui]')].every(e=>e.classList.contains('is-ui'))");
         },
         /** Waits until every scene of the engine on the page (or of the selector) shows its first frame. */
