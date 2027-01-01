@@ -729,7 +729,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     }
     function frame(now, beaten) {
         if (!raf) return;
-        cancel(raf);
+        if (beaten) cancel(raf); // never the one that is running: in Firefox the next one would come with the time of this one
         raf = 0;
         const all = active();
         if (!all.length) return;

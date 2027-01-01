@@ -1271,6 +1271,14 @@ const TESTS = {
         s.exact(0);
         same(s.exact(3), s.exact(3), 0, 0, 'the same moment after a jump and once again', 400);
     },
+    // Firefox forgets the screen when the last of its frames is cancelled, and the next one comes with the time of this one: every tenth picture stood still.
+    async 'a frame does not cancel itself'() {
+        const { cancelAnimationFrame: cancel } = globalThis;
+        let vain = 0;
+        globalThis.cancelAnimationFrame = (id) => { vain += !ticks.has(id); cancel(id); };
+        try { await show(scene(200, 120, hills, [{ x: 60, y: 40, w: 24, h: 24, fill: RED, node: 0 }], [node('float')])); run(20); } finally { globalThis.cancelAnimationFrame = cancel; }
+        if (vain) fail(`${vain} times in 20 frames`);
+    },
     async 'sleeps when nothing happens, and every message wakes it'() {
         for (const canvas of [false, true]) {
             for (const make of [quiet(), hidden('spin')]) { // the first is to move after 15 s, the second never
