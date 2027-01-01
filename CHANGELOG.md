@@ -19,16 +19,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Small pictures (up to 50,000 page pixels, a square of 223) are as sharp as the screen up to density 3, so on a phone an icon no longer gets softer at the moment it starts to move. On weak hardware a small picture with text stays at density 2 when the others go down to 1.
 - A scene takes the place of the plain SVG about 30 ms sooner (a small icon, from `scan()`: 33 ms instead of 66), because the painter itself says when its first picture is on the screen.
 - `seek` goes straight to the painter. It no longer takes four frames of the page and a measurement of the layout with every call.
-- The engine is 1.7 kB larger to download (gzip).
+- An effect behind a `clip-path` or a mask looks as it does without the window. Until now `water`, `fog`, `aurora` and `mesh` were laid out on the part inside the window alone, so there the pattern changes. The canvas is as large as the whole effect now, also behind a small window.
+- The engine is 2.5 kB larger to download (gzip).
 
 ### Fixed
 
-- `data-move="constructor"`, `"toString"` and the like stopped the whole engine. Now they are unknown motions like any other: one warning, and the picture goes on.
+- `data-move="constructor"`, `"toString"` and the like stopped the whole engine. Now they are unknown motions like any other: one warning, and the picture goes on. A signal may have such a name too: until now its motion was at the end before the signal came.
 - Text on a page that asks for thinner letters (`-webkit-font-smoothing: antialiased`) no longer becomes bolder in a scene.
-- A picture taken off the page (`remove()`) is let go by itself. Until now the engine held it until the next `scan()`. When the same element comes back, its scene starts again, also without a call, and a picture stopped with `seek` stands where it stood.
+- A picture taken off the page (`remove()`) is let go by itself, also a hidden one. Until now the engine held it until the next `scan()`. When the same element comes back, its scene starts again, also without a call, and a picture stopped with `seek` stands where it stood.
+- A picture moved to another place on the page takes its layers along. When a page writes its content again and keeps only the SVG, the layers come back. Before that an empty place could stay.
+- A picture stopped with `seek(svg)` stands at the same moment also after its worker has failed.
+- `seek()` with `NaN` or `Infinity` stopped the clock of a picture for good. Now it changes nothing and says so in the console. A text such as `'4.2'`, from an input, counts as the number.
+- Extreme numbers in `data-delay`, `data-every`, `data-each`, `data-gust` and `data-still` no longer stop a picture or keep it from sleeping.
+- A `refresh()` just after the start could show the new background with the old picture on it for a moment.
 - `stats()` said 0 MB for ordinary canvases (pictures without an opaque background). It counts them now, and the smallest ones too.
 - On a slow computer an empty place could show for a moment where a scene without a background took over from its SVG.
 - A `mask` limits the canvas as a `clip-path` does. Before that a long reel behind a small soft window took a canvas as long as the reel.
+- A `clip-path` whose shapes get their size from a CSS rule (`clipPath > rect`) cut off too much.
+- The tip of a sharp corner of a thick stroke was cut off in motion.
+- In Safari a marker inside a mask was missing.
 - On a page written from right to left (`dir="rtl"`) moving text disappeared from the picture or landed in a wrong place.
 - `data-draw`: a pen wider than its guide, for example one that colours a shape in, drew too early, because the pixels past the end of the guide counted as if they were further along it. The strokes now keep the time of the pen.
 - `data-draw="#id"`, `data-along` and `data-around` with a guide that lies in another `<svg>` of the page: the size at which that one is shown no longer matters. A guide in a hidden `<svg width="0" height="0">` put everything in one point.
