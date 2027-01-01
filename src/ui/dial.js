@@ -21,6 +21,8 @@ const SAID = ['aria-valuetext', 'data-wing-said'];
 const { fonts } = document; // held here, because Safari throws the listeners away together with an object that no script has
 let count = 0;
 const whole = v => Number.isInteger(v) && v >= 0 && v <= 100;
+/** How many decimals a number has, also one that a script writes as 1e-7. More than 20 no browser has to show. */
+const decimals = (v) => { const [digits, power = 0] = `${v}`.split('e'); return Math.min(20, Math.max(0, (digits.split('.')[1]?.length ?? 0) - power)); };
 
 /** The interface of an element is described at the top of ui.js. */
 export default (box, options, { signal, once, engine, calm }) => {
@@ -56,9 +58,10 @@ export default (box, options, { signal, once, engine, calm }) => {
         // 0 = none: any, and what only shows on a scale of 0 to 1. On a longer one that counts in ones.
         const step = any || (!turns && high - low <= 1) ? 0 : control.step > 0 ? Number(control.step) : 1;
         rolls = step && !(control.position < 0) && [low, high, step, value].every(whole);
-        // As many decimals as the step has. With any it is a thousandth of the scale, so that the number does not change its length under a finger.
+        // As many decimals as the step has, or the number where the steps begin. With any it is a thousandth of the scale, so that the number does not
+        // change its length under a finger.
         const fine = Math.max(0, Math.ceil(3 - Math.log10(high - low || 1)));
-        const least = any ? fine : `${step}`.split('.')[1]?.length ?? 0;
+        const least = any ? fine : Math.max(decimals(step), turns ? decimals(value) : 0);
         const numbers = lang => new Intl.NumberFormat(lang, { minimumFractionDigits: least, maximumFractionDigits: Math.max(any ? 0 : 3, fine, least) }).format;
         try { write = numbers(box.closest('[lang]')?.lang || undefined); } catch { write = numbers(); } // en_US is not a language
         fit = Math.min(54, ...[low, high].map(v => 200 / (write(v) + unit).length));

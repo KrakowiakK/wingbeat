@@ -663,6 +663,12 @@ tests({
         await turn(t, 0, 60, 200); await t.sleep(200);
         if (await value(t) !== '20' || (await t.run('log')).length) t.fail(`the value is ${await value(t)}, events: ${await t.run('log')}`);
     },
+    async 'steps written as a power of ten, and a scale that begins beside a whole number: no decimal is lost'(t) {
+        for (const [attrs, should] of [['min="0" max="1" step="0.0000001" value="0.0000001"', '0.0000001 s'], ['min="0" max="1" step="0.00000025" value="0.5"', '0.50000000 s'], ['min="1.0001" max="9.0001" step="1" value="2.0001"', '2.0001 s'], ['min="0" max="1" step="1e-30" value="0.5"', '0.50000000000000000000 s']]) {
+            await t.open(`<div data-ui="dial" data-unit=" s"><input type="range" ${attrs} aria-label="Time"></div>`); await t.sleep(100);
+            if (await shown(t) !== should || await heard(t) !== should) t.fail(`${attrs}: it shows ${await shown(t)} and says ${await heard(t)}`);
+        }
+    },
 }, { width: 500, height: 420 });
 
 /** Goes on turning with the button down. */
