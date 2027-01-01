@@ -2187,7 +2187,8 @@ const TESTS = {
     async 'the tip of a sharp corner is not cut off, however thick the stroke'(b) {
         const parts = how => [
             ['<path d="M40 130L70 50L100 130" stroke-width="24"/>', 70, 90], ['<polygon points="160,130 175,60 190,130" stroke-width="14" stroke-miterlimit="12"/>', 175, 95], ['<path d="M250 60h100l-90 18z" stroke-width="10" stroke-miterlimit="9"/>', 300, 70],
-            ['<g stroke-width="16"><polyline points="60,200 90,280 120,200"/></g>', 90, 240], ['<path d="M200 200L230 270L260 200" stroke-width="24" stroke-linejoin="round"/>', 230, 235], ['<rect x="300" y="190" width="60" height="60" stroke-width="20"/>', 330, 220]
+            ['<g stroke-width="16"><polyline points="60,200 90,280 120,200"/></g>', 90, 240], ['<path d="M200 200L230 270L260 200" stroke-width="24" stroke-linejoin="round"/>', 230, 235], ['<rect x="300" y="190" width="60" height="60" stroke-width="20"/>', 330, 220],
+            ['<path d="M110 140 130 190 150 140" stroke-width="20"/>', 130, 165], ['<path d="M10 210C30 180 38 160 40 140C42 160 50 180 70 210" stroke-width="16" stroke-miterlimit="12"/>', 40, 175]
         ].map(([shape, x, y]) => shape.replace(/ (?=d|points|x)/, ` ${POSES[how](x, y, { dx: 12, dy: 4 })} `)).join('');
         const picture = how => dark(`<g fill="none" stroke="#fd0">${parts(how)}</g>`);
         await start(b, picture('svg')); const want = await b.shot();

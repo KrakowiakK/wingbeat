@@ -571,8 +571,8 @@ const framed = (el, m = IDENTITY, b = bbox(el)) => spread([b.x, b.y, b.x + b.wid
 function overhang(css, svg, el) {
     const { filter } = css;
     const width = parseFloat(css.strokeWidth) || 0;
-    // The tip of a sharp corner sticks out further than the stroke is wide. Straight parts have such corners, and it takes five numbers to draw one.
-    const sharp = /^m/.test(css.strokeLinejoin) && /^poly|^path(?=[^]*[lhvz])([^\d.]+[\d.]+){5}/i.test(el?.localName + el?.getAttribute('d'));
+    // The tip of a sharp corner sticks out further than the stroke is wide. Curves meet in such corners too, so every path may have one.
+    const sharp = /^m/.test(css.strokeLinejoin) && /^(poly|path)/.test(el?.localName);
     let pad = css.stroke === 'none' ? 0 : width * (sharp ? Math.max(1, css.strokeMiterlimit / 2) : 1);
     if (css.marker !== 'none') for (const value of [css.markerStart, css.markerMid, css.markerEnd]) { // WebKit does not give the shorthand
         const m = named(svg, value);
