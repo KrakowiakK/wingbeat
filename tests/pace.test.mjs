@@ -112,6 +112,44 @@ for (const [cost, time] of [[7, 0], [7, .6], [11, 0], [11, .6]]) {
 }
 
 /**
+ * Safari: the frames of a worker come from a timer, here every 17.3 ms, and those of the page every 1000 / hz ms, a little late now and then. The page
+ * beats time as conduct() in motion.js does, but not from ms to ms held. Gives how many new pictures each frame of the screen had.
+ */
+async function safari({ hz = 60, held = [0, 0], beats = true }) {
+    const paints = [];
+    let called = false;
+    const painter = await hire(() => { paints.push(clock); clock += 1; }, { busy: () => { called = true; } });
+    let seed = 3;
+    const random = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; };
+    let [own, page, n] = [17.3, 1000 / hz, 1];
+    const late = () => { const t = n * 1000 / hz + 2 * random(); return t > held[0] && t < held[1] ? held[1] : t; };
+    for (page = late(); Math.min(own, page) < 6000;) {
+        if (own <= page) {
+            clock = Math.max(clock, own);
+            const f = callback;
+            callback = null;
+            f?.(clock);
+            own = clock + 17.3;
+        } else {
+            clock = Math.max(clock, page);
+            if (called && beats) painter({ do: 'strike' });
+            while (n * 1000 / hz <= page) n += 1;
+            page = late();
+        }
+    }
+    const shown = [];
+    for (let k = 120; k < 350; k += 1) shown.push(paints.filter(t => t > k * 1000 / 60 + 9 && t <= (k + 1) * 1000 / 60 + 9).length);
+    return shown;
+}
+const pictures = (name, ok, shown) => { if (!ok) bad += 1; console.log(`${ok ? '✓' : '✗'} ${name}: ${shown.join('')}`); };
+const tied = await safari({});
+pictures('Safari, the page beats time: one new picture in every frame of the screen', tied.every(n => n === 1), tied);
+const stuck = await safari({ held: [3000, 3400] });
+pictures('Safari, the page is held up for 0.4 s: the motion goes on', stuck.filter(n => n !== 1).length < 9 && !/000/.test(stuck.join('')) && stuck.slice(-60).every(n => n === 1), stuck);
+const saver = await safari({ hz: 30 });
+pictures('Safari, the page gets 30 frames to save the battery: the painter keeps its 58', saver.filter(n => n === 1).length > 200, saver);
+
+/**
  * When the painter steps down. gap(time, whether it has just painted) says after how many ms the next tick will come. page: a mock page answers a
  * doubt and a drop from full mode, like gauge() in motion.js: it silences the painters and watches whether the ticks are still rare. again: when it
  * asks for the second time.

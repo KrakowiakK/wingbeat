@@ -3440,6 +3440,20 @@ const TESTS = {
         const most = Math.max(...both.map(([x, y]) => Math.abs(x - y)));
         if (most > 26) fail(`the sleeping scene is ${most.toFixed(0)} px away from the one that does not sleep: ${JSON.stringify(seen)}`); // a frame is 6 px
     },
+    async 'Safari: the page beats time for a painter that paints, and not at rest; the others need no beat'(b) {
+        const during = async (ms) => { await b.run('(beats=0,1)'); await sleep(ms); return b.run('beats'); };
+        await start(b, sprites(false));
+        await b.run("(()=>{window.beats=0;const tell=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...more){beats+=m.do==='strike';return tell.call(this,m,...more)}})()");
+        await load(b); await staged(b); await sleep(1200);
+        const moving = await during(1000);
+        await b.run('(api.pause(true),1)'); await sleep(1500);
+        const resting = await during(500);
+        await b.run('(api.pause(false),1)'); await sleep(1000);
+        const again = await during(1000);
+        const beats = `${moving} beats, ${resting} at rest, ${again} afterwards`;
+        if (resting || (b.kind === 'webkit' ? Math.min(moving, again) < 10 : moving + again)) fail(beats);
+        quiet(b);
+    },
     async 'a page that forbids inline styles (CSP) gets its styles back, and nothing is reported'(b) {
         await start(b, '');
         const styles = await b.run(`(() => {

@@ -618,9 +618,10 @@ export function cardless() {
  * shown(id, job, bytes): the first frame of this build is on the canvas, and the finished scene takes this much memory;
  * problem(id, description, lost): the pixel painter did not start; with lost = true the card merely took its WebGL context away, with lost = 'memory'
  * this one scene ran out of memory, with lost = 'again' it waits here for one build from scratch, and with lost = 'scene' it failed altogether;
- * answer(ticket, result, error): the answer to the message with the number ticket.
+ * answer(ticket, result, error): the answer to the message with the number ticket;
+ * busy(): it is painting, said twice a second as long as it does, see conduct() in motion.js.
  */
-export function createPainter({ report = () => {}, doubt = () => {}, problem = () => {}, shown = () => {}, answer = () => {} } = {}) {
+export function createPainter({ report = () => {}, doubt = () => {}, problem = () => {}, shown = () => {}, answer = () => {}, busy } = {}) {
     const scenes = new Map();
     const backs = new Map(); // id -> a finished background that waits for its scene
     let level = -1;
@@ -641,6 +642,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     let tick = 0;
     const gaps = [];
     let cap = 0; // the browser limits the frames: it gives one every this many ms
+    let [told, struck, even] = [-1e9, -1e9, false]; // when it said busy(), when the page last beat time, and whether it does so evenly
     let hush = false; // the page is measuring the screen alone: ticks go on, but for a moment nobody paints
     const pace = { since: 0, frames: 0, busy: 0, late: false, bad: 0, last: 0, born: performance.now() };
     /** The clock stands still: whatever changes has to be painted at once. While the page scrolls, only scenes not led by the scrolling stand still. */
@@ -684,11 +686,23 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         const wanted = level >= 0 ? STEPS[level] : heavy ? 60 : 1000;
         return Math.max(1, Math.floor(1000 / wanted / beat + .1));
     }
-    function frame(now) {
+    /**
+     * The page beats time, because Safari does not, see conduct() in motion.js. We follow as long as it is even: a page that is held up, or that gets
+     * only 30 frames to save the battery, would slow us down.
+     */
+    function strike() {
+        const now = performance.now();
+        if (now - struck < 500) even = now - struck < SPARSE; // the first beat after a rest counts as the last ones did
+        struck = now;
+        if (even && raf) { cancel(raf); frame(now, true); }
+    }
+    function frame(now, beaten) {
         raf = 0;
         const all = active();
         if (!all.length) return;
         raf = next(frame);
+        if (busy && now - told > 500) { told = now; busy(); }
+        if (even && (beaten ? now - seen < 7 : now - struck < SPARSE)) return; // right after a picture of our own; the next beat is on its way
         watch(now);
         // A fast screen: light scenes go at full frequency, heavier ones every second (fourth) tick, never below 60.
         const step = every(now);
@@ -1055,6 +1069,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     // A message with a number is a question: the result of the command returns with the same number. Each one wakes the painter and makes it repaint
     // its scene, so no command has to remember about that.
     return (message) => {
+        if (message.do === 'strike') { strike(); return; } // no news, so nobody wakes up
         wake();
         const s = scenes.get(message.id);
         if (s) s.stirred = true;
@@ -1088,6 +1103,7 @@ if (typeof document === 'undefined') {
         problem: (id, text, lost) => postMessage({ id, problem: text, lost }),
         shown: (id, job, bytes) => postMessage({ id, shown: job, bytes }),
         answer: (ticket, value, error) => postMessage({ ticket, value, error }),
+        busy: /AppleWebKit(?!.*Chrome)/.test(navigator.userAgent) && (() => postMessage({ busy: true })),
     });
     onmessage = ({ data }) => run(data);
 }
