@@ -308,4 +308,10 @@ tests({
             if (more) t.fail(`${page}, the wave ${own}: ${more} px to scroll`);
         }
     },
+    async 'its width changes again and again, as when a window is pulled: the handle stays at its value'(t) {
+        await t.open(wave('', 'value="50"'), { css: CSS });
+        await t.run("(async()=>{const box=document.querySelector('[data-ui]');for(let width=113;width<400;width+=1){box.style.width=`${width}px`;await new Promise(requestAnimationFrame)}box.style.width='412px'})().then(()=>1)");
+        await t.sleep(100);
+        if (await t.run(drawn) !== .5) t.fail(`at ${100 * await t.run(drawn)}% instead of 50`);
+    },
 });

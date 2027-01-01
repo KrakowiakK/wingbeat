@@ -34,7 +34,7 @@ export default (box, options, { signal, calm, find, warn }) => {
     let sound; // null without data-for
     let deaf; // stops the listeners on the sound
     let [wide, tall] = [0, 0]; // the room for the marks, in px
-    let to = 0; // where the handle belongs, 0..1
+    let [aim, to] = [0, 0]; // where the handle belongs, 0..1, and the whole pixel of the screen there
     let [off, speed, turn] = [0, 0, 0]; // how far from there it is drawn, in the same measure; how fast this changes, and how fast that does
     let held = null; // the pointer that somebody has on it
     let [finger, touch, grip] = [0, 0, 0]; // where that pointer is, 0..1 and beyond; where it was when the handle went with it last; how far from it the handle belongs
@@ -56,7 +56,7 @@ export default (box, options, { signal, calm, find, warn }) => {
     const paint = () => { own.style.setProperty('--wing-at', within(to + off)); };
     /** From now on the handle belongs there. Softly: it is drawn where it was, and makes up the rest; otherwise it is there at once. */
     const draw = (at, softly = true) => {
-        const next = sharp(at);
+        const next = sharp(aim = at);
         if (calm()) [off, speed, turn] = [0, 0, 0]; else if (softly && wide) off += to - next;
         to = next;
         if (off) wake();
@@ -172,7 +172,7 @@ export default (box, options, { signal, calm, find, warn }) => {
         const marks = drawn.map((half, i) => `M${from + i * 5} ${(tall / 2 - half).toFixed(1)}v${(2 * half + .01).toFixed(2)}`).join('');
         for (const path of own.querySelectorAll('path')) path.setAttribute('d', marks);
     };
-    const size = new ResizeObserver(([{ contentRect: { width, height } }]) => { [wide, tall, drawn] = [width, height, []]; mark(); to = sharp(to); paint(); });
+    const size = new ResizeObserver(([{ contentRect: { width, height } }]) => { [wide, tall, drawn] = [width, height, []]; mark(); to = sharp(aim); paint(); });
     size.observe(own.firstElementChild);
 
     const take = (e) => {
