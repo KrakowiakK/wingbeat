@@ -113,7 +113,7 @@ export default (box, options, page) => {
         if (e.defaultPrevented || locked) return;
         stop();
         const jobs = [];
-        const detail = { wait: (job) => { jobs.push(job); } };
+        const detail = { wait(job) { jobs.push(job); Promise.resolve(job).catch(() => {}); } }; // one that nobody waits for any more may fail in silence
         let why = new Error('nothing to copy, give data-text, data-copy="#id" or a <pre> beside the button');
         try { detail.text = source(box, find); } catch (problem) { why = problem; } // no selector; the page may still give a text
         locked = true; // already now, because the page may click in its listener

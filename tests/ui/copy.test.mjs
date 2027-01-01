@@ -456,4 +456,9 @@ tests({
         await t.open(COPY, { head: `${HEAD}<script>addEventListener('ui:run',e=>{if(events.length===1)e.preventDefault()})</script>` });
         await t.click('button'); await t.sleep(50); await t.click('button'); await t.until('done', `${state()}==='done'`);
     },
+    async 'stopped with preventDefault(), and the promise given to wait() fails all the same: the console stays empty'(t) {
+        await t.open(COPY, { head: `${HEAD}<script>addEventListener('ui:run',e=>{e.detail.wait(new Promise((_,no)=>setTimeout(no,50,new Error('no answer'))));e.preventDefault()})</script>` });
+        await t.click('button'); await t.sleep(400);
+        if (`${await t.run('events')}` !== 'run') t.fail(`events: ${await t.run('events')}`);
+    },
 });
