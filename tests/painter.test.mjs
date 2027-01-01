@@ -1690,6 +1690,28 @@ const TESTS = {
             for (let i = 0; i < 20; i += 1) { run(1); if (n.led.at < .1 - 1e-3) fail(`${wait} ms after the soft one it is led to .1, and stands at ${n.led.at}`); }
         }
     },
+    async 'a scene that is built again while a hand leads its number: the steps stay even'() {
+        for (const rate of [60, 125]) for (const after of [1, 4, 7, 10, 13]) {
+            clean();
+            let n;
+            const make = at => scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 370, y: 20, w: 9, h: 9, fill: WHITE, node: 1 }], [n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }), node('spin')], { leads: { n: at } });
+            const s = await show(make(0)); run(40);
+            const from = clock;
+            let [e, last, was, again] = [3, 0, 0, 300];
+            const steps = [];
+            for (let tick = from + 1000 / 60; tick < from + 600; tick += 1000 / 60) {
+                for (; from + e < tick; e += 1000 / rate) {
+                    clock = from + e;
+                    s.tell('lead', { to: { n: last = e / 2000 }, time: .03 });
+                    if (e > again) { again = Infinity; clock = Math.min(tick - .1, clock + after); await s.build(make(last)); }
+                }
+                run(1, tick - clock);
+                steps.push(300 * (n.led.at - was)); was = n.led.at;
+            }
+            const late = steps.slice(12); // 2.5 px each, when they are even
+            if (Math.max(...late) > 3.2 || Math.min(...late) < 1.8) fail(`${rate} events a second, built again ${after} ms after one: steps of ${late.map(x => x.toFixed(2))}`);
+        }
+    },
     async 'the first motion of a page begins as softly as the others, also on a fast screen that the painter does not know yet'() {
         for (const hz of [60, 120, 144]) {
             clean();

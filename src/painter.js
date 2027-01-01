@@ -801,9 +801,8 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     const hurry = (s) => { brisk = performance.now() + 1000; if (!tick) s.head = hop / 1000; };
     const number = (s, name) => s.leads.get(name) || s.leads.set(name, { to: 0 }).get(name);
     /**
-     * New targets of the numbers; without a time (the scene is built again) a number on its way goes on. At once, and before the next frame, because a
-     * soft target may still come before it: when that is asked for, and when nobody would see the way there, that is when the clock stands still, the
-     * scene is off screen, or nothing listens to this number yet.
+     * New targets of the numbers. At once, and before the next frame, because a soft target may still come before it: when that is asked for, and when
+     * nobody would see the way there, that is when the clock stands still, the scene is off screen, or nothing listens to this number yet.
      */
     const steer = (s, to, time) => {
         for (const name in to) {
@@ -818,7 +817,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             // way too: the hand does not come from the end of that one.
             const gap = Math.max(1e-4, q.age - age);
             const rate = (to[name] - q.to) / gap;
-            Object.assign(q, { to: to[name], time: time ?? q.time, age, hand: time < .05 && q.time < .05 && gap < .05 && rate + (q.hand - rate) * Math.exp(-150 * gap) });
+            Object.assign(q, { to: to[name], time, age, hand: time < .05 && q.time < .05 && gap < .05 && rate + (q.hand - rate) * Math.exp(-150 * gap) });
             if (!q.hand) q.far = q.at - (q.aim = q.to);
             if (!(q.time && awake(s) && s.heard?.has(q))) land(q);
         }
@@ -914,8 +913,8 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             aim(s, data.scrolled);
             Object.assign(s, { state: data.state, cues: { __proto__: null, ...data.cues }, bed: !!data.bed }); // at once: whatever comes while building is newer
             // The numbers of a scene taken over are in past, and newer ones wait in the queue of the page with their times. If the page was hidden in the
-            // meantime, neither painter has settled them.
-            if (!data.past) steer(s, data.leads); else if (away) settle(s);
+            // meantime, neither painter has settled them. One that is known here already goes on as it does, also under a hand.
+            if (data.past) { if (away) settle(s); } else for (const name in data.leads) if (!s.leads.has(name)) number(s, name).to = data.leads[name];
             const job = s.job = (s.job || 0) + 1;
             const stale = () => scenes.get(id) !== s || s.job !== job;
             const back = backs.get(id); // at once too: the background of the next build may arrive any moment
