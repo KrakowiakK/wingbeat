@@ -445,11 +445,11 @@ Measured on 2026-12-31 and 2027-01-01 in Chrome without a window and without a g
 
 | Dials on the page | 1× screen | 2× screen |
 |---|---:|---:|
-| 1 | 45 MB | 63 MB |
-| 5 | 77 MB | 147 MB |
-| 20 | 180 MB | 432 MB |
+| 1 | 46 MB | 59 MB |
+| 5 | 71 MB | 138 MB |
+| 20 | 162 MB | 378 MB |
 
-Twenty plain sliders took 27 MB on the 1× screen. With all twenty dials moving, one frame of the painter took 1.4 ms at 1× and 3.3 ms at 2×.
+That is a few seconds after the start; twenty dials on the 2× screen begin with 403 MB. Twenty plain sliders took 27 MB on the 1× screen. With all twenty dials moving, one frame of the painter took 1.4 ms at 1× and 3.3 ms at 2×.
 
 **Icons (`copy`, `heart`) are plain SVGs at rest.** A scene wakes when the pointer has rested on the button for 0.1 s, or when it is focused or pressed. **At most four are awake on a page.** A fifth takes the place of the one unused for longest; when all four are at work, it moves with CSS. A scene goes to sleep six seconds after its last use.
 
