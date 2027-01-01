@@ -2451,7 +2451,7 @@ const TESTS = {
         if (!b.logs.some(l => l.includes('nothing moves'))) fail(`a picture without motion: ${b.logs.join(' | ')}`);
     },
     async 'seek and lead go straight to the painter, and the first picture shows as soon as the painter says it is on the screen'(b) {
-        await b.before("window.asked=0;{const ask=requestAnimationFrame;window.requestAnimationFrame=f=>{asked+=1;return ask(f)}}");
+        await b.before("window.asked=0;{const ask=requestAnimationFrame;window.requestAnimationFrame=f=>{asked+=f.name!=='conduct';return ask(f)}}"); // the beat for the workers of Safari is no work for a command
         const icon = '<div style="position:relative"><svg data-motion viewBox="0 0 90 90" style="width:90px;height:90px"><rect y="40" width="10" height="10" fill="#fd0" data-lead="at" data-move="keys" data-keys="0 linear; 100 x:80"/></svg></div>';
         await start(b, icon); await load(b); await staged(b); await sleep(400);
         const same = await b.run(`(async()=>{
