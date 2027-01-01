@@ -417,7 +417,7 @@ export function Dial({ label, value, onChange }) {
 }
 ```
 
-`dist/ui/ui.d.ts` describes the functions and the events: `import type { UiRun } from 'wingbeat/ui'`. No compiler has checked it yet.
+`dist/ui/ui.d.ts` describes the functions and the events: `import type { UiRun } from 'wingbeat/ui'`. Checked with TypeScript 6.0 in its strict mode.
 
 ## Content-Security-Policy
 

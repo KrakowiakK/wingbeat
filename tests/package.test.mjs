@@ -109,6 +109,8 @@ test('every element has its script, its styles, its page and its test, and the g
     }
     const functions = [read('src/ui/ui.js'), read('dist/ui/ui.d.ts')].map(code => [...code.matchAll(/^export (?:const|async function|function) (\w+)/gm)].map(([, name]) => name).sort());
     assert.deepEqual(...functions, 'ui.d.ts describes other functions than ui.js has');
+    // document and window hear the events too, and querySelector('#save') gives an Element: addEventListener() looks into these two.
+    for (const map of ['GlobalEventHandlersEventMap', 'ElementEventMap']) assert.ok(read('dist/ui/ui.d.ts').includes(`interface ${map} extends UiEvents`), map);
 });
 
 test('the custom properties in docs/ui.md are the ones in base.css', () => {

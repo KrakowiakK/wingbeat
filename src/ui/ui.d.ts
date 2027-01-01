@@ -14,14 +14,19 @@ export interface UiRun {
     wait(job: PromiseLike<unknown>): void;
 }
 
+/** The events of a Copy button. They bubble, so document and window hear them too. */
+export interface UiEvents {
+    'ui:run': CustomEvent<UiRun>;
+    /** detail: what the job gave; an array when it came through wait(). */
+    'ui:done': CustomEvent<unknown>;
+    /** detail: the error. */
+    'ui:fail': CustomEvent<unknown>;
+}
+
 declare global {
-    interface HTMLElementEventMap {
-        'ui:run': CustomEvent<UiRun>;
-        /** detail: what the job gave; an array when it came through wait(). */
-        'ui:done': CustomEvent<unknown>;
-        /** detail: the error. */
-        'ui:fail': CustomEvent<unknown>;
-    }
+    interface GlobalEventHandlersEventMap extends UiEvents {}
+    /** What document.querySelector('#save') gives. */
+    interface ElementEventMap extends UiEvents {}
 }
 
 /** What does not fit into an attribute. */
@@ -33,7 +38,7 @@ export interface UiOptions {
  * Makes an element out of a box with data-ui, or makes it again with other options. Boxes on the page are found without it. Gives undefined, and one
  * warning in the console, when it cannot be made; a box in a shadow root or in another document cannot.
  */
-export function mount(box: HTMLElement, options?: UiOptions): Promise<UiElement | undefined>;
+export function mount(box: Element, options?: UiOptions): Promise<UiElement | undefined>;
 
 /** After a change that the browser does not announce: input.value or input.checked set by a script, new data-* on the box. */
-export function update(box: HTMLElement): void;
+export function update(box: Element): void;
