@@ -1640,6 +1640,16 @@ const TESTS = {
             if (Math.abs(shown.at(-1) - end) > 1e-3) fail(`stops at ${shown.at(-1)} instead of ${end}`);
         }
     },
+    async 'a signal called back before it has begun shows nothing of its way'() {
+        for (const [delay, every, wait] of [[.5, .3, 1], [.5, .3, 20], [.1, .02, 2], [0, .02, 0]]) {
+            clean();
+            const n = node('cue', { cue: 'go', every, delay, keys: keys([0], [1, { x: 300 }]) });
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [n])); run(3);
+            s.tell('play', { name: 'go' }); run(wait); s.tell('play', { name: 'go', back: true });
+            for (let i = 0; i < 40; i += 1) { run(1); if (n.at) fail(`delay ${delay} s, called back after ${wait} frames: ${n.at} of the way`); }
+            const { drawn } = s; run(40); if (s.drawn !== drawn) fail('does not sleep afterwards');
+        }
+    },
     async 'the first motion of a page begins as softly as the others, also on a fast screen that the painter does not know yet'() {
         for (const hz of [60, 120, 144]) {
             clean();
