@@ -476,4 +476,15 @@ tests({
         await t.run("(document.querySelector('button').remove(),1)"); await t.sleep(600);
         if ((await t.run('copied')).length) t.fail(`copied: ${await t.run('copied')}`);
     },
+    async 'a patch throws our nodes out in the middle of a job: no second job, and the page hears the end of the first'(t) {
+        await t.open(button('id="x" data-job="700" data-done="Saved"'), { head: HEAD });
+        await t.click('#x'); await t.until('busy', `${state()}==='busy'`);
+        await t.run("(document.querySelectorAll('#x>.wing-own').forEach(el=>el.remove()),1)"); await t.sleep(50);
+        await t.until('made again, and busy', `${state()}==='busy'&&document.querySelector('#x>.wing-own')`);
+        await t.click('#x');
+        await t.until('done', `${state()}==='done'`);
+        if (await t.run('events.join()') !== 'run,done') t.fail(`events: ${await t.run('events')}`);
+        await t.until('at rest', `${state()}==='idle'`);
+        await t.click('#x'); await t.until('a second job', "events.join()==='run,done,run,done'");
+    },
 });

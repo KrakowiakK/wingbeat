@@ -50,6 +50,7 @@ async function write(text, box) {
     try { if (!document.execCommand('copy') || !done) throw new Error('copying is not allowed here'); } finally { document.removeEventListener('copy', hear, true); }
 }
 const sleep = ms => new Promise((go) => { setTimeout(go, ms); });
+const running = new WeakMap(); // button -> its job, [the outcome, what it gave]: one that is made again in the middle goes on with it
 
 /** The interface of an element is described at the top of ui.js. */
 export default (box, options, page) => {
@@ -112,7 +113,7 @@ export default (box, options, page) => {
     const seen = async () => { while (document.hidden && !signal.aborted) await new Promise((go) => { document.addEventListener('visibilitychange', go, { once: true, signal }); signal.addEventListener('abort', go); }); };
     const tell = (name, detail) => box.dispatchEvent(new CustomEvent(`ui:${name}`, { bubbles: true, cancelable: name === 'run', detail }));
 
-    box.addEventListener('click', async (e) => {
+    box.addEventListener('click', (e) => {
         if (e.defaultPrevented || locked) return;
         stop();
         const jobs = [];
@@ -127,20 +128,21 @@ export default (box, options, page) => {
             if (state !== 'idle') show('idle');
             return;
         }
+        const empty = !jobs.length && detail.text == null;
+        if (empty) console.warn('wingbeat ui:', why.message, box);
+        const job = (empty ? Promise.reject(why) : jobs.length ? Promise.all(jobs) : write(detail.text, box)).then(result => ['done', result], error => ['fail', error]);
+        running.set(box, job);
+        job.then(() => { running.delete(box); });
+        finish(job, SOON);
+    }, { signal });
+    /** From the start of a job to its outcome, and back to rest. soon: ms until the spinner. */
+    async function finish(job, soon) {
+        locked = true;
         let began;
-        later(() => { began = performance.now(); show('busy'); }, SOON);
+        later(() => { began = performance.now(); show('busy'); }, soon);
         later(() => { say(text('busy')); }, 1000);
-        let [end, result] = ['done'];
-        try {
-            if (!jobs.length && detail.text == null) {
-                console.warn('wingbeat ui:', why.message, box);
-                throw why;
-            }
-            result = await (jobs.length ? Promise.all(jobs) : write(detail.text, box));
-        } catch (error) {
-            [end, result] = ['fail', error];
-        }
-        if (signal.aborted) return; // the button has left the page
+        const [end, result] = await job;
+        if (signal.aborted) return; // the button has left the page, or was made again
         tell(end, result);
         if (began) await sleep(began + LEAST - performance.now());
         else {
@@ -154,7 +156,8 @@ export default (box, options, page) => {
         say(text(end));
         locked = false;
         later(() => { show('idle'); }, SHOWN[end]);
-    }, { signal });
+    }
+    if (running.has(box)) finish(running.get(box), 0);
 
     return {
         update() {},
