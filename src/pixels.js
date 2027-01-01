@@ -785,6 +785,7 @@ export async function createPixels(data) {
     }
 
     return {
+        stages, // for meter.js
         size: () => memory.buffer.byteLength,
         point(x, y) { pointer.to = [x, y]; },
         /**
@@ -892,23 +893,6 @@ export async function createPixels(data) {
             // visible band is waiting.
             const cost = rects.reduce((sum, [x0, y0, x1, y1]) => sum + (x1 - x0) * (y1 - y0) + 4096, 0);
             if (cost > screen.whole * W * H && !debt.includes(1)) this.show(screen); else screen.put(ready, W, H, rects);
-        },
-        /**
-         * A look at the cost, see stats(svg): from now on counts in how many tiles per frame, on average, each piece is painted. Returns a function
-         * that ends it. The counters wrap the blocks only for that time, so an ordinary frame knows nothing about them.
-         */
-        meter() {
-            const undo = [];
-            const wrap = (owner, name, more) => { const was = owner[name]; owner[name] = (...how) => more(() => was.apply(owner, how), how[1]); undo.push(() => { owner[name] = was; }); };
-            const sum = (list) => list.reduce((x, v) => x + v, 0);
-            const rows = [this, ...pieces].map(p => (p.row = { tiles: 0, bytes: p.bytes || memory.buffer.byteLength }));
-            let frames = 0;
-            wrap(this, 'paint', (work) => { work(); frames += 1; for (const s of stages) rows[0].tiles += sum(s.done); });
-            for (const s of stages) {
-                for (const item of s.items) wrap(item, 'draw', (work, q) => { work(); item.piece.row.tiles += max(0, ceil((min(q[2], item.box[2]) - max(q[0], item.box[0])) / TW)); });
-                if (s.dots) wrap(s.dots, 'dot', (work) => { const was = s.done.slice(); s.done.fill(0); work(); s.dots.piece.row.tiles += sum(s.done); was.forEach((v, i) => { if (v) s.done[i] = v; }); }); // the points of a swarm place themselves, over the whole layer, also where the previous ones have just left
-            }
-            return () => { for (const put of undo) put(); return rows.map(({ tiles: n, bytes }) => ({ tiles: n / (frames || 1), bytes })); };
         },
         /** The next build compiles the kernels anew. */
         forget() { compiled.clear(); },

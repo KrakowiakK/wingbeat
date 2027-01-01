@@ -2393,16 +2393,6 @@ class Scene {
         if (to !== this.scrolled) this.tell({ do: 'scroll', id: this.id, to: this.scrolled = to });
     }
 
-    /** See stats(svg). */
-    async cost() {
-        const parts = [this.svg, ...(this.parts || [])];
-        const rows = this.tell ? await ask(this.tell, { do: 'cost', id: this.id }) : [];
-        const sum = new Map(); // the letters of one text are one element
-        rows.forEach(({ tiles, bytes }, i) => { const [n, b] = sum.get(parts[i]) || [0, 0]; sum.set(parts[i], [n + tiles, b + bytes]); });
-        return [...sum].map(([el, [tiles, bytes]]) => ({ el, move: el === this.svg ? 'whole scene' : el.closest('[data-move]')?.dataset.move || 'still', tiles: +tiles.toFixed(1), megabytes: mega(bytes) }))
-            .sort((a, b) => b.tiles - a.tiles || b.megabytes - a.megabytes);
-    }
-
     /** opaque: the canvas will be opaque, so nothing shows through the background. */
     async backdrop(background, area, view, pen, opaque) {
         const box = [(area.x - view[4]) / view[0], (area.y - view[5]) / view[3], area.w / view[0], area.h / view[3]];
@@ -2676,7 +2666,8 @@ export const seek = (svg, time = null) => {
  * painted per frame, and how much memory it takes.
  */
 export async function stats(svg) {
-    if (svg) return scenes.get(svg)?.cost() ?? [];
+    const s = scenes.get(svg);
+    if (svg) return s ? (await import('./meter.js')).table(s, ask, urlOf('./meter.js')) : [];
     const all = await Promise.all(painters().map(tell => ask(tell, { do: 'count' }).catch(() => ({ drawn: 0, spent: 0, bytes: 0 }))));
     const sum = (key) => all.reduce((x, c) => x + c[key], 0);
     return { worker: crew.length > 0, drawn: sum('drawn'), ms: Math.max(0, ...all.map(c => c.spent)), megabytes: mega(sum('bytes')), level, scenes: scenes.size, crew: all };

@@ -1089,17 +1089,8 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             backs.delete(id);
             return s && { time: s.time, frozen: s.frozen, scroll: s.scroll, scrolled: s.scrolled, scrolls: s.scrolls, look: s.look, point: s.point, late: s.late, leads: s.leads, heard: s.heard, nodes: s.nodes?.filter(n => n.cue).map(({ cue, kind, delay, at, run, was, banked }) => ({ cue, kind, delay, at, run, was, banked })) };
         },
-        /**
-         * The cost of the whole scene and of its pieces, counted for one second. A plain canvas pastes everything in every frame, so there the size
-         * is enough.
-         */
-        cost({ id }) {
-            const s = scenes.get(id);
-            if (!s?.data) return [];
-            const { engine, pieces, w, h } = s.data;
-            if (!engine) return [{ sw: w, sh: h, all: weigh(s.data) }, ...pieces].map(p => ({ tiles: Math.ceil(p.sw / 64) * Math.ceil(p.sh / 16), bytes: p.sw * p.sh * (p.fine ? 20 : 4) + (p.all || extra(p)) }));
-            return (s.costs ||= new Promise((done) => { const end = engine.meter(); setTimeout(() => { s.costs = null; done(end()); }, 1000); }));
-        },
+        /** See stats(svg). Whatever counts is in meter.js, because only those who measure download it. */
+        async cost({ id, file }) { const { count } = await import(file); return count(scenes.get(id), weigh, extra); },
         count() { return { drawn, spent, bytes: [...scenes.values()].reduce((sum, { data, canvas }) => sum + (data ? weigh(data) + (data.engine ? 0 : canvas.width * canvas.height * 4) : 0), 0) }; },
     };
     // A message with a number is a question: the result of the command returns with the same number. Each one wakes the painter and makes it repaint

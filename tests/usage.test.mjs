@@ -164,6 +164,16 @@ TESTS['loading: a page without a picture downloads neither the pixel painter nor
     const got = [...new Set(asked)].sort().join(' ');
     if (got !== 'motion.css motion.js painter.js style.js wingbeat.js') fail(`downloaded ${got}`);
 };
+TESTS['loading: what counts the cost for stats(svg) is downloaded only after that call'] = async (b) => {
+    for (const [name, head] of [['a worker', ''], ['the main thread', '<script>window.Worker=class{constructor(){throw new Error()}}</script>']]) {
+        const at = fresh();
+        const { worker } = await check(b, page('/count.html', html(PICTURE, head + HEAD.replaceAll('/wingbeat/', at))), { api: `${at}wingbeat.js`, quiet: !head });
+        if (worker === !!head) fail(`${name}: painted elsewhere`);
+        if (asked.includes('meter.js')) fail(`${name}: downloaded although nobody measures`);
+        const rows = await b.run(`import('${at}wingbeat.js').then(m=>m.stats(document.querySelector('svg'))).then(rows=>rows.map(r=>r.move))`);
+        if (rows[0] !== 'whole scene' || rows.length < 2 || !asked.includes('meter.js')) fail(`${name}: ${rows}; asked for ${asked}`);
+    }
+};
 // ---------- add-ons: an effect in files of its own (addEffect) ----------
 const GLASS = '<svg data-motion viewBox="0 0 400 300" style="width:400px;display:block"><rect width="400" height="300" fill="#246"/><path d="M0 0L400 300M0 300L400 0M200 0V300" stroke="#fc3" stroke-width="9"/><circle data-move="lens" cx="200" cy="150" r="60" fill="none"/></svg>';
 const HELD = GLASS.replace(/<circle.*?\/>/, '<g data-move="keys" data-lead="x" data-keys="0 x:-200; 100 x:200"><g data-move="keys" data-lead="y" data-keys="0 y:-150; 100 y:150">$&</g></g>'); // two numbers carry it

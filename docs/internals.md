@@ -104,7 +104,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 Measured on `dist` by `npm run numbers`, each file compressed separately. `motion.css` holds the same styles as `style.js`, for a `<link>` in the page.
 <!-- /numbers:files -->
 
-`draw.js`, `shape.js` with `morph.js`, and the effects are loaded only when a picture on the page uses them, each file once per page. `ui/` holds the add-ons, the glass lens and Wingbeat UI: a page loads them itself. What each element of Wingbeat UI downloads: [ui.md](ui.md#what-a-page-downloads).
+`draw.js`, `shape.js` with `morph.js`, and the effects are loaded only when a picture on the page uses them, each file once per page; `meter.js` only after a call of `stats(svg)`. `ui/` holds the add-ons, the glass lens and Wingbeat UI: a page loads them itself. What each element of Wingbeat UI downloads: [ui.md](ui.md#what-a-page-downloads).
 
 ## Measuring your own page
 
@@ -119,7 +119,7 @@ Measured on `dist` by `npm run numbers`, each file compressed separately. `motio
 - `fields.js` prepares a grid and enlarges fields. `effects.js` (keyframes of `aurora`, `fog` and `mesh`), `swarm.js`, `fluid.js` and `snowflake.js` use it.
 - `water.js`, `globe.js`, `relief.js`, `draw.js` (the `data-draw` attribute) and `morph.js` (`shape:` in `data-keys`) stand alone.
 
-`shape.js` is the only additional file for the page itself: it reads the outlines for `morph.js` and prepares the paint.
+For the page itself there are two: `shape.js` reads the outlines for `morph.js` and prepares the paint, and `meter.js`, which the painter loads too, counts for `stats(svg)`.
 
 Add a new file to `modules` in `motion.js` and to `families` in `painter.js` (or to `files` there, when it is not an effect), after the files it depends on. A worker has no import map, so the main thread resolves the addresses through `urlOf`, both in advance (`warm`) and when a scene is built. The files of a scene are downloaded in parallel. `wingbeat.js` names `painter.js` only so that it comes together with `motion.js`. It cannot do the same for `pixels.js`: a static import would download it also where no picture needs it, and the code of a module runs only after all its static imports have arrived. A page that wants it sooner uses [hints](guide.md#a-faster-first-frame). The painter calls `createEffects` in the order of the list and adds the blocks in the order of the picture.
 
