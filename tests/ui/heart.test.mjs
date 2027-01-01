@@ -21,9 +21,9 @@ const film = async (t, name, work, tail = 900) => (await t.film(name, work, { of
 const awake = async (t) => { await t.move([5, 5]); await t.move(t.at(box)); await t.ready(); await t.sleep(120); };
 /**
  * How it stands in the end. Asked anew and not taken from the last picture of a film: Firefox without a window sometimes stands still for ten seconds
- * while it is photographed.
+ * while it is photographed, also two or three times in a row, and such a picture is empty.
  */
-const ends = (t, what, test) => t.until(what, async () => test((await t.shot('', { of: box, spare: 20 }).then(seen)).heart), 15000);
+const ends = (t, what, test) => t.until(what, async () => test((await t.shot('', { of: box, spare: 20 }).then(seen)).heart), 45000);
 const FULL = 260; // px of a full heart, a little less than it has
 const most = (frames, what) => Math.max(...frames.map(f => f[what]));
 /** Once it has been full, it stays full: nobody sees it filled, empty and filled again. */
