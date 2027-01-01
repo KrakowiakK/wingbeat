@@ -90,14 +90,14 @@ Each effect is loaded only when a picture uses it.
 <!-- numbers:size -->
 | What the pictures on the page use | Download, gzip |
 |---|---:|
-| Motions | 71.9 kB |
-| … and `data-draw` | 74.5 kB |
-| … and `shape:` | 88.2 kB |
-| … and `water` | 75.3 kB |
-| … and `mesh` | 81.0 kB |
-| … and the `lens` | 80.1 kB |
-| Everything | 126.0 kB |
-| Motions, when every picture has `data-motion="canvas"` | 53.0 kB |
+| Motions | 70.3 kB |
+| … and `data-draw` | 72.9 kB |
+| … and `shape:` | 86.2 kB |
+| … and `water` | 73.6 kB |
+| … and `mesh` | 79.1 kB |
+| … and the `lens` | 78.1 kB |
+| Everything | 122.5 kB |
+| Motions, when every picture has `data-motion="canvas"` | 52.2 kB |
 <!-- /numbers:size -->
 
 Measured on `dist` by `npm run numbers`, every file compressed separately with gzip at level 9. Comments are removed, names are not shortened. Wingbeat UI has [a table of its own](docs/ui.md#what-a-page-downloads).

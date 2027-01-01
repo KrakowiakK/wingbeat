@@ -36,7 +36,7 @@ const pages = [
     ['… and `water`', '… i `water`', [...START, 'pixels.js', ...js(extras(['water']))]],
     ['… and `mesh`', '… i `mesh`', [...START, 'pixels.js', ...js(extras(['mesh']))]],
     ['… and the `lens`', '… i soczewka `lens`', [...START, 'pixels.js', 'ui/lens.js', 'ui/lens-paint.js']],
-    ['Everything', 'Wszystko', Object.keys(files).filter(f => f.endsWith('.js') && !f.startsWith('ui/'))], // without the add-on
+    ['Everything', 'Wszystko', Object.keys(files).filter(f => f.endsWith('.js') && !f.startsWith('ui/') && f !== 'meter.js')], // without the add-on and what only stats(svg) asks for
     ['Motions, when every picture has `data-motion="canvas"`', 'Ruchy, gdy każdy rysunek ma `data-motion="canvas"`', START],
 ].map(([name, pl, list]) => ({ name, pl, files: list, gzip: sum(list) }));
 /**

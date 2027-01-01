@@ -108,6 +108,14 @@ function stage(painter) {
     return { id, events, paint, canvas, tell, send, build, renew() { fresh = true; }, get px() { return canvas.px.slice(); }, get drawn() { return paint({ do: 'count' }).drawn; }, exact(time) { tell('seek', { time }); return canvas.px.slice(); } };
 }
 const show = async (data, painter) => { const s = stage(painter); await s.build(data); if (s.events.length) fail(s.events[0].text); return s; };
+/** In how many tiles per frame each piece is painted while frames() runs for a second or more. The painter loads meter.js first, and only then sets its timer. */
+const cost = async (s, frames) => {
+    const all = s.tell('cost', { file: url('meter.js') });
+    const had = timers.size; // with the one of a painter that has just been woken up
+    while (timers.size === had) await new Promise(setImmediate);
+    frames();
+    return (await all).slice(1).map(row => row.tiles);
+};
 
 // ---------- the image ----------
 const far = (a, b) => Math.max(Math.abs((a & 255) - (b & 255)), Math.abs((a >>> 8 & 255) - (b >>> 8 & 255)), Math.abs((a >>> 16 & 255) - (b >>> 16 & 255)));
@@ -1012,7 +1020,7 @@ const TESTS = {
         }
         s.tell('drop');
         // How many tiles of the aurora are painted under a wide shape whose edge trembles: those in its middle nobody sees.
-        const under = async (fill) => { const t = await make([forms[0], box(70, 32, 570, 288)], [0, 1, 0], [[0], [.5, { form: 1 }], [1]], fill); run(30); const cost = t.tell('cost'); run(62); return (await cost)[1].tiles; };
+        const under = async (fill) => { const t = await make([forms[0], box(70, 32, 570, 288)], [0, 1, 0], [[0], [.5, { form: 1 }], [1]], fill); run(30); return (await cost(t, () => run(62)))[0]; };
         const [solid, glass] = [await under(RED), await under([255, 0, 0, 128])];
         if (solid > .6 * glass) fail(`under a solid shape ${solid} tiles of the effect are painted, under a translucent one ${glass}`);
     },
@@ -1703,12 +1711,12 @@ const TESTS = {
     async 'a number: only what it leads is painted, and at rest nothing is'() {
         const s = await show(scene(600, 200, NIGHT, [RED, GREEN, WHITE].map((fill, i) => ({ x: 10, y: 10 + 60 * i, w: 40, h: 40, fill, node: i, ...(i === 2 && { wave: 2 }) })), [led('a', 'keys', { keys: keys([0], [1, { x: 500 }]) }), led('b', 'keys', { keys: keys([0], [1, { x: 500 }]) }), led('b', 'wave', { box: [10, 130, 40, 40], by: 9, pin: 'left' }, true)]));
         run(30);
-        const cost = async (act) => { const all = s.tell('cost'); for (let i = 0; i < 65; i += 1) { act(i); run(); } return (await all).slice(1).map(row => row.tiles); };
+        const measure = act => cost(s, () => { for (let i = 0; i < 65; i += 1) { act(i); run(); } });
         for (const [what, act] of [['softly', i => i % 20 || s.tell('lead', { to: { a: i % 40 ? 1 : 0 }, time: .3 })], ['under a finger', i => s.tell('lead', { to: { a: i / 65 }, time: 0 })]]) {
-            const [a, b, c] = await cost(act);
+            const [a, b, c] = await measure(act);
             if (!(a > .5) || b || c) fail(`${what}: ${a}, ${b} and ${c} tiles per frame`);
         }
-        const [a, b, c] = await cost(i => s.tell('lead', { to: { b: i / 65 }, time: 0 }));
+        const [a, b, c] = await measure(i => s.tell('lead', { to: { b: i / 65 }, time: 0 }));
         if (a || !(b > .5) || !(c > .5)) fail(`the other number: ${a}, ${b} and ${c} tiles per frame`);
         run(60);
         const [{ puts }, asked] = [s.canvas, serial];
@@ -2476,7 +2484,7 @@ const TESTS = {
         const PAGE = 65536;
         const [IMAGE, BASE, TABLE, LINE, GLASS] = [PAGE, 2 * PAGE, 2 * PAGE + 16384, 2 * PAGE + 49152, 2 * PAGE + 57344];
         const memory = new WebAssembly.Memory({ initial: 4 }); // the last page is for a picture that ends with the memory
-        const { lens } = (await WebAssembly.instantiate(Uint8Array.from(KERNEL, c => c.charCodeAt(0)), { env: { memory, __memory_base: BASE, __table_base: 0, __stack_pointer: new WebAssembly.Global({ value: 'i32', mutable: true }, BASE + ROOM) } })).instance.exports;
+        const { lens } = (await WebAssembly.instantiate(Uint8Array.from(KERNEL, c => 123 - c.charCodeAt(0)), { env: { memory, __memory_base: BASE, __table_base: 0, __stack_pointer: new WebAssembly.Global({ value: 'i32', mutable: true }, BASE + ROOM) } })).instance.exports;
         const [words, floats] = [new Uint32Array(memory.buffer), new Float32Array(memory.buffer)];
         const { int, real, pick } = dice(Number(process.argv[3] || 7));
         for (let round = 0; round < 400; round += 1) {

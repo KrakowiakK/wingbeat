@@ -388,7 +388,7 @@ function scribe(type, tired, pause, need) {
     };
     /** under: the parent's look in the image; refs: what the copy refers to; skip: properties taken over by the window. */
     function shell(el, content, under, refs, skip = []) {
-        if (el.localName === 'foreignObject') throw new Error('the browser would not give the image back with <foreignObject>: put that HTML beside the picture');
+        if (el.localName === 'foreignObject') throw new Error('<foreignObject> does not work: put that HTML beside the picture');
         // A copy with a photo's address would load it at once, and WebKit then downloads the file again. raster() fills the content in later.
         const url = el.localName === 'image' && address(el);
         const c = url ? make('image', { 'data-url': url }) : el.cloneNode(false);
@@ -400,14 +400,14 @@ function scribe(type, tired, pause, need) {
             if (name === 'id' || name === 'class' || name === 'style' || name.startsWith('data-') || skip.includes(name) || (!ns && /[^\w-]/.test(name))) { c.removeAttribute(name); continue; }
             has.add(name);
             if (!name.endsWith('href')) { cite(value, refs); if (url && name !== 'xmlns') c.setAttributeNS(ns, name, value); }
-            else if (value[0] === '#') { if (el.localName !== 'a') refs.add(value.slice(1)); } else if (el.localName === 'use') throw new Error(`<use href="${value}">: an image cannot reach into another file, paste that <symbol> into the page`);
+            else if (value[0] === '#') { if (el.localName !== 'a') refs.add(value.slice(1)); } else if (el.localName === 'use') throw new Error(`<use href="${value}"> cannot reach into another file: paste that <symbol> into the page`);
         }
         const css = style(el);
         // A CSS rule can change the sizes and transforms given in attributes.
         for (const name of SIZES[el.localName] || []) { const v = css.getPropertyValue(name); if (v !== 'auto' && parseFloat(v) !== (parseFloat(el.getAttribute(name)) || 0)) c.style.setProperty(name, v); }
         const turned = used ? ruled(el, css, reached) : turn(el);
         if (turned) { c.setAttribute('transform', `matrix(${turned.join(' ')})`); c.removeAttribute('transform-origin'); }
-        if (css.vectorEffect === 'non-scaling-stroke') hint(el, 'vector-effect: non-scaling-stroke depends on the size of the picture on screen: give the stroke width in the units of the picture');
+        if (css.vectorEffect === 'non-scaling-stroke') hint(el, 'vector-effect: non-scaling-stroke does not work: give the stroke width in the units of the picture');
         if (!NO_LOOK.test(el.localName)) inherited(el).forEach((v, i) => {
             if (!v || (v === under[i] && !has.has(names[i]))) return;
             const mine = v === css.color && tinted(el, names[i]) ? 'currentColor' : v;
@@ -748,7 +748,7 @@ function plan(by, el, svg, matrix, p, pen) {
         if (curves.length) lines.push({ curves, half: parseFloat(css.strokeWidth) / 2 * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])), round: css.strokeLinecap === 'round' });
     }
     if (lines.length) return { by, lines, glow };
-    hint(el, `data-draw="${by}" has nothing to follow: put it straight on a path (not on <use>) or give the #id of a guide path, left, right, top, bottom, center or noise`);
+    hint(el, `data-draw="${by}" has nothing to follow: put it straight on a path, not on <use>, or give the #id of a path, left, right, top, bottom, center or noise`);
     return null;
 }
 
@@ -771,7 +771,7 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
     const knows = custom[kind] ? Object.keys(dataset).filter(name => Number.isFinite(parseFloat(dataset[name])) && !Number.isNaN(Number(dataset[name]))) : `${KNOWS[kind]}${dataset.lead ? '' : ' every'} delay origin* when* move*${effect || RIGID.test(kind) ? '' : ' density'}${effect || /^(scroll|follow|frames)$/.test(kind) ? '' : ' each*'}${effect || /^(blink|follow|cue|scroll|burst)$/.test(kind) ? '' : ' lead*'}`.trim().split(' ');
     const names = knows.map(name => name.replace('*', ''));
     // Names with an extra hyphen and these few belong to other scripts on the page or to graphics programs.
-    if (!custom[kind]) for (const name of Object.keys(dataset)) if (!names.includes(name) && !/[A-Z]|^(name|controller|action|testid)$/.test(name)) hint(el, `data-${name} means nothing with data-move="${kind}" (known: ${list(names)}; name your own data with a hyphen, e.g. data-my-${name})`);
+    if (!custom[kind]) for (const name of Object.keys(dataset)) if (!names.includes(name) && !/[A-Z]|^(name|controller|action|testid)$/.test(name)) hint(el, `data-${name} means nothing with data-move="${kind}" (known: ${list(names)}; your own data needs a hyphen, e.g. data-my-${name})`);
     const p = { kind, every: 0, delay: 0 }; // first what everyone has: with fields in the same order the painter is faster
     for (const name of knows) if (!name.endsWith('*') && number(name) !== undefined) p[name] = number(name);
     Object.assign(p, { part, parts, el: custom[kind] && el, every: tame(number('every')) || PERIOD[kind] || 6, delay: (tame(number('delay')) || 0) + (kind === 'cue' || kind === 'burst' ? late : -late) });
@@ -803,7 +803,7 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
         if (draw && reduced.matches && kind !== 'cue' && !p.lead) for (const k of p.keys) { delete k.draw; delete k.wipe; }
         else if (draw && !shown) { if (p.keys.at(-1).at < 1) p.keys.push({ ...p.keys.at(-1), at: 1 }); for (const k of p.keys) k.draw = 100 * k.at; }
         if (kind === 'path') for (const k of p.keys) k.far ??= k.at; // a missing at: as much of the way as of the time
-        else if (p.keys.some(k => 'far' in k)) throw new Error('data-keys: at: is a place on a path, it works only with data-move="path"');
+        else if (p.keys.some(k => 'far' in k)) throw new Error('data-keys: at: is a place on a path, for data-move="path"');
     }
     if (kind === 'cue' || kind === 'burst') p.cue = dataset.cue?.trim() || bad('cue', 'the name of a signal, e.g. view', dataset.cue);
     p.pin = one('pin', 'left', 'right', 'top', 'bottom', 'none') || (kind === 'wave' ? 'left' : '');
@@ -864,7 +864,7 @@ function letters(text, words, pen) {
         const line = [tidy, all].find(row => row.reduce((n, [c]) => n + c.length, 0) === text.getNumberOfChars());
         const { direction, writingMode } = pen.style(text);
         if (!line || direction === 'rtl' || !writingMode.startsWith('h') || /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(text.textContent) || text.querySelector('textPath') || [text, ...text.querySelectorAll('*')].some(e => e.lengthAdjust?.baseVal === 2)) {
-            hint(text, 'this text cannot be split, so it moves as a whole (only horizontal left-to-right writing can, without textPath, lengthAdjust or a text-transform that changes the number of letters)');
+            hint(text, 'this text cannot be split and moves as a whole: that needs horizontal left-to-right writing, without textPath, lengthAdjust or a text-transform that changes the number of letters');
             return null;
         }
         const drop = top - text.getExtentOfChar(0).y;
@@ -928,11 +928,11 @@ async function dissect(svg, effects, pen) {
     const special = (el) => moves(el) || anchors.has(el) || (el.hasAttribute('data-when') && !within(el));
     for (const el of svg.querySelectorAll('tspan[data-move], textPath[data-move]')) hint(el, 'part of a text does not move on its own: put data-move and data-each on <text>, or make that part a separate <text>');
     for (const el of svg.querySelectorAll('[data-draw]:not([data-move])')) hint(el, 'data-draw needs data-move="cue", "scroll" or "keys" on the same element');
-    for (const el of svg.querySelectorAll('[data-density]:not([data-move])')) hint(el, 'data-density works only together with data-move on the same element');
-    for (const el of svg.querySelectorAll('[style*="display"]:not([data-move], [data-when])')) if (el.style.display === 'none' && el.querySelector('[data-move]')) hint(el, 'display: none on a group without data-move also hides the motion inside it: put it on the moving elements themselves');
+    for (const el of svg.querySelectorAll('[data-density]:not([data-move])')) hint(el, 'data-density needs data-move on the same element');
+    for (const el of svg.querySelectorAll('[style*="display"]:not([data-move], [data-when])')) if (el.style.display === 'none' && el.querySelector('[data-move]')) hint(el, 'display: none on a group hides the motion inside it: put it on the moving elements');
     for (const el of svg.querySelectorAll('use')) {
         const from = el.closest('defs, symbol') ? null : find(svg, el.getAttribute('href') || el.getAttributeNS(XLINK, 'href'));
-        if (from?.matches('[data-move]') || from?.querySelector('[data-move]')) hint(el, 'motion inside <use> does not work, because it is a still copy: keep only the shape in <defs> and put data-move on <use>');
+        if (from?.matches('[data-move]') || from?.querySelector('[data-move]')) hint(el, 'motion inside <use> does not work: keep only the shape in <defs> and put data-move on <use>');
     }
     /** The motion of an element, or null when the author made a mistake: then the element stands still and the rest of the scene goes on. */
     const routes = new Map();
@@ -985,7 +985,7 @@ async function dissect(svg, effects, pen) {
         const soft = /url|gradient/.test(mask);
         let shaped = inner || cut || soft;
         if (shaped) for (let i = node; i >= 0; i = nodes[i].parent) if (!nodes[i].when) {
-            if (!nodes[node].forms) hint(el, 'clip-path and mask on an element that moves itself travel with each of its parts separately; clip a group that stands still');
+            if (!nodes[node].forms) hint(el, 'clip-path and mask on a moving element travel with each of its parts: put them on a group that stands still');
             shaped = false;
             break;
         }
@@ -1049,7 +1049,7 @@ async function dissect(svg, effects, pen) {
     /** A speck, and whatever data-draw reveals, is one bitmap: nothing inside moves on its own. */
     const solid = (el, { kind, draw }) => {
         const whole = draw !== undefined ? 'data-draw' : /^(particles|burst)$/.test(kind) && `data-move="${kind}"`;
-        if (whole && holds.has(el)) hint(el, `motion and mix-blend-mode inside ${whole} do not work separately: put them on this element`);
+        if (whole && holds.has(el)) hint(el, `motion and mix-blend-mode inside ${whole} do not work: put them on this element`);
         return whole;
     };
     /** Piece p of el appears bit by bit if one of the motions from..to has data-draw. */
@@ -1428,7 +1428,7 @@ const styled = (words) => {
 };
 /** The typefaces of these texts: { style: what to add to the image, lost: something could not be written in }. */
 async function lettering(words, used) {
-    const miss = (family, why) => hint(words[0], `the typeface ${family} is missing from the image, so the text gets a fallback: ${why}. The simplest way is to keep fonts on your own domain`);
+    const miss = (family, why) => hint(words[0], `the typeface ${family} is missing from the image: ${why}. The simplest way: put it on your own domain`);
     const faces = new Set((await Promise.all([...used].map(([font, chars]) => document.fonts.load(font, chars).catch(() => { // the page then shows the next one on the list
         miss(font.replace(/.*16px /, ''), 'the file did not load, or the other domain does not send Access-Control-Allow-Origin');
         return [...document.fonts].filter(f => f.status === 'loaded' && bare(font).includes(bare(f.family)));
@@ -1442,7 +1442,7 @@ async function lettering(words, used) {
         // Chrome does not make the image wait for a typeface it sees for the first time, and the text comes out empty. It takes a file already loaded
         // by the page at once.
         return [`${text.slice(0, -1)};src:${src}}`, await new FontFace(face.family, src).load()];
-    }).catch(() => { embedded.delete(face); miss(face.family, 'add crossorigin to the <link> with a stylesheet from another domain, and font-src data: plus the typeface\'s domain in connect-src to the page\'s CSP'); return []; }));
+    }).catch(() => { embedded.delete(face); miss(face.family, 'put crossorigin on the <link> of a stylesheet from another domain, and in the CSP of the page data: in font-src and the other domain in connect-src'); return []; }));
     const css = (await Promise.all([...faces].map(face => embedded.get(face)))).map(([rule]) => rule);
     return { style: Object.assign(document.createElementNS(NS, 'style'), { textContent: css.join('') }), lost: css.includes(undefined) };
 }
@@ -1740,7 +1740,7 @@ function bedOf(svg) {
     // when it has a height of its own.
     const end = far === document.body && styleOf(far, 'position') === 'static' ? root : far;
     for (let up = el; up && up !== end; up = up.parentElement) if (clips(up) && (up !== document.body || up.scrollHeight > up.clientHeight + 1)) {
-        hint(svg, 'beside the picture there is a position: absolute element positioned from a further ancestor, so it will land in a different place: give the picture its own <div style="position: relative">');
+        hint(svg, 'a position: absolute element beside the picture will land in a different place: give the picture its own <div style="position: relative">');
         return [el, true];
     }
     return [far, false, true];
@@ -2066,8 +2066,8 @@ class Scene {
         const slid = this.tie && this.canvas && Math.hypot(...this.apart().map((v, i) => v - this.tie[i])) > 1; // the picture stands still, but the layers' place in the layout has moved
         if (size === this.size && bed === this.bed && !force && !slid) { this.paintable(this.near); return; }
         this.size = size;
-        if (/fixed|sticky/.test(css.position)) hint(svg, 'put position: fixed and sticky on the parent of the picture, not on the SVG itself');
-        if (parseFloat(css.borderTopWidth) || css.boxShadow !== 'none' || css.backgroundImage !== 'none') hint(svg, 'the border, the shadow (box-shadow) and an image or gradient background will disappear together with the SVG: put them on the parent');
+        if (/fixed|sticky/.test(css.position)) hint(svg, 'put position: fixed and sticky on the parent of the picture');
+        if (parseFloat(css.borderTopWidth) || css.boxShadow !== 'none' || css.backgroundImage !== 'none') hint(svg, 'border, box-shadow and background-image disappear together with the SVG: put them on the parent of the picture');
         const job = this.job += 1;
         // After waiting the scene may be gone: someone took the picture off the page, or the worker died and everything starts anew.
         // What the picture looked like is in the styles, the size and the frame. When the page changes any of it or reports a change, we start again,
@@ -2144,7 +2144,7 @@ class Scene {
                 area = clip(moving);
                 // The canvas covers only the area where something moves; the still image shows the rest of a huge background.
                 if (pixels && (area.w * area.h > .7 * full.w * full.h || css.borderRadius !== '0px')) area = full; // only the whole frame can be rounded
-                if (!Number.isFinite(area.w * area.h)) throw new Error('a motion without a computable reach, check the numbers in data-*');
+                if (!Number.isFinite(area.w * area.h)) throw new Error('a motion without an end: check the numbers in data-*');
             };
             const sprites = async () => {
                 const list = pieces.filter(p => !p.fx);
@@ -2195,7 +2195,7 @@ class Scene {
                         else if (most > .6 && width * height > .25 * innerWidth * innerHeight) {
                             const { x, y, width: wide, height: tall } = svg.viewBox.baseVal;
                             const bars = !inside(spread([.5, .5, full.w - .5, full.h - .5], invert(view)), [x, y, x + wide, y + tall]);
-                            hint(svg, `the background does not cover the whole picture, so a slower, transparent canvas paints it: ${bars ? 'the frame has different proportions than the viewBox, give the SVG an aspect-ratio or preserveAspectRatio="xMidYMid slice"' : 'the first element has to cover the whole viewBox (and data-narrow); round the corners with border-radius on the SVG'}`);
+                            hint(svg, `the background does not cover the whole picture, so it is painted slower: ${bars ? 'its frame has different proportions than the viewBox, give the SVG an aspect-ratio or preserveAspectRatio="xMidYMid slice"' : 'the first element has to cover the whole viewBox (and data-narrow), round corners need border-radius on the SVG'}`);
                         }
                     }
                 }
@@ -2391,16 +2391,6 @@ class Scene {
         if (!this.scrolls || !this.tell) return;
         const to = this.progress();
         if (to !== this.scrolled) this.tell({ do: 'scroll', id: this.id, to: this.scrolled = to });
-    }
-
-    /** See stats(svg). */
-    async cost() {
-        const parts = [this.svg, ...(this.parts || [])];
-        const rows = this.tell ? await ask(this.tell, { do: 'cost', id: this.id }) : [];
-        const sum = new Map(); // the letters of one text are one element
-        rows.forEach(({ tiles, bytes }, i) => { const [n, b] = sum.get(parts[i]) || [0, 0]; sum.set(parts[i], [n + tiles, b + bytes]); });
-        return [...sum].map(([el, [tiles, bytes]]) => ({ el, move: el === this.svg ? 'whole scene' : el.closest('[data-move]')?.dataset.move || 'still', tiles: +tiles.toFixed(1), megabytes: mega(bytes) }))
-            .sort((a, b) => b.tiles - a.tiles || b.megabytes - a.megabytes);
     }
 
     /** opaque: the canvas will be opaque, so nothing shows through the background. */
@@ -2608,7 +2598,7 @@ export async function unveil(element, { color, paint = (ctx) => { ctx.fillStyle 
         if (!by.every(Number.isFinite)) throw new TypeError('spare is a number or [top, right, bottom, left]');
         element.classList.add('is-veiled'); // before the measurement: the page may put the element in place only with this class
         const css = getComputedStyle(element);
-        if (css.overflow !== 'visible') hint(element, 'overflow clips the veil: its edge uncovers the border, and clipped by an arc it costs as much as opacity. Veil the parent without overflow');
+        if (css.overflow !== 'visible') hint(element, 'overflow clips the veil, so a border shows, and round corners cost as much as opacity: veil the parent');
         // Counted from the outer edge of the border. To the right and down at most to the edge of the page, because any further would enlarge it.
         const at = element.getBoundingClientRect();
         [root.clientWidth - at.right, root.scrollHeight - scrollY - at.bottom].forEach((room, i) => { if (room >= 0) by[i + 1] = Math.min(by[i + 1], room); });
@@ -2637,7 +2627,7 @@ export const addMove = (name, make) => { custom[name] = make; };
  * An effect from another file, for data-move="name". The painter imports the file only when a picture uses the effect, usually in a worker, so it may
  * import nothing itself.
  *   file: its whole address, new URL('./lens-paint.js', import.meta.url).href; it goes through the import map of the page. The file exports
- *       createEffects(the) => { name(piece, node, stage) => [blocks] } and, when it has a kernel, KERNEL, LOOSE and ROOM, see docs/internals.md.
+ *       createEffects(the) => { name(piece, node, stage) => [blocks] } and, when it has a kernel, KERNEL and ROOM, see docs/internals.md.
  *   knows: its attributes, written as in KNOWS;
  *   read(el, piece): what else goes to the painter with the piece (plain data): attributes that are not numbers, and spare: how far beyond the
  *       element it paints or reads, in units of the picture. An error thrown here is a hint for the author.
@@ -2676,7 +2666,8 @@ export const seek = (svg, time = null) => {
  * painted per frame, and how much memory it takes.
  */
 export async function stats(svg) {
-    if (svg) return scenes.get(svg)?.cost() ?? [];
+    const s = scenes.get(svg);
+    if (svg) return s ? (await import('./meter.js')).table(s, ask, urlOf('./meter.js')) : [];
     const all = await Promise.all(painters().map(tell => ask(tell, { do: 'count' }).catch(() => ({ drawn: 0, spent: 0, bytes: 0 }))));
     const sum = (key) => all.reduce((x, c) => x + c[key], 0);
     return { worker: crew.length > 0, drawn: sum('drawn'), ms: Math.max(0, ...all.map(c => c.spent)), megabytes: mega(sum('bytes')), level, scenes: scenes.size, crew: all };

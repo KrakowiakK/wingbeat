@@ -75,42 +75,43 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 <!-- numbers:files -->
 | File | Bytes | gzip −9 |
 |---|---:|---:|
-| `draw.js` | 5,708 | 2,634 |
-| `effects.js` | 7,150 | 3,656 |
-| `fields.js` | 13,815 | 5,459 |
-| `fluid.js` | 6,775 | 2,882 |
-| `globe.js` | 5,932 | 2,859 |
-| `morph.js` | 30,018 | 13,610 |
-| `motion.css` | 974 | 416 |
-| `motion.js` | 106,872 | 38,754 |
-| `painter.js` | 33,461 | 13,451 |
-| `pixels.js` | 47,479 | 18,918 |
-| `relief.js` | 11,943 | 5,453 |
-| `shape.js` | 5,697 | 2,736 |
-| `snowflake.js` | 12,644 | 6,285 |
-| `style.js` | 1,260 | 550 |
-| `swarm.js` | 14,239 | 5,121 |
-| `ui/copy-scene.js` | 5,610 | 2,579 |
-| `ui/copy.js` | 5,348 | 2,555 |
-| `ui/dial-move.js` | 3,645 | 1,674 |
-| `ui/dial.js` | 8,123 | 3,678 |
-| `ui/heart.js` | 3,332 | 1,704 |
-| `ui/icon.js` | 3,924 | 1,762 |
-| `ui/lens-box.js` | 8,013 | 3,601 |
-| `ui/lens-paint.js` | 18,795 | 7,725 |
-| `ui/lens.js` | 859 | 520 |
-| `ui/pill.js` | 4,876 | 2,269 |
-| `ui/play.js` | 2,369 | 1,124 |
-| `ui/ui.css` | 20,502 | 4,579 |
-| `ui/ui.js` | 6,267 | 2,681 |
-| `ui/wave.js` | 6,771 | 2,967 |
-| `water.js` | 7,967 | 3,455 |
+| `draw.js` | 5,667 | 2,618 |
+| `effects.js` | 6,742 | 3,570 |
+| `fields.js` | 12,122 | 5,174 |
+| `fluid.js` | 5,827 | 2,739 |
+| `globe.js` | 5,533 | 2,763 |
+| `meter.js` | 1,781 | 922 |
+| `morph.js` | 28,277 | 13,154 |
+| `motion.css` | 888 | 398 |
+| `motion.js` | 105,176 | 38,170 |
+| `painter.js` | 32,884 | 13,271 |
+| `pixels.js` | 43,789 | 18,133 |
+| `relief.js` | 10,805 | 5,158 |
+| `shape.js` | 5,669 | 2,719 |
+| `snowflake.js` | 11,489 | 6,045 |
+| `style.js` | 1,126 | 527 |
+| `swarm.js` | 12,606 | 4,947 |
+| `ui/copy-scene.js` | 5,577 | 2,569 |
+| `ui/copy.js` | 5,291 | 2,527 |
+| `ui/dial-move.js` | 3,608 | 1,662 |
+| `ui/dial.js` | 8,079 | 3,662 |
+| `ui/heart.js` | 3,321 | 1,698 |
+| `ui/icon.js` | 3,882 | 1,752 |
+| `ui/lens-box.js` | 7,949 | 3,583 |
+| `ui/lens-paint.js` | 16,542 | 7,316 |
+| `ui/lens.js` | 856 | 516 |
+| `ui/pill.js` | 4,847 | 2,259 |
+| `ui/play.js` | 2,348 | 1,114 |
+| `ui/ui.css` | 18,952 | 4,478 |
+| `ui/ui.js` | 6,205 | 2,666 |
+| `ui/wave.js` | 6,701 | 2,961 |
+| `water.js` | 6,951 | 3,307 |
 | `wingbeat.js` | 247 | 208 |
 
 Measured on `dist` by `npm run numbers`, each file compressed separately. `motion.css` holds the same styles as `style.js`, for a `<link>` in the page.
 <!-- /numbers:files -->
 
-`draw.js`, `shape.js` with `morph.js`, and the effects are loaded only when a picture on the page uses them, each file once per page. `ui/` holds the add-ons, the glass lens and Wingbeat UI: a page loads them itself. What each element of Wingbeat UI downloads: [ui.md](ui.md#what-a-page-downloads).
+`draw.js`, `shape.js` with `morph.js`, and the effects are loaded only when a picture on the page uses them, each file once per page; `meter.js` only after a call of `stats(svg)`. `ui/` holds the add-ons, the glass lens and Wingbeat UI: a page loads them itself. What each element of Wingbeat UI downloads: [ui.md](ui.md#what-a-page-downloads).
 
 ## Measuring your own page
 
@@ -125,7 +126,7 @@ Measured on `dist` by `npm run numbers`, each file compressed separately. `motio
 - `fields.js` prepares a grid and enlarges fields. `effects.js` (keyframes of `aurora`, `fog` and `mesh`), `swarm.js`, `fluid.js` and `snowflake.js` use it.
 - `water.js`, `globe.js`, `relief.js`, `draw.js` (the `data-draw` attribute) and `morph.js` (`shape:` in `data-keys`) stand alone.
 
-`shape.js` is the only additional file for the page itself: it reads the outlines for `morph.js` and prepares the paint.
+For the page itself there are two: `shape.js` reads the outlines for `morph.js` and prepares the paint, and `meter.js`, which the painter loads too, counts for `stats(svg)`.
 
 Add a new file to `modules` in `motion.js` and to `families` in `painter.js` (or to `files` there, when it is not an effect), after the files it depends on. A worker has no import map, so the main thread resolves the addresses through `urlOf`, both in advance (`warm`) and when a scene is built. The files of a scene are downloaded in parallel. `wingbeat.js` names `painter.js` only so that it comes together with `motion.js`. It cannot do the same for `pixels.js`: a static import would download it also where no picture needs it, and the code of a module runs only after all its static imports have arrived. A page that wants it sooner uses [hints](guide.md#a-faster-first-frame). The painter calls `createEffects` in the order of the list and adds the blocks in the order of the picture.
 
@@ -148,7 +149,7 @@ addEffect('ripple', {
 - **`read(element, piece)`** gives whatever else should go there, as plain data. One name means something to the engine: `spare` says how far beyond its frame the effect paints or reads, because the canvas has to be that large. An error thrown here becomes a hint in the console.
 - The painter's part exports `createEffects(the)`, which returns `{ ripple(piece, node, layer) { return [block]; } }`. A block has a `box`, `mark(time, step)` that marks the tiles to repaint, and `draw()` that paints them; `refresh()` may prepare something in between. `the` holds the memory, the kernels and the helpers from `pixels.js`.
 - **To read the picture below**, set `ripple.reads = true` on the function. The effect then gets a layer of its own, and with it a copy of the image: `layer.under` is the finished image of everything beneath, and it never sees itself. What has changed there is in `layer.stirred`. `block.reads(from, to)` says which rows of the picture below it needs for rows `from` to `to`, because the rest may not be painted yet when only a part of the picture is on the screen. `fx: false` on a block means: in every frame, also on weak hardware.
-- **A kernel** goes to `KERNEL`, `LOOSE` and `ROOM`. It has no fixed place in memory: `addon` in `kernel/build.sh` compiles it as position-independent code, and `pixels.js` gives it `ROOM` bytes for its constants and its stack. An effect without a kernel exports only `createEffects`.
+- **A kernel** goes to `KERNEL` and `ROOM`. It has no fixed place in memory: `addon` in `kernel/build.sh` compiles it as position-independent code, and `pixels.js` gives it `ROOM` bytes for its constants and its stack. An effect without a kernel exports only `createEffects`.
 - It may register when pictures are already there: those that use it are built again.
 - **The name** may not belong to the engine (`float`, `globe`, `draw` and so on). The same name with the same `file` twice is one registration, so two scripts of a page may ask for the same add-on. With another file it is refused, with one line in the console, and the first one stays.
 - **When it fails**, only the pictures that use it suffer. When its file does not come, such a picture stays a plain SVG. When it throws while the scene is being built, the picture goes to an ordinary canvas: the effect is its plain shape, and the rest moves. The other pictures keep their effects.
@@ -159,7 +160,7 @@ Which point of one outline goes where in another one is settled in `morph.js` wh
 
 A changing shape is an ordinary sprite, only its bitmap holds paint alone: `morph.js` multiplies it by the coverage of the present outline. Curves become straight pieces no further than 0.02 px away, every piece leaves in its rows the change of the covered area, and the running sum along a row is the coverage of its pixels, exactly. Only blocks of 8 pixels crossed by the outline hold anything, so the inside of a large shape costs a few instructions per row. Then only the blocks in which something changed are written, the kernel marks their tiles by itself, and the sprite gets new row segments. In Safari every scene compiles this kernel anew (`ALONE`): several scenes that ran it from one compiled module, rebuilt again and again, killed the page. A stroke is an outline too, with every bit of it wound the same way. Pixels where two edges cross are the only ones that may be further from the truth than a few levels of 255: `tests/shapes.mjs` counts coverage from the definition.
 
-`npm run build` writes `dist`: `tools/slim.mjs` removes comments and unneeded spaces and keeps every name. It is deliberately not a minifier. Do not divide anything right after `}` or at the start of a line, and use ASCII letters in names: the script would not be certain what it sees, so it would refuse the file.
+`npm run build` writes `dist`: `tools/slim.mjs` removes comments, unneeded spaces, and the line ends, semicolons and brackets that mean nothing, and keeps every name. It is deliberately not a minifier, and a test compares the programs before and after with a parser. Do not divide anything right after `}` or at the start of a line, and use ASCII letters in names: the script would not be certain what it sees, so it would refuse the file.
 
 ```bash
 npm test                                                   # everything that runs in Node
@@ -180,7 +181,7 @@ kernel/build.sh                                            # after a change in k
 - A scene is built on the main thread, with breaks for the page. The cutting of the picture (`dissect`) can stop before every element, and it does when 8 ms have passed; still elements are copied whole, with everything inside them. In a break the page may show a frame, or change, hide or remove the picture, so leave nothing temporary in its elements at a `yield`, and after waiting for anything call `check()`: it breaks the build off when the scene is gone or the page has changed it. Once the old painter has given the scene away (`drop`), only `alive()` may be called: from there the build has to go to the end. Never wait for a download inside a build: `need()` breaks it off, and `fetch()` brings the scene back to the queue when the files are here.
 - Do not mix 32-bit numbers in a vector freely (`shuffle` 1,2,0,3): V8 makes 8 cycles out of it. The compiler does not vectorise by itself.
 - On ARM V8 calls a C function for `i64.ctz`: count zeros from the top (`clz`). It knows a zip only with two different vectors.
-- The browser that knows them gets the "relaxed" instructions (`LOOSE`). Arguments have to stay in range, then the image is the same to the bit.
+- The browser that knows them gets the "relaxed" instructions (`kernel` in `pixels.js`). Arguments have to stay in range, then the image is the same to the bit.
 - Measure CPU instructions in real frames, the old and the new version in turns. Milliseconds on a busy computer jump by 20%.
 - Tried and rejected: a map of covered tiles under every changing shape (it pays only above an effect), copying short rows of pixels by hand and leaving out the background under the lowest opaque sprite (330 B, and no gain above the noise in thirteen scenes in Chrome, Firefox and WebKit), `swizzle` for small rotations, a loop without branches for every sprite, a canvas cut into strips, smoothing of timestamps.
 
