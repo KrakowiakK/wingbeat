@@ -125,22 +125,27 @@
     const still = () => less.matches || document.documentElement.matches('.motion-paused');
     const wait = ms => new Promise((done) => { setTimeout(done, ms); });
 
-    // ---------- the disc: a speed with some weight, and the angle that comes of it ----------
+    // ---------- the disc: as long as the song plays, the page leads it on, and it follows softly within a second ----------
+    // That alone gives it the weight of a record that gathers speed and runs out. And it does not stumble when the page is late: the painter has never
+    // caught up with it, so there is always some way left to go. The numbers are not taken back after a turn: from .9 to .1 the way would lead backwards.
     const TURN = 1.8; // seconds, at 33⅓ turns a minute
-    let speed = 0; // 1 = 33⅓
+    let [disc, dots] = [0, 0]; // in turns
+    let speed = 0; // of the dots under the lamp, 1 = 33⅓
     let last = 0; // the time of the last frame, 0 = the disc stands
-    let [disc, dots] = [0, 0]; // angles, in turns
     let down = false; // the needle is on the record
     function turn(now) {
-        const time = Math.max(0, Math.min(.05, (now - last) / 1000)); // a frame may carry the very time of the click, or one just before it
+        const time = Math.max(0, Math.min(.2, (now - last) / 1000)); // a frame may carry the very time of the click, or one just before it
         last = now;
         const to = song.paused || song.ended ? 0 : 1;
         speed += (to - speed) * (1 - Math.exp(-time * (to ? 4.2 : 3.2)));
         if (Math.abs(to - speed) < .004) speed = to;
-        disc = (disc + speed * time / TURN) % 1;
-        // The dots under the lamp of the mains: faster and faster, then as if they went back, and at the right speed they stand.
-        dots = (dots + (speed < .5 ? speed : speed - 1) * time / TURN + 1) % 1;
-        if (!still()) lead(deck, { disc, dots }, { time: 0 });
+        if (!still()) {
+            disc += to * time / TURN;
+            // Under the lamp of the mains the dots go faster and faster, then as if they went back, and at the right speed they stand.
+            dots += (speed < .5 ? speed : speed - 1) * time / TURN;
+            lead(deck, { disc }, { time: 1 });
+            lead(deck, { dots }, { time: .3 });
+        }
         if (speed || to) requestAnimationFrame(turn); else last = 0;
     }
 
@@ -163,7 +168,7 @@
         down = true;
         song.playbackRate = 1; // the disc is all but there. Once and not in every frame: many changes in a row stop the player of Safari for good
         song.muted = false;
-        while (mine === order) { lead(deck, { arm: groove() }, { time: .6 }); await wait(400); }
+        while (mine === order) { lead(deck, { arm: groove() }, { time: 2 }); await wait(400); } // so slowly that the steps run into one another
     }
     async function stop() {
         const mine = order += 1;
