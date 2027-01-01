@@ -8,12 +8,14 @@
  *   data-for      a selector of the <audio> or <video>: the wave goes with it, and what a person sets is where it goes on
  *   data-format   "time": screen readers hear "1 minute, 23 seconds" instead of 83, in the language of the page
  *
- * While somebody holds the handle it is under the pointer, whatever the sound says in the meantime. After another data-for, or another <audio> under the
- * same name, update() takes that sound and lets the old one go.
- * A narrower wave has fewer marks, not thinner ones. While a sound plays, the handle moves only when it has gone a third of a pixel, so a song of three
- * minutes takes a few paints a second, and nothing is laid out anew.
+ * While somebody holds the handle it is under the pointer, whatever the sound says in the meantime, and between the steps of the input too. Everything else
+ * that moves it, a press further away, a key, a script, is made up softly in about 0.2 s. After another data-for, or another <audio> under the same name,
+ * update() takes that sound and lets the old one go.
+ * A narrower wave has fewer marks, not thinner ones. While a sound plays, the handle moves only when it has gone a third of a pixel of the screen, so a
+ * song of three minutes takes few paints a second, and nothing is laid out anew.
  */
-const TRAVEL = 280; // ms: the way of the handle to a place further away, for example after a click
+const HARD = 42; // how hard the handle is drawn to its place: like the edge ahead in pill.js, which says more about it
+const GROW = .25; // s: the marks take the heights of another sound
 
 /** 83 -> "1 minute, 23 seconds". */
 const spoken = (seconds, lang) => {
@@ -32,26 +34,76 @@ export default (box, options, { signal, calm, find, warn }) => {
     let sound; // null without data-for
     let deaf; // stops the listeners on the sound
     let [wide, tall] = [0, 0]; // the room for the marks, in px
-    let at = 0; // where the handle is drawn, 0..1
+    let to = 0; // where the handle belongs, 0..1
+    let [off, speed, turn] = [0, 0, 0]; // how far from there it is drawn, in the same measure; how fast this changes, and how fast that does
     let held = null; // the pointer that somebody has on it
-    let fresh = false; // and has not moved it yet
-    let until = 0; // when the handle will have arrived
+    let [finger, grip] = [0, 0]; // where that pointer is, 0..1, and how far from it the handle is held
+    let room = null; // where the marks lie in the window, and their direction, when it was taken
     let near = false;
-    let wait = 0;
+    let [timer, frame, last] = [0, 0, 0]; // what comes next; the time of the last frame, 0 = at rest
+    let [time, said, heard, moved, ran] = [0, 0, 0, 0, false]; // our own clock of the sound; what the sound said last, when, when that was new, and whether it went on
     let written = 0; // when the value was written while playing
     let spelt = false; // aria-valuetext is ours
+    let [drawn, start, wanted, grown] = [[], [], [], 1]; // the heights of the marks: now, at the start of a change, and at its end; how much of it is done
 
     const range = () => { const min = Number(input.min); return [min, (Number(input.max || 100) - min) || 1]; };
-    /** A place far away is travelled to, wherever the change comes from. What somebody drags is under the pointer, also while it is still on its way. */
-    const draw = (value) => {
-        const now = performance.now();
-        const [min, all] = range();
-        const to = Math.max(0, Math.min(1, (value - min) / all));
-        if ((fresh || held === null) && Math.abs(to - at) * wide > 12) until = now + TRAVEL;
-        fresh = false;
-        at = to;
-        own.style.transitionDuration = `${calm() ? 0 : Math.max(0, until - now)}ms`;
-        own.style.setProperty('--wing-at', at);
+    const within = (v, low = 0, high = 1) => Math.max(low, Math.min(high, v));
+    const part = (value) => { const [min, all] = range(); return within((value - min) / all); };
+    const plays = () => near && held === null && sound && !sound.paused && !sound.ended;
+    /** Where it stands it lies on a whole pixel of the screen, because there its line is sharp. */
+    const sharp = (at) => { const dots = wide * devicePixelRatio; return dots && held === null && !plays() ? Math.round(at * dots) / dots : at; };
+
+    const paint = () => { own.style.setProperty('--wing-at', within(to + off)); };
+    /** From now on the handle belongs there. Softly: it is drawn where it was, and makes up the rest; otherwise it is there at once. */
+    const draw = (at, softly = true) => {
+        const next = sharp(at);
+        if (calm()) [off, speed, turn] = [0, 0, 0]; else if (softly && wide) off += to - next;
+        to = next;
+        if (off) wake();
+        paint();
+    };
+    /** Where the sound is. Browsers say it in steps (Firefox 25 times a second) or some ms beside the truth, so a clock of ours goes evenly and follows them. */
+    const listen = (now) => {
+        const pause = (now - heard) / 1000;
+        heard = now;
+        if (said !== (said = sound.currentTime)) moved = now;
+        const runs = now - moved < 100; // otherwise it waits for its file
+        if (runs && ran) time += pause * sound.playbackRate;
+        ran = runs;
+        const beside = said - time;
+        const leap = Math.abs(beside) > .3;
+        time += leap ? beside : beside * (1 - Math.exp(-3 * pause));
+        draw(part(time), leap);
+    };
+    /** One frame. The handle makes up its way like the edges of a pill, and the marks grow. */
+    const go = (now) => {
+        frame = 0;
+        const step = within((now - last) / 1000, 0, 1 / 30);
+        last = now;
+        if (plays()) { listen(now); note(now); }
+        const push = speed + HARD * off;
+        const bend = (turn + HARD * (speed + push)) / 2;
+        const left = Math.exp(-HARD * step);
+        off = (off + (push + bend * step) * step) * left;
+        speed = (push + 2 * bend * step) * left - HARD * off;
+        turn = 2 * bend * left - HARD * (2 * speed + HARD * off);
+        if (Math.abs(off) * wide < .05 && Math.abs(speed) * wide < 5) [off, speed, turn] = [0, 0, 0];
+        if (grown < 1) { grown = Math.min(1, grown + step / GROW); rows(); }
+        paint();
+        follow();
+    };
+    const wake = () => {
+        clearTimeout(timer);
+        last ||= performance.now();
+        frame ||= requestAnimationFrame(go);
+    };
+    /** When to look again: in every frame on the way, and when the handle has gone a third of a pixel of the screen while a sound plays. */
+    const follow = () => {
+        clearTimeout(timer);
+        if (off || grown < 1) { wake(); return; }
+        if (!plays()) { if (!frame) last = 0; return; }
+        const rest = 333 / Math.abs(wide * devicePixelRatio * sound.playbackRate / range()[1]) - 8; // ms
+        if (rest < 12) wake(); else timer = setTimeout(wake, Math.min(500, rest));
     };
     const say = () => {
         const time = box.dataset.format === 'time';
@@ -60,23 +112,14 @@ export default (box, options, { signal, calm, find, warn }) => {
         spelt = time;
     };
     /**
-     * The sound says where it is. The value is for forms and screen readers, and once a second is enough for them; into a song that somebody listens to
-     * with the focus here they say nothing. It is written with the setter of the element, so that React knows this value and hears every other one.
+     * The value is for forms and screen readers, and once a second is enough for them; into a song that somebody listens to with the focus here they say
+     * nothing. It is written with the setter of the element, so that React knows this value and hears every other one.
      */
-    const hear = (now = Infinity) => {
-        draw(sound.currentTime);
+    const note = (now = Infinity) => {
         if (now - written < 1000) return;
         written = performance.now();
         input.value = sound.currentTime;
         if (now === Infinity || !input.matches(':focus')) say();
-    };
-    /** Follows the sound for as long as it plays: the next look comes when the handle has gone a third of a pixel. */
-    const follow = () => {
-        clearTimeout(wait);
-        if (!near || !sound || sound.paused || sound.ended) return;
-        const speed = wide * sound.playbackRate / range()[1]; // px in a second
-        const stop = deaf.signal;
-        wait = setTimeout(() => requestAnimationFrame((now) => { if (stop.aborted) return; if (held === null) hear(now); follow(); }), Math.min(500, 333 / Math.abs(speed) - 8));
     };
     /** Takes the sound that data-for leads to now. Gives whether there is another one than before. */
     const tune = () => {
@@ -97,7 +140,7 @@ export default (box, options, { signal, calm, find, warn }) => {
         const other = tune();
         if (Number.isFinite(sound?.duration)) input.max = sound.duration;
         if (other) input.value = sound.currentTime;
-        if (mine || !sound?.duration) { draw(input.valueAsNumber); say(); } else hear();
+        if (mine || !sound?.duration) { draw(part(input.valueAsNumber)); say(); } else { time = said = sound.currentTime; heard = performance.now(); draw(part(time)); note(); }
         follow();
     };
 
@@ -109,30 +152,64 @@ export default (box, options, { signal, calm, find, warn }) => {
         const count = Math.floor((wide + 3) / 5);
         if (count < 2) return;
         const peaks = (box.dataset.peaks || '50').trim().split(/[\s,]+/).map(Number);
-        const last = peaks.length - 1;
-        const high = (at) => { const i = Math.max(0, Math.min(last, at)), from = Math.floor(i); return peaks[from] + (peaks[Math.ceil(i)] - peaks[from]) * (i - from); };
+        const end = peaks.length - 1;
+        const high = (at) => { const i = within(at, 0, end), from = Math.floor(i); return peaks[from] + (peaks[Math.ceil(i)] - peaks[from]) * (i - from); };
         const spread = Math.max(0, peaks.length / count - 1) / 2;
-        const from = Math.round((wide - count * 5 + 3) / 2) + 1;
-        const marks = Array.from({ length: count }, (_, i) => {
-            const at = i * last / (count - 1);
+        wanted = Array.from({ length: count }, (_, i) => {
+            const at = i * end / (count - 1);
             const top = Math.max(high(at - spread), high(at + spread), ...peaks.slice(Math.max(0, Math.ceil(at - spread)), Math.floor(at + spread) + 1));
-            const half = Math.max(0, top / 100 * (tall / 2 - 2) - 1);
-            return `M${from + i * 5} ${(tall / 2 - half).toFixed(1)}v${(2 * half + .01).toFixed(2)}`;
-        }).join('');
+            return Math.max(0, top / 100 * (tall / 2 - 2) - 1);
+        });
+        // Another sound: they grow. Another size, or the first time: at once.
+        grown = drawn.length === count && near && !calm() && wanted.some((half, i) => half !== drawn[i]) ? 0 : 1;
+        if (grown) rows(); else { start = drawn; wake(); }
+    };
+    const rows = () => {
+        const part = grown * grown * (3 - 2 * grown);
+        drawn = part < 1 ? wanted.map((half, i) => start[i] + (half - start[i]) * part) : wanted;
+        const from = Math.round((wide - drawn.length * 5 + 3) / 2) + 1;
+        const marks = drawn.map((half, i) => `M${from + i * 5} ${(tall / 2 - half).toFixed(1)}v${(2 * half + .01).toFixed(2)}`).join('');
         for (const path of own.querySelectorAll('path')) path.setAttribute('d', marks);
     };
-    const size = new ResizeObserver(([{ contentRect: { width, height } }]) => { [wide, tall] = [width, height]; mark(); });
+    const size = new ResizeObserver(([{ contentRect: { width, height } }]) => { [wide, tall, drawn] = [width, height, []]; mark(); to = sharp(to); paint(); });
     size.observe(own.firstElementChild);
 
-    on(input, 'pointerdown', (e) => { if (e.isPrimary && !e.button) { held = e.pointerId; fresh = true; } });
-    on(input, 'pointermove', (e) => { if (e.isPrimary && e.buttons & 1) held ??= e.pointerId; }); // made in the middle of a drag, because a patch has thrown our node out
+    const take = (e) => {
+        held = e.pointerId;
+        room = { ...own.getBoundingClientRect().toJSON(), back: getComputedStyle(own).direction === 'rtl' };
+        reach(e);
+        grip = to - finger;
+    };
+    const reach = ({ clientX }) => { const x = (clientX - room.left) / (room.width || 1); finger = room.back ? 1 - x : x; };
+    /**
+     * Under the pointer, and not in the steps of the input: the value says where the handle is to half a step, and the pointer says the rest. On its way
+     * out of this half step the pointer comes before the value. The value that comes then is the browser's word, also when it has put its thumb under a
+     * pointer that went down somewhere else: then the handle goes there softly.
+     */
+    const pull = (sure) => {
+        const at = part(input.valueAsNumber);
+        const half = input.step === 'any' ? 0 : (Number(input.step) || 1) / range()[1] / 2;
+        const beside = Math.abs(within(finger + grip) - at) - half;
+        if (beside > 0 && !sure) return;
+        const leap = beside * wide > 12;
+        if (leap) grip = 0;
+        const next = within(finger + grip, at - half, at + half);
+        if (at > 0 && at < 1) grip = next - finger;
+        draw(within(next), leap);
+    };
+
+    on(input, 'pointerdown', (e) => { if (e.isPrimary && !e.button) take(e); });
+    on(window, 'pointermove', (e) => {
+        if (held === null && e.target === input && e.isPrimary && e.buttons & 1) take(e); // made in the middle of a drag, because a patch has thrown our node out
+        if (e.pointerId === held) { reach(e); pull(false); }
+    });
     on(window, 'pointerup pointercancel', (e) => {
         if (e.pointerId !== held) return;
         held = null;
         setTimeout(again); // what has changed in the meantime; the change event, which sets the sound, comes before that
     });
     on(input, 'input', () => {
-        draw(input.valueAsNumber);
+        if (held === null) draw(part(input.valueAsNumber)); else pull(true);
         say();
         if (sound?.videoWidth) sound.currentTime = input.value;
     });
@@ -142,7 +219,7 @@ export default (box, options, { signal, calm, find, warn }) => {
     show();
     return {
         update() { mark(); show(sound?.paused); },
-        release() { size.disconnect(); clearTimeout(wait); deaf?.abort(); if (spelt) input.removeAttribute('aria-valuetext'); },
+        release() { size.disconnect(); clearTimeout(timer); cancelAnimationFrame(frame); deaf?.abort(); if (spelt) input.removeAttribute('aria-valuetext'); },
         near(close) { near = close; show(); },
     };
 };
