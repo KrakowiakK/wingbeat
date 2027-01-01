@@ -56,8 +56,11 @@ const softly = async (t, name) => {
     if (times.length < 8 || times.some(time => time < .02 || time > .05)) t.fail(`${name} under the pointer, in seconds: ${times.join(' ')}`);
 };
 const open = async (t, html, how) => { await t.open(html, how); await t.ready(); await t.sleep(250); };
-/** The number that the page itself shows, put together from left to right: a text, or the digits of the plain drawing (they are read under a scene too, a second later). */
-const shown = t => t.run("[...document.querySelectorAll('.wing-own > svg:not([data-motion]) text')].filter(e=>e.textContent).sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(e=>e.textContent).join('')");
+/**
+ * The number that the page itself shows, put together from left to right: a text, or the digits of the plain drawing (they are read under a scene too, a
+ * second later). Without an old one that is just going out.
+ */
+const shown = t => t.run("[...document.querySelectorAll('.wing-own > svg:not([data-motion]) text')].filter(e=>e.textContent&&e.getAnimations().every(a=>a.effect.getKeyframes().at(-1).opacity!=='0')).sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(e=>e.textContent).join('')");
 const heard = t => t.run("document.querySelector('[data-ui] > :is(input, meter, progress)').getAttribute('aria-valuetext')");
 /** An event of another pointer on the ring, at an angle. */
 const other = async (t, type, turn, more = '') => { const [x, y] = await point(t, turn); return t.run(`document.querySelector('.wing-grip').dispatchEvent(new PointerEvent('${type}',{pointerId:77,bubbles:true,buttons:1,clientX:${x},clientY:${y}${more}}))`); };
