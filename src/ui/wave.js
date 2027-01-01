@@ -33,6 +33,7 @@ export default (box, options, { signal, calm, find, warn }) => {
     const on = (el, types, work, stop = signal) => { for (const type of types.split(' ')) el.addEventListener(type, work, { signal: stop }); };
     let sound; // null without data-for
     let deaf; // stops the listeners on the sound
+    let other = false; // it is another one than the value of the input belongs to
     let [wide, tall] = [0, 0]; // the room for the marks, in px
     let [aim, to] = [0, 0]; // where the handle belongs, 0..1, and the whole pixel of the screen there
     let [off, speed, turn] = [0, 0, 0]; // how far from there it is drawn, in the same measure; how fast this changes, and how fast that does
@@ -124,25 +125,26 @@ export default (box, options, { signal, calm, find, warn }) => {
         input.value = sound.currentTime;
         if (now === Infinity || !input.matches(':focus')) say();
     };
-    /** Takes the sound that data-for leads to now. Gives whether there is another one than before. */
+    /** Takes the sound that data-for leads to now. */
     const tune = () => {
         const { for: name } = box.dataset;
         const next = name ? find(name) : null;
-        if (next === sound) return false;
+        if (next === sound) return;
         deaf?.abort();
         sound = next?.play ? next : null;
         if (name && !sound) throw new Error(`data-for="${name}" of a wave leads to no <audio> or <video>`);
-        if (!sound) return false;
+        if (!sound) return;
+        other = true;
         deaf = new AbortController();
         on(sound, 'play playing pause ended ratechange seeked durationchange', again, deaf.signal);
-        return true;
     };
     /** What is true now: the sound says it, or the input, when nothing is known about the sound yet or when a script may have set the value (mine). */
     const show = (mine) => {
+        tune();
         if (held !== null) return; // it comes again when the pointer goes
-        const other = tune();
         if (Number.isFinite(sound?.duration)) input.max = sound.duration;
         if (other) input.value = sound.currentTime;
+        other = false;
         if (mine || !sound?.duration) { draw(part(input.valueAsNumber)); say(); } else { time = said = sound.currentTime; heard = performance.now(); draw(part(time)); note(); }
         waits = 0;
         follow();
@@ -220,7 +222,8 @@ export default (box, options, { signal, calm, find, warn }) => {
     });
     on(input, 'change', () => { if (sound) sound.currentTime = input.value; });
     on(input, 'focus', again);
-    tune(); // on its own, because the first sound takes nothing from the value that the author has written
+    tune();
+    other = false; // the first sound takes nothing from the value that the author has written
     show();
     return {
         update() { mark(); show(sound?.paused); },

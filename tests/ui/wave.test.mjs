@@ -337,4 +337,13 @@ tests({
         await t.sleep(400);
         if (await t.run(drawn) !== 0) t.fail('the finger has gone, and it does not go back to the sound');
     },
+    async 'held, and data-for leads to another sound: the end of the drag sets the new one and not the old one'(t) {
+        await t.open(`${SOUND}${tone('other', 20)}${wave('data-for="#song"', 'value="0"')}`, { css: CSS });
+        await t.until('the lengths of the sounds', "document.querySelector('input').max==='20'&&other.duration===20");
+        await t.press([24 + 106, 50]); await t.move([24 + 306, 50]);
+        await t.run(update("box.dataset.for='#other'"));
+        await t.lift([24 + 306, 50]); await t.sleep(400);
+        const seen = await t.run(`[song.currentTime,other.currentTime,20*${drawn}].map(Math.round)`);
+        if (`${seen}` !== '0,15,15') t.fail(`the old sound, the new one and the handle: ${seen}`);
+    },
 });
