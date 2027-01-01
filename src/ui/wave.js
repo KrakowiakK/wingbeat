@@ -68,11 +68,12 @@ export default (box, options, { signal, calm, find, warn }) => {
         heard = now;
         if (said !== (said = sound.currentTime)) moved = now;
         const runs = now - moved < 100; // otherwise it waits for its file
-        if (runs && ran) time += pause * sound.playbackRate;
+        const step = runs && ran ? pause * sound.playbackRate : 0;
+        time += step;
         ran = runs;
         const beside = said - time;
         const leap = Math.abs(beside) > .3;
-        time += leap ? beside : beside * (1 - Math.exp(-3 * pause));
+        time += leap ? beside : Math.max(-step, beside * (1 - Math.exp(-3 * pause))); // it waits for a sound that is late, and does not go back to it
         draw(part(time), leap);
     };
     /** One frame. The handle makes up its way like the edges of a pill, and the marks grow. */

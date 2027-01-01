@@ -20,6 +20,22 @@ const CLOCK = '<script>{const frame=requestAnimationFrame.bind(window);let now=1
 const steps = (hz, count) => `(()=>{const seen=[];for(let i=0;i<${count};i+=1){tick(${1000 / hz});seen.push(400*${drawn})}return seen})()`;
 const between = seen => seen.slice(1).map((at, i) => at - seen[i]);
 tests({
+    async 'a sound that stands still for a moment after its start: the handle waits for it and never goes back'(t) {
+        await t.open(`${CLOCK}${SOUND}${wave('data-for="#song"', 'value="0"')}`, { css: CSS });
+        await t.until('the length of the sound', "document.querySelector('input').max==='20'");
+        // The sound is played by hand: it goes for 200 ms, stands for 600, and goes on.
+        const way = await t.run(`(() => {
+            stop();
+            const from = performance.now();
+            const gone = () => { const ms = performance.now() - from; return Math.min(ms, 200) + Math.max(0, ms - 800); };
+            Object.defineProperties(song, { paused: { get: () => false }, currentTime: { configurable: true, get: () => gone() / 1000, set() {} } });
+            song.dispatchEvent(new Event('play'));
+            return Array.from({ length: 150 }, () => { tick(1000 / 60); return ${drawn}; });
+        })()`);
+        const back = way.slice(1).reduce((most, at, i) => Math.max(most, way[i] - at), 0);
+        if (back > 1e-6) t.fail(`it goes ${(20000 * back).toFixed(1)} ms back in one frame`);
+        if (Math.abs(20 * way.at(-1) - 1.9) > .1) t.fail(`in the end it is at ${20 * way.at(-1)} s instead of 1.9`);
+    },
     async 'it goes evenly with a sound that says its time in steps or a little beside the truth, and stands when the sound waits'(t) {
         // Firefox says the time 25 times a second, Chrome up to 5 ms too early or too late.
         for (const [name, tell] of [['in steps of 40 ms', 'Math.floor(t/.04)*.04'], ['5 ms beside', 't+.005*Math.sin(t*9999)']]) for (const hz of [60, 120]) {
@@ -34,7 +50,9 @@ tests({
             await t.run('(held=song.currentTime,1)');
             await t.run(steps(hz, 2 * hz));
             const rest = await t.run(steps(hz, 10));
-            if (Math.abs(rest[9] - rest[0]) > .01 || Math.abs(rest[9] - 50 * await t.run('song.currentTime')) > 1) t.fail(`${name}: the sound waits for its file, and the handle goes ${rest[9] - rest[0]} px on, ${rest[9]}`);
+            // It went on for up to a tenth of a second before it knew. There it stands, and does not creep back.
+            const ahead = rest[9] - 50 * await t.run('song.currentTime');
+            if (Math.abs(rest[9] - rest[0]) > .01 || ahead < -1 || ahead > 6) t.fail(`${name}: the sound waits for its file, and the handle goes ${rest[9] - rest[0]} px on, ${rest[9]}`);
         }
     },
     async 'dragged, it goes with the pointer and not in the steps of the input'(t) {
