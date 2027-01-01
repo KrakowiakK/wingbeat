@@ -143,8 +143,8 @@ test('the sizes stay within their budgets', () => {
     // a number and a signal that turn round or stop softly, and heavy pictures in Safari 320. Messages that say when they were sent, and pictures of up
     // to 14 ms on the beat of Safari's page 29; a hand that is not left behind, because the number goes where it will be when the picture is seen 66.
     // After two reviews of the finished 0.4.0: the life of scenes and workers, also when a file does not arrive once, 210; numbers and signals 133; what
-    // lies behind a window, sharp corners and a lens 44.
-    const repairs = 744 + 760 + 367 + 320 + 29 + 66 + 210 + 133 + 44;
+    // lies behind a window, sharp corners and a lens 44; a hand that gives one event for every picture, and even steps in Firefox 50.
+    const repairs = 744 + 760 + 367 + 320 + 29 + 66 + 210 + 133 + 44 + 50;
     // And what has been saved since, without changing what the engine does. The kernel: characters that pack better 324, no list of the instructions to
     // swap 98. What slim.mjs leaves out 292, shorter warnings 254, and what only stats(svg) needs, now in meter.js, 581.
     const saved = 324 + 98 + 292 + 254 + 581;
