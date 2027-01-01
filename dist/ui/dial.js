@@ -14,9 +14,9 @@ fit=Math.min(54,...[low,high].map(v=>200/(write(v)+unit).length));const signs=Ar
 +led('tens',`0; 90; 100 y:${-down}`,sign(-4*half,+live,live||tens>9?signs[1]:''))
 +`<text class="wing-unit" x="${half+2}" y="115.5">${new Option(unit).innerHTML}</text>`,`translate(${(`${value}`.length-1)*half} 0)`)}</g></g>`:'');};if(!turns)grip.remove();tell();still();if(close)wake();}
 function width(){text.textContent=0;text.style.fontSize='';return text.getComputedTextLength()||34;}
-function tell(soft){const words=control.position<0?'':write(value)+unit;const was=text.cloneNode(true);text.textContent=rolls?'':words||'…';if(was.textContent&&was.textContent!==text.textContent){const now=performance.now();if(soft&&now-changed>150){text.after(was);was.animate({opacity:[.7,0]},120).onfinish=()=>{was.remove();};text.animate({opacity:[.3,1]},120);}
+function tell(soft){const words=control.position<0?'':write(value)+unit;const next=rolls?'':words||'…';if(text.textContent&&text.textContent!==next){const now=performance.now();if(soft&&now-changed>150){const was=text.cloneNode(true);text.after(was);was.animate({opacity:[.7,0]},120).onfinish=()=>{was.remove();};text.animate({opacity:[.3,1]},120);}
 changed=now;}
-text.style.fontSize=`${fit=Math.min(fit,200/text.textContent.length)}px`;speak(unit&&words);}
+text.textContent=next;text.style.fontSize=`${fit=Math.min(fit,200/text.textContent.length)}px`;speak(unit&&words);}
 function speak(words){const[old,ours]=SAID.map(name=>control.getAttribute(name));if(old!==null&&old!==ours)return;for(const name of SAID)if(words)control.setAttribute(name,words);else control.removeAttribute(name);}
 function still(){clearTimeout(later);later=0;now.innerHTML=art(held?.()?.[0]??part());}
 async function wake(){try{[wing]=await Promise.all([engine(),move]);}catch{return;}

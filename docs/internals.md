@@ -87,7 +87,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `ui/copy-scene.js` | 5,610 | 2,579 |
 | `ui/copy.js` | 5,348 | 2,555 |
 | `ui/dial-move.js` | 3,645 | 1,674 |
-| `ui/dial.js` | 8,117 | 3,672 |
+| `ui/dial.js` | 8,123 | 3,678 |
 | `ui/heart.js` | 3,332 | 1,704 |
 | `ui/icon.js` | 3,924 | 1,762 |
 | `ui/lens-box.js` | 8,013 | 3,601 |

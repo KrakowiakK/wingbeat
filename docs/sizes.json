@@ -74,8 +74,8 @@
       "gzip": 1674
     },
     "ui/dial.js": {
-      "bytes": 8117,
-      "gzip": 3672
+      "bytes": 8123,
+      "gzip": 3678
     },
     "ui/heart.js": {
       "bytes": 3332,
@@ -272,7 +272,7 @@
         "draw.js"
       ],
       "use": [],
-      "gzip": 68203
+      "gzip": 68209
     },
     {
       "name": "lens",

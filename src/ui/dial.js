@@ -132,18 +132,19 @@ export default (box, options, { signal, engine, calm }) => {
     /** The number, for the eye and for the ear. */
     function tell(soft) {
         const words = control.position < 0 ? '' : write(value) + unit;
-        const was = text.cloneNode(true);
-        text.textContent = rolls ? '' : words || '…';
+        const next = rolls ? '' : words || '…';
         // A text that changes now and then does so softly: the right one is there at once, and the old one goes out. One that runs is only right.
-        if (was.textContent && was.textContent !== text.textContent) {
+        if (text.textContent && text.textContent !== next) {
             const now = performance.now();
             if (soft && now - changed > 150) {
+                const was = text.cloneNode(true);
                 text.after(was);
                 was.animate({ opacity: [.7, 0] }, 120).onfinish = () => { was.remove(); };
                 text.animate({ opacity: [.3, 1] }, 120);
             }
             changed = now;
         }
+        text.textContent = next;
         text.style.fontSize = `${fit = Math.min(fit, 200 / text.textContent.length)}px`;
         speak(unit && words);
     }
