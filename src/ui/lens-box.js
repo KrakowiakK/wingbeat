@@ -185,6 +185,13 @@ export default (box, options, { signal, once, engine }) => {
     const size = new ResizeObserver(() => { clearTimeout(later); later = setTimeout(fit, 150); });
     for (const el of [box, photo]) size.observe(el);
     on(photo, 'load', () => { ready = true; fit(); }); // another file: of srcset, of <picture>, or of a script
+    on(photo, 'error', () => {
+        ready = false;
+        made = undefined;
+        own.querySelector('svg')?.remove();
+        grip.hidden = true;
+        own.classList.add('is-plain');
+    });
 
     /** Under the pointer, see SOFT, unless the glass is still on its way to it. Beyond the frame it goes a third of the way, and then less and less. */
     const pull = (e) => {

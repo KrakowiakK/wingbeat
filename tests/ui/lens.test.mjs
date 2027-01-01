@@ -430,4 +430,13 @@ tests({
         await t.ready(); await t.sleep(900);
         if (await next() !== 'x') t.fail(`with the glass the focus is on ${await next()}`);
     },
+    async 'a photo whose next file is missing: nothing of the old one is left, nothing to hold, and a good file brings the glass back'(t) {
+        await t.open(photo('', ranges()), { css: 'figure{width:400px}' }); await t.ready(); await t.sleep(900);
+        await t.run("(document.querySelector('img').src='/none.png',1)"); await t.sleep(600);
+        const LEFT = "[document.querySelectorAll('canvas').length,document.querySelectorAll('.wing-own svg').length,document.querySelector('.wing-own>i').hidden,getComputedStyle(document.querySelector('#x')).visibility].join()";
+        if (await t.run(LEFT) !== '0,0,true,hidden') t.fail(`canvases, pictures of ours, the grip, the ranges: ${await t.run(LEFT)}`);
+        await t.run(`(document.querySelector('img').src=${JSON.stringify(PHOTO)},1)`); await t.sleep(300); await t.ready(); await t.sleep(900);
+        if (await t.run(LEFT) !== '1,1,false,visible') t.fail(`a good file again: ${await t.run(LEFT)}`);
+        t.b.logs.length = 0;
+    },
 });
