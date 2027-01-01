@@ -95,7 +95,7 @@ tests({
             const goal = -135 + 2.7 * to;
             await t.sleep(300); // on a busy computer the last picture of a film may come before the end
             if (off(await at(t), goal) > 1) t.fail(`it stands at ${await at(t)}, not at ${goal}`);
-            if (marks.some((m, i) => i && m < marks[i - 1] - 1.2)) t.fail(`it went back: ${marks.map(m => m.toFixed(1)).join(' ')}`);
+            if (marks.some((m, i) => i && m < marks[i - 1] - .7)) t.fail(`it went back: ${marks.map(m => m.toFixed(1)).join(' ')}`);
             // The digits in the middle still change as long as the mark goes, and not later than 80 ms after it.
             const middle = ({ w, px }) => { let sum = 0; for (let y = Math.floor(w * .38); y < w * .62; y += 1) for (let x = Math.floor(w * .28); x < w * .72; x += 1) sum = (sum * 31 + px[(y * w + x) * 3]) % 1e9; return sum; };
             const last = list => list.findLastIndex((v, i) => i && v !== list[i - 1]);
