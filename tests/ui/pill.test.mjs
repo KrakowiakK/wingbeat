@@ -33,7 +33,7 @@ tests({
     },
     async 'a click: the edge ahead is there first, the marker lies on the new choice, and nothing goes on at rest'(t) {
         await t.open(`${nav()}${ROUTER}`);
-        await t.run("(window.seen=[],(function look(){const c=document.querySelector('.wing-own>i').style;seen.push([parseFloat(c.left),parseFloat(c.left)+parseFloat(c.width)]);requestAnimationFrame(look)})(),window.writes=0,new MutationObserver(l=>{writes+=l.length}).observe(document.querySelector('.wing-own>i'),{attributes:true}),1)");
+        await t.run("(window.seen=[],(function look(){const c=document.querySelector('.wing-own>i').style;seen.push([parseFloat(c.translate),parseFloat(c.translate)+parseFloat(c.width)]);requestAnimationFrame(look)})(),window.writes=0,new MutationObserver(l=>{writes+=l.length}).observe(document.querySelector('.wing-own>i'),{attributes:true}),1)");
         await t.film('pill', () => t.click('a:nth-child(3)'), { of: 'nav', zoom: 2 });
         if (await t.run('location.hash') !== '#Library') t.fail('the link leads nowhere');
         await there(t, 'a:nth-child(3)');
@@ -49,7 +49,7 @@ tests({
     },
     async 'a clock of the frames that goes back a little, as in Firefox: the marker does not'(t) {
         await t.open(`${nav()}${ROUTER}`, { head: '<script>{const frame=requestAnimationFrame;let i=0;window.requestAnimationFrame=work=>frame(now=>work(now-(i++%3===1?25:0)))}</script>' });
-        await t.run("(window.seen=[],new MutationObserver(()=>{seen.push(parseFloat(document.querySelector('.wing-own>i').style.left))}).observe(document.querySelector('.wing-own>i'),{attributes:true}),1)");
+        await t.run("(window.seen=[],new MutationObserver(()=>{seen.push(parseFloat(document.querySelector('.wing-own>i').style.translate))}).observe(document.querySelector('.wing-own>i'),{attributes:true}),1)");
         await t.click('a:nth-child(3)'); await there(t, 'a:nth-child(3)');
         const seen = await t.run('seen');
         const back = seen.findIndex((at, i) => at < seen[i - 1] - .01);
@@ -229,5 +229,15 @@ tests({
         await t.open(nav()); await t.sleep(200);
         const [now, then] = await t.run("(async()=>{const color=()=>getComputedStyle(document.querySelector('.wing-own>div>a')).color;document.documentElement.style.colorScheme='dark';await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));const now=color();await new Promise(done=>setTimeout(done,400));return [now,color()]})()");
         if (now !== then) t.fail(`two frames later the text is ${now} on its way to ${then}`);
+    },
+    async 'a marker that a script moves is no jump of the layout for the browser'(t) {
+        if (t.kind !== 'chrome' && t.kind !== 'chrome-gpu') return; // nobody else counts them
+        for (const dir of ['ltr', 'rtl']) {
+            await t.open(`${nav()}<p>Text</p>`, { dir }); await t.sleep(600);
+            await t.run("(window.jumps=0,new PerformanceObserver(list=>{for(const {value} of list.getEntries())jumps+=value}).observe({type:'layout-shift',buffered:false}),1)");
+            for (const i of [3, 1, 2]) { await t.run(choose(i)); await t.sleep(600); }
+            if (await t.run('jumps')) t.fail(`${dir}: a layout shift of ${await t.run('jumps')}`);
+            await there(t, 'a:nth-child(3)');
+        }
     },
 });

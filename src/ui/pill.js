@@ -40,7 +40,8 @@ export default (box, options, { signal, calm }) => {
     const paint = () => {
         const going = last > 0;
         const at = more => edges.map((edge, i) => edge.at + (i > 1 ? more : -more));
-        const lay = ({ style }, [x, y, right, bottom]) => { Object.assign(style, { left: `${x}px`, top: `${y}px`, width: `${right - x}px`, height: `${bottom - y}px` }); };
+        // translate and not left and top: for Chrome those are a layout that jumps under the reader, and it counts that against the page.
+        const lay = ({ style }, [x, y, right, bottom]) => { Object.assign(style, { translate: `${x}px ${y}px`, width: `${right - x}px`, height: `${bottom - y}px` }); };
         lay(shadow, at(0));
         lay(cap, at(going ? 1 : 0));
         const [x, y, right, bottom] = at(going ? 0 : 1); // at rest the corners are those of the box, a pixel within the cut

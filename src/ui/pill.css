@@ -120,6 +120,12 @@
     inset: 0;
 }
 
+/* Where the way of the marker begins, from right to left too: there a width that grows to the left would be such a jump. */
+[data-ui="pill"] > .wing-own i {
+    inset: 0 auto auto 0;
+    direction: ltr;
+}
+
 @media (forced-colors: active) {
     [data-ui="pill"] {
         --wing-cap: Highlight;
