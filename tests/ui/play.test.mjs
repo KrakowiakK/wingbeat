@@ -170,4 +170,18 @@ tests({
         }
         await t.run('(s1.pause(),s2.pause(),1)');
     },
+    async 'before the script the player of the browser takes no room; when the script does not come it is there'(t) {
+        const LINES = `${player(1)}<p id="below">text</p>${player(2, 'data-keep')}`;
+        const room = () => t.run("[...document.querySelectorAll('audio')].map(s=>getComputedStyle(s).visibility==='visible').join()");
+        await t.open(LINES, { ui: false });
+        if (await room() !== 'false,true') t.fail(`at once: ${await room()}`);
+        await t.sleep(2200);
+        if (await room() !== 'true,true') t.fail(`nobody came: ${await room()}`);
+        await t.open(LINES, { ui: false });
+        const top = () => t.run("document.querySelector('#below').getBoundingClientRect().top");
+        const before = await top();
+        await t.run("import('/dist/ui/ui.js').then(()=>1)");
+        await t.until('the button', () => t.run("!!document.querySelector('#p1.is-ui')"), 5000);
+        if (await top() !== before) t.fail(`the text below went from ${before} to ${await top()}`);
+    },
 });

@@ -38,6 +38,21 @@
     opacity: 0;
 }
 
+/* The player of the browser right before such a button goes when the script comes, and what lies below would move up. So it waits for it too, see base.css. */
+@media (scripting: enabled) {
+    audio:has(+ [data-ui="play"][data-for]:not(.is-ui, [data-keep])) {
+        animation: wing-away 2s;
+    }
+}
+
+@keyframes wing-away {
+    from,
+    to {
+        position: absolute;
+        visibility: hidden;
+    }
+}
+
 [data-ui="play"][aria-pressed="true"] {
     --wing-left: 1;
     --wing-right: 1;
