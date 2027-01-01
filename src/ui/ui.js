@@ -13,7 +13,7 @@
  *   find(name)  what a selector in an attribute leads to: first where the box lies, then in the whole page; null when there is nothing
  *   warn(why)   one warning in the console for this box, however often it is called; the page goes on
  *   say(text)   one announcement for screen readers, in the one role="status" of the page
- *   once(name, load)    what load() promises, for everybody who asks for the same name; when it fails, the next one who asks starts it again
+ *   once(name, load)    what load() promises, for everybody who asks for the same name; five seconds after it has failed the next one who asks starts it again
  *   engine()    a promise of the engine (../wingbeat.js), downloaded once; an element made with CSS never asks for it
  *   calm()      whether nothing may move now: reduced motion, the stop button of the page, a computer that cannot keep up
  *   look(box)   a text with everything that decides about the colours of a box; two with the same one look the same
@@ -57,8 +57,8 @@ const hint = (box, problem) => { if (!told.has(box)) { told.add(box); console.wa
 /** Calls a method of an element, if it has one. */
 const call = async (box, name, what) => { try { await live.get(box)?.element?.[name]?.(what); } catch (problem) { hint(box, problem); } };
 
-/** One download for everybody who asks for the same thing, and a new one after it has failed. */
-const once = (name, load) => (files[name] ??= load().catch((problem) => { delete files[name]; throw problem; }));
+/** One download for everybody who asks for the same thing. After one that has failed the next comes in five seconds at the earliest: nobody waits for it at every press. */
+const once = (name, load) => (files[name] ??= load().catch((problem) => { setTimeout(() => { delete files[name]; }, 5000); throw problem; }));
 const engine = () => once('engine', () => import('../wingbeat.js'));
 
 // ---------- announcements ----------

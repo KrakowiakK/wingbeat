@@ -231,11 +231,11 @@ tests({
         const lines = () => t.logs().filter(line => line.startsWith('wingbeat ui:')).length;
         await t.open(DIAL, { away: ['ui/dial.js'], wait: false }); await t.sleep(400);
         if (lines() !== 1) t.fail('not one warning');
-        t.back(); await add();
+        t.back(); await t.sleep(5000); await add();
         await t.until('the second dial', "document.querySelectorAll('.is-ui').length===1");
         // And what the dial asks for itself: the file for the finger.
         await t.open(DIAL, { away: ['ui/dial-move.js'] }); await t.sleep(400); t.logs();
-        t.back(); await add(); await t.sleep(600);
+        t.back(); await t.sleep(5000); await add(); await t.sleep(600);
         const grip = '[data-ui]:nth-of-type(2)';
         await t.click(t.at(grip, .5, .11));
         const value = await t.run(`document.querySelector('${grip} input').value`);
