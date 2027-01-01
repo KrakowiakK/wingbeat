@@ -158,4 +158,16 @@ tests({
         const count = await t.run('count');
         if (count !== 2) t.fail(`${count} animations for the two halves`);
     },
+    async 'one starts while another is stopped and started again: the last one asked for plays on'(t) {
+        if (t.kind === 'webkit') return; // without a window it often stops for good after such a pause(), also without anything of ours
+        await t.open(`${player(1)}${player(2)}${tones(9, 9)}`);
+        await t.click([700, 500]); // before that no page may play anything
+        for (const [last, other] of [['s1', 's2'], ['s2', 's1'], ['s1', 's2']]) {
+            await t.run(`(async()=>{await ${last}.play();await new Promise(done=>setTimeout(done,150));${other}.play().catch(()=>{});${last}.pause();${last}.play().catch(()=>{})})().then(()=>1)`);
+            await t.sleep(300);
+            const [on, off] = await t.run(`[!${last}.paused,${other}.paused]`);
+            if (!on || !off) t.fail(`${last} was asked for last: ${on ? 'it plays' : 'it is silent'}, and the other one ${off ? 'is silent' : 'plays'}`);
+        }
+        await t.run('(s1.pause(),s2.pause(),1)');
+    },
 });

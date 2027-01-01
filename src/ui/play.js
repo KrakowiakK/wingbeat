@@ -17,22 +17,23 @@ const EVENTS = ['play', 'pause', 'ended', 'emptied'];
 const HALVES = ['--wing-left', '--wing-right'];
 const SOFT = 'registerProperty' in CSS;
 if (SOFT) for (const name of HALVES) try { CSS.registerProperty({ name, syntax: '<number>', inherits: true, initialValue: '0' }); } catch { /* there is another copy of this file */ }
-/** sound -> what its buttons share: boxes, those buttons; controls, whether its author gave it the browser's; on, whether it plays and its start was heard. */
+/** sound -> what its buttons share: boxes, those buttons; controls, whether its author gave it the browser's; on, the number of its start, 0 = it does not play. */
 const sounds = new Map();
+let starts = 0;
 const plays = sound => !sound.paused && !sound.ended;
 
 /** What is true now, on all the buttons of a sound. */
 const show = (sound) => { for (const box of sounds.get(sound).boxes) box.setAttribute('aria-pressed', plays(sound)); };
 /** One button that hides the browser's own controls is enough; when the last of them goes, they are as the author had them. */
 const tidy = (sound, { boxes, controls }) => { sound.controls = controls && [...boxes].every(box => 'keep' in box.dataset); };
+/** Of those that play, the one that started last goes on. */
+const settle = () => { const last = Math.max(...[...sounds.values()].map(({ on }) => on)); for (const [sound, { on }] of sounds) if (on && on < last) sound.pause(); };
 const hear = ({ type, target: sound }) => {
     const mine = sounds.get(sound);
-    mine.on = false;
+    const on = type === 'play' && plays(sound); // the event comes later than play(), and by then a pause() may have undone it
+    mine.on = on ? starts += 1 : 0;
     show(sound);
-    if (type !== 'play' || !plays(sound)) return; // the event comes later than play(), and by then a pause() may have undone it
-    // One that plays and was not heard yet was asked for after this one, so it stays, and pauses this one in a moment.
-    for (const [other, { on }] of sounds) if (on) other.pause();
-    mine.on = true;
+    if (on) setTimeout(settle); // the news of others, which the page has stopped or started in the same moment, is still on its way
 };
 
 /** The interface of an element is described at the top of ui.js. */
@@ -73,7 +74,7 @@ export default (box, options, { signal, find, calm }) => {
             throw new Error(`data-for="${name}" of a play button leads to no <audio> or <video>`);
         }
         if (!sounds.has(sound)) {
-            sounds.set(sound, { boxes: new Set(), controls: sound.controls, on: plays(sound) });
+            sounds.set(sound, { boxes: new Set(), controls: sound.controls, on: plays(sound) ? starts += 1 : 0 });
             for (const type of EVENTS) sound.addEventListener(type, hear);
         }
         const mine = sounds.get(sound);
