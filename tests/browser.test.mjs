@@ -2925,6 +2925,15 @@ const TESTS = {
         if (!(await b.run('api.stats()')).worker) fail('no worker any more');
         if (!await pace(b)) fail('the picture stands still');
     },
+    async 'a rule of the page for what lies in two groups does not change how a mask is measured'(b) {
+        const picture = k => `<style>svg > g > rect { display: none }</style>${dark(`<mask id="m"><rect x="40" y="40" width="200" height="200" fill="#fff"/></mask><g mask="url(#m)"><path d="M20 20H300V280H20z" fill="#fd0" ${k}/></g>`)}`;
+        await start(b, picture('')); const want = await b.shot();
+        for (const mode of ['', 'canvas']) {
+            await start(b, picture('data-move="float" data-by="0"').replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b); await seek(b, 1);
+            await near(b, want, await b.shot(), .05, .0005, `${mode} what the mask shows`);
+            quiet(b);
+        }
+    },
     async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
         const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
         const bad = [];

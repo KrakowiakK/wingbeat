@@ -546,7 +546,9 @@ function hole(svg, m, css, b, pen) {
         const parts = maskUnits ? [...el.querySelectorAll('*')].map(c => [pen.style(c), c]) : [];
         // A transform may widen a line, and a line in per cent is as wide as the frame says.
         if ((el.clipPathUnits || el.maskContentUnits).baseVal === 1 && parts.every(([c, el]) => /^(g|rect|circle|ellipse|line|path|poly\w+|\w+Gradient|stop),(none,){5}[^%]+$/.test([el.localName, c.transform, c.filter, c.markerStart, c.markerMid, c.markerEnd, c.strokeWidth]))) {
-            const probe = document.createElementNS(NS, 'g'); // Firefox measures only what is really in the picture, and rules like mask > rect do not reach that far
+            // Firefox measures only what is really in the picture, and rules like mask > rect do not reach that far. A link, because hardly any rule of a page is
+            // about what lies in one; those for g > rect would hide or move the copies.
+            const probe = document.createElementNS(NS, 'a');
             probe.append(...[...el.children].map(c => pen.copy(c, pen.inherited(svg), new Set())));
             svg.append(probe);
             const q = probe.getBBox();
