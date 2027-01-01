@@ -11,6 +11,11 @@ const update = (i, before = '') => `import('/wingbeat/ui/ui.js').then(ui=>{const
 const INSIDE = [24 + 20, 24 + 20, 48, 48]; // of a button of 88 px: only the sign on its ground
 const SWITCH = "onclick=\"this.setAttribute('aria-pressed',this.getAttribute('aria-pressed')!=='true')\"";
 tests({
+    async 'nothing pops in: the button that waited for the script, and one that is switched on'(t) {
+        const soft = "new Promise(done=>{const seen=[];(function look(){seen.push(+getComputedStyle(document.querySelector('button')).opacity);if(seen.at(-1)<1&&seen.length<200)requestAnimationFrame(look);else done(seen)})()})";
+        await t.open(`<audio id="a"></audio><button type="button" data-ui="play" data-for="#a" aria-pressed="false" aria-label="Play"></button>`, { head: `<script>window.born=new Promise(done=>{new MutationObserver((list,it)=>{if(document.querySelector('.is-ui')){it.disconnect();done(${soft})}}).observe(document,{subtree:true,attributeFilter:['class']})})</script>` });
+        for (const [name, seen] of [['the first time', await t.run('born')], ['switched on', await t.run(`(document.querySelector('button').disabled=true,new Promise(done=>setTimeout(done,300)).then(()=>{document.querySelector('button').disabled=false;return ${soft}}))`)]]) if (seen.filter(v => v > .02 && v < .98).length < 3) t.fail(`${name}: ${seen}`);
+    },
     async 'two halves part into two bars, evenly and in time; pressed again it goes back from where it is'(t) {
         await t.open(`<button type="button" data-ui="play" style="--ui-size:88px" aria-pressed="false" aria-label="Play" ${SWITCH}></button>`);
         const light = f => f.count((r, g, b) => Math.min(r, g, b) > 200);

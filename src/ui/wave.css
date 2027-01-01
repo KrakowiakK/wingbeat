@@ -49,6 +49,7 @@
     justify-self: stretch;
     block-size: 100%;
     margin-inline: calc(var(--wing-thumb) / 2);
+    transition: opacity .2s;
 }
 
 [data-ui="wave"] svg {
