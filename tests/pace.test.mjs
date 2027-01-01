@@ -155,6 +155,12 @@ pictures('Safari, the page beats time: one new picture in every frame of the scr
 const stuck = await safari({ held: [3000, 3400] });
 pictures('Safari, the page is held up for 0.4 s: the motion goes on', stuck.filter(n => n !== 1).length < 9 && !/000/.test(stuck.join('')) && stuck.slice(-60).every(n => n === 1), stuck);
 const saver = await safari({ hz: 30 });
+// A fast screen: two beats of it may come within the time of one on an ordinary screen.
+for (const hz of [120, 144, 165]) {
+    const fast = await safari({ hz });
+    const each = fast.reduce((sum, n) => sum + n) / fast.length * 60;
+    pictures(`Safari at ${hz} Hz, a light scene: ${each.toFixed(0)} pictures a second`, Math.abs(each - hz) < hz / 20, fast);
+}
 pictures('Safari, the page gets 30 frames to save the battery: the painter keeps its 58', saver.filter(n => n === 1).length > 200, saver);
 
 // A picture that takes as long as a beat leaves no time to show it when the beats follow one another: then the painter keeps its own frames.

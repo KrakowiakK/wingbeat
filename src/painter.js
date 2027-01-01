@@ -735,7 +735,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         if (!all.length) return;
         raf = next(frame);
         if (busy && now - told > 500) { told = now; busy(); }
-        if (even && tick + long > 3 && (beaten ? performance.now() - seen < 7 : now - struck < SPARSE)) return; // right after a picture of our own; the next beat is on its way. Only a light one after a rest does not wait for it
+        if (even && tick + long > 3 && (beaten ? performance.now() - seen < 4 : now - struck < SPARSE)) return; // right after a picture of our own; the next beat is on its way. Only a light one after a rest does not wait for it
         watch(now);
         // A fast screen: light scenes go at full frequency, heavier ones every second (fourth) tick, never below 60.
         const step = every(now);
