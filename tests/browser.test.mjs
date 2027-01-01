@@ -2886,6 +2886,14 @@ const TESTS = {
         if (bad) fail(`the layers lie beside the picture: ${bad}`);
         quiet(b);
     },
+    async 'refresh: what moves does not vanish for a frame, also when the SVG has an opacity of its own'(b) {
+        for (const [what, style, back] of [['plain', '', true], ['opacity 1 left behind by a script', 'opacity:1', true], ['the same, transparent', 'opacity:1', false], ['in a transition', 'transition:opacity .6s', true]]) {
+            await start(b, `<div class="box"><svg data-motion viewBox="0 0 400 300" style="width:600px;height:450px;${style}">${back ? '<rect x="-9" y="-9" width="420" height="320" fill="#0a1020"/>' : ''}${FLOAT}</svg></div>`); await load(b); await staged(b); await sleep(what === 'in a transition' ? 0 : 200);
+            const seen = await b.run(`(async()=>{let least=1,on=true;const look=()=>{for(const e of document.querySelectorAll('.motion-layer')){const s=getComputedStyle(e);least=Math.min(least,s.visibility==='hidden'?0:s.opacity)}if(on)requestAnimationFrame(look)};look();for(let i=0;i<3;i++){api.refresh();await new Promise(r=>setTimeout(r,250))}on=false;return least})()`);
+            if (seen < 1) fail(`${what}: a layer has the opacity ${seen} for a moment`);
+            quiet(b);
+        }
+    },
     async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
         const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
         const bad = [];

@@ -2267,11 +2267,13 @@ class Scene {
             // A canvas is opaque or transparent, plain or WebGL, for good. A new one arrives, and the old image lies on top of it until its first
             // frame.
             if (this.canvas && (leaving || this.pixels !== pixels || this.glued !== glued)) { this.old.push(this.canvas, this.image); this.canvas = this.image = undefined; }
+            // By the class and not by the opacity, which a page may set or carry through a transition, also on an SVG that our layers cover.
+            const shown = svg.matches('.is-motion');
             this.image?.remove();
             this.image = still?.image;
             if (still) {
                 seat(still.image, still.area);
-                if (css.opacity !== '0') still.image.style.visibility = 'hidden'; // the SVG is still visible: the background alone would cover its moving parts before the painter shows them
+                if (!shown) still.image.style.visibility = 'hidden'; // the SVG is still visible: the background alone would cover its moving parts before the painter shows them
                 svg.after(still.image);
             }
             Object.assign(this, { pixels, glued });
@@ -2282,7 +2284,7 @@ class Scene {
             // Until the swap the SVG or the previous layers are still visible, and two translucent images on top of each other shine stronger. Barely
             // visible rather than hidden: otherwise an empty space would flash at the moment of the swap. The same goes for a canvas with the
             // previous build that nobody has shown yet.
-            if (fresh ? !pixels || this.old.length : css.opacity !== '0') this.canvas.style.opacity = .01;
+            if (fresh ? !pixels || this.old.length : !shown) this.canvas.style.opacity = .01;
             if (still) still.image.style.opacity = this.canvas.style.opacity;
             for (const p of pieces) p.pane = panes.indexOf(views(p)[0]);
             const glass = panes.map((o) => { const { alpha, x, y, w, h, sx, sy, sw, sh } = o; return { up: panes.indexOf(views({ pane: o.up })[0]), alpha, x, y, w, h, sx, sy, sw, sh }; });
