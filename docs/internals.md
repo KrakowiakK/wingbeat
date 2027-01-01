@@ -102,7 +102,7 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `ui/lens.js` | 856 | 516 |
 | `ui/pill.js` | 5,309 | 2,463 |
 | `ui/play.js` | 2,488 | 1,187 |
-| `ui/ui.css` | 20,201 | 4,749 |
+| `ui/ui.css` | 20,233 | 4,750 |
 | `ui/ui.js` | 6,695 | 2,877 |
 | `ui/wave.js` | 6,889 | 3,033 |
 | `water.js` | 6,951 | 3,307 |
