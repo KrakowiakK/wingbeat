@@ -278,4 +278,12 @@ tests({
             }
         }
     },
+    async 'before the script the controls of the browser do not show in their own shape; when it does not come they do'(t) {
+        const names = ['dial', 'heart', 'wave'];
+        await t.open(names.map(name => MADE[name](1)).join(''), { css: LAYOUT, ui: false });
+        const seen = () => t.run("[...document.querySelectorAll('[data-ui] input')].map(el=>+getComputedStyle(el).opacity).join()");
+        if (await seen() !== '0,0,0') t.fail(`they are there at once: ${await seen()}`);
+        await t.sleep(2200);
+        if (await seen() !== '1,1,1') t.fail(`nobody came, and they still wait: ${await seen()}`);
+    },
 }, { width: 1100, height: 900 });

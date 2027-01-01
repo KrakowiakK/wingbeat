@@ -48,6 +48,23 @@
     display: none;
 }
 
+/*
+ * The slider or the checkbox of the browser would show for a moment and then turn into ours. It waits unseen in its place for the script, which comes
+ * much sooner than in two seconds or not at all. Without scripts it is there at once.
+ */
+@media (scripting: enabled) {
+    :is([data-ui="dial"], [data-ui="heart"], [data-ui="wave"]):not(.is-ui) > :is(input, meter, progress) {
+        animation: wing-late 2s;
+    }
+}
+
+@keyframes wing-late {
+    from,
+    to {
+        opacity: 0;
+    }
+}
+
 /* Forced colours belong to the visitor, so here they win over the page. */
 @media (forced-colors: active) {
     :root,
