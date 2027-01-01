@@ -40,6 +40,8 @@
     --wing-cap: var(--ui-cap, var(--ui-ink));
     --wing-on-cap: var(--ui-on-cap, var(--ui-body));
     position: relative;
+    /* Inherited: a sign or a handle that is a background would be missing on paper, and a light text would have nothing under it. */
+    print-color-adjust: exact;
 }
 
 /* The elements say what they are laid out as, and that is stronger than the browser's own rule for this attribute. */

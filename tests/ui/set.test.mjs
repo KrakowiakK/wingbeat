@@ -286,4 +286,9 @@ tests({
         await t.sleep(2200);
         if (await seen() !== '1,1,1') t.fail(`nobody came, and they still wait: ${await seen()}`);
     },
+    async 'in print the browser leaves out backgrounds, but not those that are the picture itself'(t) {
+        await t.open(songs + set(1), { css: LAYOUT }); await t.sleep(300);
+        const all = await t.run("[['#play1',''],['#play1','::before'],['#play1','::after'],['#wave1>.wing-own>i','::before'],['#dial1','::before'],['#copy1',''],['#pill1>.wing-own>div>i',''],['#heart1','']].filter(([of,part])=>getComputedStyle(document.querySelector(of),part||null).printColorAdjust!=='exact').map(one=>one.join(''))");
+        if (all.length) t.fail(`left out: ${all}`);
+    },
 }, { width: 1100, height: 900 });
