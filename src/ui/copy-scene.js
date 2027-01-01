@@ -60,7 +60,7 @@ const way = (...two) => {
 };
 /**
  * So many poses from one number to another, because between two of them every point goes straight. They do not stand at equal distances but where the
- * line has gone that far: the numbers above are in proportion to the whole way, so whatever the number does, the line does. A third goes by
+ * line has gone that far: the numbers above are in proportion to the whole way, so whatever the number does, the line does. Two fifths go by
  * their count, otherwise a line that turns back would do so with a knock.
  */
 const poses = (pose, from, to, count) => {

@@ -7,8 +7,8 @@
  *
  * A broad pen colours it in with one stroke, from the tip up. It is wider than the heart, so its round front is all that moves: with a thin one, which
  * went to and fro, the edge of the colour was now on the left and now on the right from one frame to the next. When the like is taken back, the same
- * pen goes back, also halfway. When a person liked, the heart beats twice, and marks like those of the dial fly out; the page itself, a form that was reset and a like
- * taken back make no such noise. The plain SVG has the same pen in CSS, so a press that comes before the scene looks almost the same.
+ * pen goes back, also halfway. When a person liked, the heart beats twice, and marks like those of the dial fly out; the page itself, a form that was
+ * reset and a like taken back make no such noise. The plain SVG has the same pen in CSS, so a press that comes before the scene looks almost the same.
  */
 import { icon } from './icon.js';
 
@@ -20,8 +20,9 @@ let count = 0;
 /** The drawing in a frame of 24 by 24. of: the beginning of its ids; the others: what the engine is told about its parts. */
 const art = (of, { beat = '', ink = '', fill = `mask="url(#${of}mask)"`, more = '' } = {}) => `<svg viewBox="0 0 24 24"><defs><linearGradient id="${of}tone" gradientUnits="userSpaceOnUse" x1="1.3" x2="22.7" y1="0" y2="0">${TONE.map((at, i) => `<stop offset="${at}" class="wing-tone-${i}"/>`).join('')}</linearGradient><mask id="${of}mask" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path id="${of}pen" class="wing-pen" d="${PEN}" pathLength="1"/></mask></defs>${more}<g ${beat}><path class="wing-line" ${ink} d="${SHAPE}"/><g ${fill}><path class="wing-full" fill="url(#${of}tone)" stroke="url(#${of}tone)" d="${SHAPE}"/></g></g></svg>`;
 
-const BEAT = [[0, 1], [14, .88], [34, 1.16], [52, .98], [68, 1.06], [84, .995], [100, 1]]; // per cent of the time, size. It comes to rest at every one of them: a turn without that is a knock
-const [SPRING, EASE] = ['cubic-bezier(.2, .1, .2, 1)', 'cubic-bezier(.333, 0, .667, 1)']; // the spring of data-lead and the "ease" of data-keys, for the plain drawing
+const BEAT = [[0, 1], [14, .88], [34, 1.16], [52, .98], [68, 1.06], [84, .995], [100, 1]]; // per cent of the time, size. At each it comes to rest
+/** For the plain drawing: the spring of data-lead, and the "ease" of data-keys. */
+const [SPRING, EASE] = ['cubic-bezier(.2, .1, .2, 1)', 'cubic-bezier(.333, 0, .667, 1)'];
 const MARKS = Array.from({ length: 14 }, (_, i) => `<path class="wing-spark" d="M12 -1V${i % 2 ? -9 : -14}" transform="rotate(${i * 360 / 14} 12 12.5)"/>`).join('');
 const scene = () => art('-', {
     more: `<g data-move="cue" data-cue="like" data-every=".5" data-delay=".14" data-each=".002" data-draw data-keys="0 draw:0/ease-out wipe:0/ease-in; 100 draw:100 wipe:100">${MARKS}</g>`,
