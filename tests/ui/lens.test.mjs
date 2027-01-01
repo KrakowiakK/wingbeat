@@ -407,4 +407,20 @@ tests({
             if (Math.hypot(x, y) > 1) t.fail(`${css}: the grip lies ${x} ${y} beside the middle`);
         }
     },
+    async 'inside something that is scaled, and in a dialog that opens with a scale: the glass lies in its place and goes with the pointer'(t) {
+        const GLASS = "(()=>{const c=document.querySelector('svg [data-move=lens]');return ['cx','cy','r'].map(name=>Math.round(c.getAttribute(name)))})()";
+        for (const html of [figure('', ranges()), photo('', ranges())]) {
+            await t.open(`<div style="scale:.5;transform-origin:0 0">${html}</div>`, { css: 'figure{width:400px}' });
+            await t.ready(); await t.sleep(900);
+            if (`${await t.run(GLASS)}` !== '200,120,48') t.fail(`scaled by half it is made at ${await t.run(GLASS)}`);
+            await t.run(HEAR);
+            const grip = await t.at('.wing-own>i');
+            await t.drag(grip, [grip[0] + 50, grip[1]], 200); await t.sleep(400);
+            const [x] = await t.run(VALUES); // 100 of 294.4 px from the middle
+            if (Math.abs(x - 84) > 1.5) t.fail(`dragged by a quarter of the picture the range says ${x}`);
+        }
+        await t.open(`<dialog id="d">${figure()}</dialog>`, { css: 'figure{width:400px}@keyframes in{from{scale:.8}}dialog[open]{animation:in .3s}' });
+        await t.run('(d.showModal(),1)'); await t.ready(); await t.sleep(900);
+        if (`${await t.run(GLASS)}` !== '200,120,48') t.fail(`in a dialog that opens it is made at ${await t.run(GLASS)}`);
+    },
 });

@@ -54,13 +54,18 @@ export default (box, options, { signal, once, engine }) => {
     let wanted = false; // the box has been near the screen
     let core; // the engine, once it is here: the scene may be built
     let ready = false; // the photo has come
-    let lens; // the <circle> of the glass
+    let [layer, lens] = []; // our group in the drawing, and in it the <circle> of the glass
     let later, doubt; // timers
 
     const lift = (to, time) => core.lead(svg, { 'wing-up': to }, { time });
     const go = (to, time) => { now = to; const [x, y] = to.map((v, i) => .5 + (v - drawn[i]) / reach / 2); core.lead(svg, { 'wing-x': x, 'wing-y': y }, { time }); };
-    /** A place in the window, in units of the picture. */
-    const unit = (x, y) => { const at = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse()); return [at.x, at.y]; };
+    /** A place in the window, in units of the picture. Not with getScreenCTM(), because in Safari that knows nothing of a scale round the drawing. */
+    const unit = (x, y) => {
+        const area = svg.getBoundingClientRect();
+        const { width, height } = getComputedStyle(svg);
+        const at = new DOMPoint((x - area.left) / area.width * parseFloat(width), (y - area.top) / area.height * parseFloat(height)).matrixTransform(layer.getCTM().inverse());
+        return [at.x, at.y];
+    };
     const inside = to => to.map((v, i) => between(v, field[0][i], field[1][i]));
     const part = (to, [a, z]) => to.map((v, i) => (v - a[i]) / (z[i] - a[i] || 1));
     const place = (parts, [a, z]) => parts.map((v, i) => a[i] + v * (z[i] - a[i]));
@@ -129,6 +134,8 @@ export default (box, options, { signal, once, engine }) => {
             svg.style.borderRadius = css.borderRadius;
         } else svg = photo;
         for (const old of svg.querySelectorAll('.wing-own')) old.remove(); // also in a box copied with innerHTML
+        svg.insertAdjacentHTML('beforeend', '<g class="wing-own" aria-hidden="true"></g>');
+        layer = svg.lastElementChild;
         const area = svg.getBoundingClientRect();
         seen = [unit(area.left, area.top), unit(area.right, area.bottom)];
         r = (parseFloat(box.dataset.size) || .4) * Math.min(...seen[1].map((v, i) => v - seen[0][i])) / 2;
@@ -138,8 +145,8 @@ export default (box, options, { signal, once, engine }) => {
         home = inside(place(spot, seen));
         const [x, y] = drawn = read();
         const led = (name, keys) => `<g data-move="keys" data-lead="wing-${name}" data-origin="${x} ${y}" data-keys="${keys}">`;
-        svg.insertAdjacentHTML('beforeend', `<g class="wing-own" aria-hidden="true">${led('x', `0 x:${-reach}; 100 x:${reach}`)}${led('y', `0 y:${-reach}; 100 y:${reach}`)}${led('up', `0 alpha:0 s:.6; ${100 * REST}; 100 s:1.05`)}<circle data-move="lens" cx="${x}" cy="${y}" r="${r}" fill="none"/></g></g></g></g>`);
-        lens = svg.lastElementChild.querySelector('circle');
+        layer.innerHTML = `${led('x', `0 x:${-reach}; 100 x:${reach}`)}${led('y', `0 y:${-reach}; 100 y:${reach}`)}${led('up', `0 alpha:0 s:.6; ${100 * REST}; 100 s:1.05`)}<circle data-move="lens" cx="${x}" cy="${y}" r="${r}" fill="none"/></g></g></g>`;
+        lens = layer.querySelector('circle');
         lens.style.display = 'none'; // here and not in the markup, where a strict style-src would refuse it
         for (const name of OPTICS) if (box.dataset[name]) lens.dataset[name] = box.dataset[name];
         // The first frame is the picture as it was, and then the glass grows out of it.
