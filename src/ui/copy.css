@@ -145,6 +145,7 @@
 [data-ui="copy"][aria-label]:not(:has(> :not(.wing-own, svg))) {
     grid-template-columns: 1fr 1.25em 0 1fr;
     inline-size: var(--ui-size);
+    font-size: min(1em, calc(var(--ui-size) * .45));
     padding: 0;
 }
 

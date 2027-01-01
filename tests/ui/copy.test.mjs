@@ -487,4 +487,14 @@ tests({
         await t.until('at rest', `${state()}==='idle'`);
         await t.click('#x'); await t.until('a second job', "events.join()==='run,done,run,done'");
     },
+    async 'only an icon, and the visitor has doubled the size of all texts: the icon stays well inside the square'(t) {
+        const sizes = [];
+        for (const size of [16, 32]) {
+            await t.open(button('aria-label="Copy" data-text="x"', ''), { css: `body{font-size:${size}px}`, head: HEAD });
+            sizes.push(await t.run("(()=>{const a=document.querySelector('button').getBoundingClientRect(),b=document.querySelector('.wing-icon').getBoundingClientRect();return [a.width,b.width,b.left-a.left,a.right-b.right]})()"));
+        }
+        const [[, usual], [wide, icon, left, right]] = sizes;
+        if (usual !== 20) t.fail(`at the usual size it is ${usual} px wide`);
+        if (wide !== 44 || icon > 26 || Math.abs(left - right) > 1) t.fail(`the square has ${wide} px, the icon ${icon}, with ${left} and ${right} beside it`);
+    },
 });
