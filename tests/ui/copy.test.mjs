@@ -470,4 +470,10 @@ tests({
         if (seen !== 'idle false false 1, idle false false 1') t.fail(`state, said, small, the label: ${seen}`);
         await t.run('(free.shift()(),1)');
     },
+    async 'a promised text that comes when the button has left the page does not reach the clipboard'(t) {
+        await t.open(COPY, { head: `${HEAD}<script>Object.defineProperty(navigator.clipboard,'write',{value:undefined});addEventListener('ui:run',e=>{e.detail.text=new Promise(go=>setTimeout(go,300,'late'))})</script>` });
+        await t.click('button'); await t.sleep(50);
+        await t.run("(document.querySelector('button').remove(),1)"); await t.sleep(600);
+        if ((await t.run('copied')).length) t.fail(`copied: ${await t.run('copied')}`);
+    },
 });

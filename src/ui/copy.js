@@ -34,12 +34,13 @@ function source({ dataset: { text, copy }, parentNode }, find) {
     return typeof from?.value === 'string' ? from.value : (from?.innerText ?? from?.textContent)?.replace(/\n$/, '');
 }
 /** Has to begin in the click itself: Safari allows nothing later, so a text that is yet to come goes in as a promise. */
-async function write(text) {
+async function write(text, box) {
     const { clipboard } = navigator;
     if (typeof text !== 'string') {
         const late = Promise.resolve(text).then((t) => { if (t == null) throw new Error('nothing to copy'); return `${t}`; });
         if (clipboard?.write) return clipboard.write([new ClipboardItem({ 'text/plain': late.then(t => new Blob([t], { type: 'text/plain' })) })]);
         text = await late; // a browser that takes no promise remembers the click for a few seconds
+        if (!box.isConnected) throw new Error('the button has gone'); // by now the visitor may have copied something else
     }
     if (clipboard) return clipboard.writeText(text);
     // A page without https has only this. Heard before the page, which may add something to whatever is copied, and only now: the next one is the visitor's.
@@ -135,7 +136,7 @@ export default (box, options, page) => {
                 console.warn('wingbeat ui:', why.message, box);
                 throw why;
             }
-            result = await (jobs.length ? Promise.all(jobs) : write(detail.text));
+            result = await (jobs.length ? Promise.all(jobs) : write(detail.text, box));
         } catch (error) {
             [end, result] = ['fail', error];
         }
