@@ -103,6 +103,8 @@ export default (box, options, page) => {
         it.busy = to !== 'idle';
     };
     signal.addEventListener('abort', stop);
+    const clean = () => { for (const name of ['state', 'said', 'small']) delete box.dataset[name]; };
+    clean(); // it may be a copy of a button that was busy
     box.dataset.state = state;
 
     /** An outcome that comes while nobody can see the page waits for the visitor. */
@@ -157,7 +159,7 @@ export default (box, options, page) => {
         update() {},
         release() {
             it.release();
-            for (const name of ['state', 'said', 'small']) delete box.dataset[name];
+            clean();
         },
         near: it.near,
         colours: it.colours,

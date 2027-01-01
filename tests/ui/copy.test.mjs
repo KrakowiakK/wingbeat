@@ -461,4 +461,13 @@ tests({
         await t.click('button'); await t.sleep(400);
         if (`${await t.run('events')}` !== 'run') t.fail(`events: ${await t.run('events')}`);
     },
+    async 'copied with its HTML while it says "Copied", or while it is small: the new one is at rest'(t) {
+        await t.open(`${button('id="a" data-text="x"')}<br><br>${button('id="b" data-shrink data-job="-1"')}<p></p>`, { head: HEAD });
+        await t.click('#a'); await t.click('#b'); await t.until('both states', `${state('#a')}==='done'&&document.querySelector('#b').matches('[data-small]')`);
+        await t.run("(document.querySelector('p').innerHTML=(a.outerHTML+b.outerHTML).replaceAll(' id=\"',' id=\"new-'),1)");
+        await t.until('the new ones', "document.querySelectorAll('p .is-ui').length===2"); await t.sleep(300);
+        const seen = await t.run("[...document.querySelectorAll('p button')].map(el=>[el.dataset.state,'said' in el.dataset,'small' in el.dataset,getComputedStyle(el.firstElementChild).opacity].join(' ')).join(', ')");
+        if (seen !== 'idle false false 1, idle false false 1') t.fail(`state, said, small, the label: ${seen}`);
+        await t.run('(free.shift()(),1)');
+    },
 });
