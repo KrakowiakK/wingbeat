@@ -32,9 +32,9 @@ Copy the whole `dist` folder to your site, for example as `/wingbeat/`. Put the 
 
 That is all. `ui.js` finds every `data-ui` on the page, also in what is added later, and downloads the file of each element it finds. It asks for the engine by itself when an element needs it, so there is no need to load `wingbeat.js` as well.
 
-- **The `<link>` is needed.** Sizes and places come from it, so nothing moves when the script arrives. When it is missing, the console says so.
-- **Without JavaScript** the browser's own control is there and works: a slider, a checkbox, links, a player with its own buttons. Only the Copy button hides, because it could do nothing. [The whole list](#when-something-is-missing).
-- **A mistake** gives one warning, `wingbeat ui: …`, and the control works on without the picture.
+- **The `<link>` is needed.** Sizes and places come from it, so nothing moves when the script arrives (one exception: [a player further away](#play) from its play button). When it is missing, the console says so. Put it after a reset sheet: the rule `[type='button'] { background: none }` of Tailwind 3 weighs as much as ours, and when it comes later the play button loses its surface.
+- **Without JavaScript** the browser's own control is there and works: a slider, a checkbox, links, a player with its own buttons. Where there is JavaScript, it waits unseen for the script, two seconds at most, so it does not turn into another shape before the eyes of the visitor. Only the Copy button hides, because it could do nothing. [The whole list](#when-something-is-missing).
+- **A mistake** gives one warning, `wingbeat ui: …`, and the control works on without the picture. Numbers in an attribute may be parted by spaces or commas; a value that makes no sense is named in the warning, and the default is taken.
 
 | `data-ui` | What it is | The control in it | Moves with |
 |---|---|---|---|
@@ -53,13 +53,13 @@ That is all. `ui.js` finds every `data-ui` on the page, also in what is added la
 <!-- numbers:elements -->
 | `data-ui` | With the page | Near the screen | At the first use | Together |
 |---|---:|---:|---:|---:|
-| [`copy`](#copy) | 11.4 kB | 54.8 kB | 15.9 kB | 82.1 kB |
-| [`dial`](#dial) | 12.5 kB | 54.9 kB | – | 67.4 kB |
-| [`lens`](#lens) | 10.7 kB | 78.2 kB | – | 89.0 kB |
-| [`heart`](#heart) | 10.6 kB | 52.3 kB | 2.6 kB | 65.5 kB |
-| [`pill`](#pill) | 9.4 kB | – | – | 9.4 kB |
-| [`play`](#play) | 8.3 kB | – | – | 8.3 kB |
-| [`wave`](#wave) | 10.1 kB | – | – | 10.1 kB |
+| [`copy`](#copy) | 12.1 kB | 55.2 kB | 15.9 kB | 83.1 kB |
+| [`dial`](#dial) | 13.2 kB | 55.2 kB | – | 68.4 kB |
+| [`lens`](#lens) | 11.3 kB | 78.6 kB | – | 89.9 kB |
+| [`heart`](#heart) | 11.1 kB | 52.6 kB | 2.6 kB | 66.3 kB |
+| [`pill`](#pill) | 10.1 kB | – | – | 10.1 kB |
+| [`play`](#play) | 8.8 kB | – | – | 8.8 kB |
+| [`wave`](#wave) | 10.7 kB | – | – | 10.7 kB |
 <!-- /numbers:elements -->
 
 Measured on `dist` by `npm run numbers`, each file compressed separately with gzip at level 9.
@@ -100,15 +100,27 @@ The button copies the `<pre>` or `<code>` that lies in the same parent. While it
 **Another job.** The button can wait for anything that gives a promise, for example a form being saved:
 
 ```html
-<button type="button" id="save" data-ui="copy" data-done="Saved" data-fail="Not saved"><span>Save changes</span></button>
+<form>
+    <label>Name <input name="name" value="Ada" required></label>
+    <button type="button" id="save" data-ui="copy" data-done="Saved" data-fail="Not saved">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M3.5 16.5h13" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span>Save changes</span>
+    </button>
+</form>
 <script type="module">
     document.querySelector('#save').addEventListener('ui:run', (e) => {
-        e.detail.wait(fetch('/save', { method: 'POST' }).then((answer) => {
+        const { form } = e.target;
+        if (!form.reportValidity()) { e.preventDefault(); return; } // the browser says what is missing
+        e.detail.wait(fetch('/save', { method: 'POST', body: new FormData(form) }).then((answer) => {
             if (!answer.ok) throw new Error(answer.statusText); // fetch() itself does not count a 404 or a 500 as a failure
         }));
     });
 </script>
 ```
+
+Keep `type="button"`: a `submit` would also send the form in the old way and leave the page. Enter in a field does that too, so stop it: `form.addEventListener('submit', e => e.preventDefault())`. Give the button an icon of its own, as above, because two sheets mean "copy".
+
+A button that is made again in the middle of its job, by a patch or a framework, goes on with the same job.
 
 | Event | When | `event.detail` |
 |---|---|---|
@@ -251,7 +263,7 @@ The marker lies on the item with `aria-current`, on the tab with `aria-selected=
 - **Too many items** for the width scroll sideways, and the chosen one comes into sight. `flex-wrap: wrap` makes them wrap, `flex-direction: column` puts them under each other.
 - **The shape:** `--ui-round: 99px` makes it round, `--ui-lift: 0` flat.
 - **`update(box)`** is needed only after `radio.checked = true` in a script.
-- **Copies.** The texts under the marker are a second row, in the other colour, inside our own node. It is inert and hidden from screen readers, but a script that goes through `nav.querySelectorAll('a')` finds it too: use `nav.querySelectorAll('a:not(.wing-own a)')`.
+- **Copies.** The texts under the marker are a second row, in the other colour, inside our own node. They take over the font, the sizes and the spacing of your items; a rule that goes from parent to child (`li > a > b`) does not reach them, so give what lies in an item a class, `.badge { … }`. It is inert and hidden from screen readers, but a script that goes through `nav.querySelectorAll('a')` finds it too: use `nav.querySelectorAll('a:not(.wing-own a)')`.
 
 ## Play
 
@@ -264,6 +276,8 @@ The marker lies on the item with `aria-current`, on the tab with `aria-selected=
 |---|---|
 | `data-for="#song"` | the `<audio>` or `<video>` that it plays. The sign shows what the sound really does, also when the song ends or somebody uses the keys of a headset. Without it your page changes `aria-pressed`, and the sign follows |
 | `data-keep` | the browser's own controls stay beside the button |
+
+Place the `<audio>` right before the button, as above: then it takes no room while the script is on its way. Anywhere else the browser's player shows first and goes when the button is ready, and what lies below moves up. If that happens within the first screen, hide the player yourself: `@media (scripting: enabled) { #song { display: none } }`.
 
 - **A sound that starts pauses the others** that have such a button. Of several started at once the last one plays on.
 - **The sign** is a triangle of two halves that part into two bars. Pressed again on the way, they turn round with the speed they have.
@@ -307,7 +321,7 @@ console.log(await peaks('/song.mp3'));
 
 ## When something is missing
 
-The HTML always shows the right state by itself. The scene of the engine only shows how it gets there, so nothing waits for it.
+A file that did not arrive is asked for again when the next box needs it, after five seconds at the earliest. The HTML always shows the right state by itself. The scene of the engine only shows how it gets there, so nothing waits for it.
 
 | | Without JavaScript | When the engine does not come | When nothing may move |
 |---|---|---|---|
@@ -367,7 +381,7 @@ Set these on `:root`, on a section or on one control. Any rule of yours wins ove
 - **Write a unit:** `--ui-round: 0px`, not `0`, because the elements calculate with it.
 - **With `prefers-contrast: more`** the defaults for `--ui-dim` and `--ui-line` are stronger.
 - **A dark theme** needs no call: a change of `color-scheme`, of the colours of the system, and a class or an attribute on `<html>` or `<body>` are noticed. When a class deeper in the page changes the colours of a dial or a lens that is already there, call `mount(box)`.
-- The rules of the elements have the weight of one attribute. A class of yours wins over them, a plain `button { … }` does not.
+- The rules of the elements have the weight of one attribute. A class of yours in a sheet after `ui.css` wins over them, a plain `button { … }` does not. The surface of `copy` is stronger: change it with `--ui-cap`.
 
 ## From a script
 

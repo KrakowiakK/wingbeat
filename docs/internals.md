@@ -23,11 +23,11 @@ When a shape moves in an SVG, the browser draws the area it touches from scratch
 
 **A number from the page** goes to the painter in a message and shows in its next frame, also after a sleep, and one frame per tick is painted however many numbers come. Measured with `time: 0` from the frames that reach the screen, against an HTML element moved in the same `pointermove`: in Firefox level with it, in Chrome one frame behind, and two in a scene that takes a large part of the frame to paint. Chrome gives `pointermove` to the page when the painters have already begun that frame; on `pointerrawupdate` the light scenes are level with the element. Painting straight away, before the tick, was tried: in Chrome it helps only heavy scenes, and in Firefox the picture runs a frame ahead of the page around it.
 
-**A number under a hand** (`time` below 0.05 s) has a target that moves. The events of a hand and the frames of a screen have beats of their own, and a target that stands between two events makes a small step and then a big one. So it goes on with the speed of the hand, taken from events at least 6 ms apart: to where the hand was 7 ms ago, and no more than 10 ms beyond the last event. After a pause of more than 40 ms the speed is forgotten, and the number goes to the last place it was given. The evenness costs a delay: at 60 Hz the picture is one to two frames behind the hand.
+**A number under a hand** (`time` below 0.05 s) has a target that moves. The events of a hand and the frames of a screen have beats of their own, and a target that stands between two events makes a small step and then a big one. So it goes on with the speed of the hand, to where the hand will be when the picture is seen. The speed is a mean in which older events count less, because events come in whole pixels and a little late. It is a guess, so it goes no more than 8 ms beyond the last event, and 25 ms after that event the target is the event itself. After a pause of more than 50 ms the speed is forgotten. In Chrome and Firefox the number stays as far behind the hand as 20 ms and in Safari as 15, about a frame at 60 Hz: aiming further makes the steps less even. A hand that stops dead is overtaken for a frame or two, at 1000 px/s by up to 8 px.
 
 **A number that goes softly** is a spring that does not swing (`spring` in `painter.js`), counted from a formula and not step by step: the same motion at 20 and at 144 frames, and after the computer has stalled it goes on from where it was. A new target on the way keeps the speed, so a number turned back may go on a little before it turns, but it never passes the furthest target there has been. That is why there are two rates when the new time is longer: the way is covered at the new one, and the speed is still lost at the old one. The same happens when the number has to stop sooner than it can at one rate: it loses its speed just fast enough to end on the target, so it never passes one that lies ahead of it either. When nobody sees the way (the clock stands still, the scene is stopped with `seek` or off screen, the tab is hidden), the number lands on its target. `lead()` lets through only what can be counted, and a frame counts only the numbers that lead something in the picture. The page keeps the newest numbers and the painter the way there: a scene built later starts from them, and one handed over to another painter goes on.
 
-**In Safari the page beats the time.** The frames of a worker come there from a timer that knows nothing of the screen. A painter that is at work says so twice a second, and then the page sends it a message in every frame of its own (`conduct` in `motion.js`, `strike` in `painter.js`). The painter follows as long as these come evenly and its pictures take less than half the time between two of them. With longer ones the next beat is already waiting, and Safari, which shows a picture only when the worker has nothing to do, would hardly show any. At rest there are no messages and no frames.
+**In Safari the page beats the time.** The frames of a worker come there from a timer that knows nothing of the screen. A painter that is at work says so twice a second, and then the page sends it a message in every frame of its own (`conduct` in `motion.js`, `strike` in `painter.js`). The painter follows as long as these come evenly and its pictures leave 2 ms of the time between two of them free, 13 ms of 16.7 at most. With longer ones the next beat is already waiting, and Safari, which shows a picture only when the worker has nothing to do, would hardly show any. Whatever is painted between two beats is seen at the second one. So for a second after a signal or a number the picture is not painted at once, but so that it is ready 7 ms before the next beat: by then the hand has told where it went in the meantime. At rest there are no messages and no frames.
 
 Two routes lead to the screen. When the first element of the picture covers the whole frame, the pixel painter (`pixels.js`) composes an opaque image by itself. Otherwise the pieces are pasted on an ordinary transparent canvas with the methods of the browser: the motions are the same, but the special effects need the pixel painter.
 
@@ -83,28 +83,28 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 | `meter.js` | 1,781 | 922 |
 | `morph.js` | 28,277 | 13,154 |
 | `motion.css` | 888 | 398 |
-| `motion.js` | 105,179 | 38,163 |
-| `painter.js` | 33,117 | 13,369 |
-| `pixels.js` | 43,789 | 18,133 |
+| `motion.js` | 105,616 | 38,332 |
+| `painter.js` | 33,577 | 13,533 |
+| `pixels.js` | 43,863 | 18,164 |
 | `relief.js` | 10,805 | 5,158 |
 | `shape.js` | 5,669 | 2,719 |
 | `snowflake.js` | 11,489 | 6,045 |
 | `style.js` | 1,126 | 527 |
 | `swarm.js` | 12,606 | 4,947 |
 | `ui/copy-scene.js` | 5,577 | 2,569 |
-| `ui/copy.js` | 5,291 | 2,527 |
-| `ui/dial-move.js` | 3,608 | 1,662 |
-| `ui/dial.js` | 8,079 | 3,662 |
-| `ui/heart.js` | 3,321 | 1,698 |
+| `ui/copy.js` | 5,674 | 2,673 |
+| `ui/dial-move.js` | 3,741 | 1,706 |
+| `ui/dial.js` | 8,688 | 3,891 |
+| `ui/heart.js` | 3,359 | 1,718 |
 | `ui/icon.js` | 3,882 | 1,752 |
-| `ui/lens-box.js` | 7,949 | 3,583 |
+| `ui/lens-box.js` | 8,339 | 3,710 |
 | `ui/lens-paint.js` | 16,542 | 7,316 |
 | `ui/lens.js` | 856 | 516 |
-| `ui/pill.js` | 4,847 | 2,259 |
-| `ui/play.js` | 2,348 | 1,114 |
-| `ui/ui.css` | 18,952 | 4,478 |
-| `ui/ui.js` | 6,205 | 2,666 |
-| `ui/wave.js` | 6,701 | 2,961 |
+| `ui/pill.js` | 5,309 | 2,463 |
+| `ui/play.js` | 2,488 | 1,187 |
+| `ui/ui.css` | 20,201 | 4,749 |
+| `ui/ui.js` | 6,695 | 2,877 |
+| `ui/wave.js` | 6,889 | 3,033 |
 | `water.js` | 6,951 | 3,307 |
 | `wingbeat.js` | 247 | 208 |
 
@@ -191,7 +191,7 @@ How to use it: [ui.md](ui.md). `src/ui/ui.js` is the frame: it finds the boxes w
 
 - **Finding.** First every `[data-ui]` on the page, then a `MutationObserver` on the whole document. A box that has left the page is released, a box moved within it keeps its element, and a box is made again when one of the nodes its element holds has gone (ours, the native control, the picture of a lens) or when a control has come into it. Of the attributes only `data-ui` and the class `is-ui` are watched; the others are what `update()` and `mount()` are for. Nothing inside `.wing-own` is taken for an element. A script that undoes this every time gets its box back.
 - **One owner.** The first copy of `ui.js` leaves its functions on the document under `Symbol.for('wingbeat ui')`; every other copy only hands on to it.
-- **One file per element,** listed in `FILES` as whole `import()` addresses, so that bundlers and import maps see them. Each is asked for once: Safari gives the second of two `import()` of one file before that file has run.
+- **One file per element,** listed in `FILES` as whole `import()` addresses, so that bundlers and import maps see them. Each is asked for once: Safari gives the second of two `import()` of one file before that file has run. After a failure it is asked for again, by the next box that needs it, when five seconds have passed.
 - **Near the screen.** One `IntersectionObserver` with a margin of half a window calls `near(true)` and `near(false)`. An element that needs the engine asks for it there and not sooner.
 - **Colours.** `look(box)` is one text with everything that decides about them: the media queries, `color-scheme` and the `--ui-*` colours of the box. When an attribute of `<html>` or `<body>` or one of the media queries changes, the texts are compared before the next frame, and only the boxes that really look different get `colours()`. A scene holds bitmaps, so it has to be made again; what is drawn by CSS needs nothing.
 - **Mistakes.** An error in an element, also in a promise it gives, is one warning for its box. What it has put into the box until then is taken out again, and the native control works on without the picture. A box that could not be made is tried again when something is put into it: perhaps its control comes later.
@@ -253,9 +253,11 @@ export default (box, options, { signal, engine }) => {
 | `options` | what the page gave to `mount()`; `{}` when the box was found by itself |
 | `signal` | an `AbortSignal` for `addEventListener` and for everything that waits: it ends with the element |
 | `find(selector)` | what a selector in an attribute leads to: first where the box lies, then in the whole page; `null` when there is nothing |
+| `numbers(name, example, fits)` | the numbers in `data-name`, parted by anything; `undefined`, with a warning, when there are fewer than in the example or one does not fit |
 | `warn(why)` | one warning in the console for this box, however often it is called. Errors in the methods below come to it by themselves; the listeners of the element have to call it |
 | `say(text)` | one announcement for screen readers |
 | `engine()` | a promise of the engine, downloaded once for the page |
+| `once(name, load)` | the same for a file of your own |
 | `calm()` | whether nothing may move now: reduced motion, the stop button of the page, a computer that cannot keep up |
 | `look(box)` | the text about its colours, see above |
 

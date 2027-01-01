@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - New names in `package.json`: `wingbeat/ui` (with types), `wingbeat/ui.css` and `wingbeat/ui/lens.js`.
 - `data-move="lens"`: a round, pill-shaped or rounded piece of clear or frosted glass that bends the picture under it, also what moves there. Any motion can carry it, also one led by a number, so by the cursor or a finger. It comes in a file of its own, `ui/lens.js`. An example: `examples/lens.html`.
 - `addEffect()`: a special effect in a file of its own, with its own kernel, also registered after the engine has started.
-- `data-lead="name"` and `lead(svg, { name: .4 })`: a number set by a script leads a motion instead of time, stopped at its ends or going round with `loop`. It goes softly, keeps its speed when the number changes on the way, and never passes a target that lies ahead of it. Under a finger (`time` below 0.05 s) it goes on with the speed of the hand between two events. For sliders, gauges, counters and progress.
+- `data-lead="name"` and `lead(svg, { name: .4 })`: a number set by a script leads a motion instead of time, stopped at its ends or going round with `loop`. It goes softly, keeps its speed when the number changes on the way, and never passes a target that lies ahead of it. Under a finger (`time` below 0.05 s) it goes on with the speed of the hand, to where the hand will be when the picture is seen. For sliders, gauges, counters and progress.
 
 ### Changed
 
@@ -20,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A scene takes the place of the plain SVG about 30 ms sooner (a small icon, from `scan()`: 33 ms instead of 66), because the painter itself says when its first picture is on the screen.
 - `seek` goes straight to the painter. It no longer takes four frames of the page and a measurement of the layout with every call.
 - An effect behind a `clip-path` or a mask looks as it does without the window. Until now `water`, `fog`, `aurora` and `mesh` were laid out on the part inside the window alone, so there the pattern changes. The canvas is as large as the whole effect now, also behind a small window.
-- The engine is 1.6 kB larger to download (gzip).
+- The engine is 2.1 kB larger to download (gzip). What only `stats(svg)` needs comes in a file of its own, `meter.js`.
 
 ### Fixed
 
@@ -31,7 +31,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A picture stopped with `seek(svg)` stands at the same moment also after its worker has failed.
 - `seek()` with `NaN` or `Infinity` stopped the clock of a picture for good. Now it changes nothing and says so in the console. A text such as `'4.2'`, from an input, counts as the number.
 - Extreme numbers in `data-delay`, `data-every`, `data-each`, `data-gust` and `data-still` no longer stop a picture or keep it from sleeping.
-- A `refresh()` just after the start could show the new background with the old picture on it for a moment.
+- A `refresh()` just after the start could show the new background with the old picture on it for a moment, and one of an SVG with an `opacity` or a `transition` of its own hid the moving parts until the picture was ready.
+- When a second worker could not load its files, for example while a phone changed its network, the page lost all of them until it was loaded again. Now they are tried again after 5 seconds, then after 10, 20 and so on. A browser that gives one worker and refuses the second goes on with the first.
+- In Firefox with a graphics card a picture that had to wait for the card was sometimes painted only when something else moved.
 - `stats()` said 0 MB for ordinary canvases (pictures without an opaque background). It counts them now, and the smallest ones too.
 - On a slow computer an empty place could show for a moment where a scene without a background took over from its SVG.
 - A `mask` limits the canvas as a `clip-path` does. Before that a long reel behind a small soft window took a canvas as long as the reel.
@@ -43,7 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `data-draw="#id"`, `data-along` and `data-around` with a guide that lies in another `<svg>` of the page: the size at which that one is shown no longer matters. A guide in a hidden `<svg width="0" height="0">` put everything in one point.
 - After a rest the first picture already shows the motion. Until now it could go back a little first, and in Chrome it often showed nothing new, so everything began a frame late.
 - A signal called back on its way (`back: true`), or called again while it goes back, turned round in one frame. Now it first loses its speed, and the turn takes 0.06 s.
-- Safari: a few times a second a picture was never shown and the next one went twice as far, because the frames of a worker come there from a timer. Now the page beats the time, and every frame of the screen gets a new picture. Only pictures that take a large part of a frame to paint are left to the timer.
+- Safari: a few times a second a picture was never shown and the next one went twice as far, because the frames of a worker come there from a timer. Now the page beats the time, and every frame of the screen gets a new picture. Only pictures that take nearly a whole frame to paint are left to the timer.
 - On a screen of 120 Hz a motion that answers a person (a signal, `lead()`) is painted in every frame, also when one picture takes more than 2.5 ms. Only motion that goes on for ever still saves the battery.
 - Memory: a scene without an opaque background no longer keeps a second copy of its pieces and the empty room between them (20 dials on a dense screen: 61 MB of bitmaps instead of 112), the bitmap of the moving parts is only as wide as they are, `data-draw` puts its tables away once they are used, and a worker that has had no picture for five seconds goes.
 

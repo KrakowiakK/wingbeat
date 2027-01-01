@@ -2518,7 +2518,7 @@ export const play = (svg, name, { back = false } = {}) => {
 };
 /**
  * Sets the numbers that lead the motions with data-lead: lead(svg, { volume: .4 }). The picture gets there softly in time seconds, from where it is
- * and with the speed it has; 0 = at once, for what a finger drags. So is a time that is negative, endless or not a number, and the longest one is an
+ * and with the speed it has; .03 is for a finger, 0 = at once. So is a time that is negative, endless or not a number, and the longest one is an
  * hour. Like a signal, a number is never lost: a scene built later has it in its first frame.
  */
 export const lead = (svg, to = {}, { time = .3 } = {}) => {
