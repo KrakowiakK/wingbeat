@@ -45,6 +45,16 @@ const apart = (a, b) => {
     }
     return Math.round(most);
 };
+/** Notes down every number that the page sends to the painter: [its name, the seconds it may take]. */
+const LEADS = "<script>window.leads=[];{const{postMessage:send}=Worker.prototype;Worker.prototype.postMessage=function(m,...more){if(m?.do==='lead')for(const name in m.to)leads.push([name,m.time]);return send.call(this,m,...more)}}</script>";
+/**
+ * The events of a mouse and the frames of a screen do not go in step: what is put under the pointer at once stands still in one frame and goes twice as
+ * far in the next. So it has to take a moment, and not so long that it would fall behind.
+ */
+const softly = async (t, name) => {
+    const times = (await t.run('leads')).filter(([which]) => which === name).map(([, time]) => time);
+    if (times.length < 8 || times.some(time => time < .02 || time > .05)) t.fail(`${name} under the pointer, in seconds: ${times.join(' ')}`);
+};
 const open = async (t, html, how) => { await t.open(html, how); await t.ready(); await t.sleep(250); };
 /** The number that the page itself shows, put together from left to right: a text, or the digits of the plain drawing (they are read under a scene too, a second later). */
 const shown = t => t.run("[...document.querySelectorAll('.wing-own > svg:not([data-motion]) text')].filter(e=>e.textContent).sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(e=>e.textContent).join('')");
@@ -139,6 +149,14 @@ tests({
         if (await value(t) !== '80' || log.filter(e => /change/.test(e)).join() !== 'change80' || log.at(-1) !== 'change80' || log.length < 8) t.fail(`${await value(t)}: ${log.join(' ')}`);
         if (off(await at(t), 81) > 1) t.fail('after the finger it stands at the value');
         await t.rests();
+    },
+    async 'under the finger the mark goes evenly, whatever the beat of the events is'(t) {
+        await open(t, dial(40), { head: LEADS });
+        await t.press(point(t, -27)); await t.sleep(400); // the press itself goes there more slowly
+        await t.run('(leads.length=0,1)');
+        for (let i = 0; i < 20; i += 1) { await t.move(point(t, -25 + i * 3)); await t.sleep(8); }
+        await softly(t, 'value');
+        await t.lift(point(t, 32));
     },
     async 'a press goes there softly, and a press without a turn changes nothing twice'(t) {
         await open(t, dial(10));

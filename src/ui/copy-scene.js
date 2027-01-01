@@ -5,7 +5,9 @@
  * The mark is one line: the edge of the front sheet. It folds into a tick, bends into the arc of a spinner, or doubles and opens into a cross. All
  * its poses lie on one number, "mark", so whatever changes its mind goes on from where it is and passes only through poses that make sense:
  *
- *   0 the cross   .3 the arc   .5 the edge   .9 the tick   1 the tick again, after one beat of its arms
+ *   0 the cross   .33 the arc   .46 the edge   .9 the tick   1 the tick again, after one beat of its arms
+ *
+ * The number says how far the line has gone, see poses(), so from the arc through the edge to the tick it does not stop on the way.
  *
  * "sheet": the sheets close on that edge like a book seen from its spine (0) or lie open (1). "ring": the track of the spinner. "turn": its turns.
  */
@@ -32,7 +34,7 @@ function line(joint, one, two) {
 const BEND = 55; // degrees of the arc on each side of its middle
 const HALF = 7 * BEND * RAD; // and its length: the spinner has a radius of 7
 
-const OPEN = .62; // where in this pose the two strokes begin to part
+const OPEN = 10 / 16; // where in this pose the two strokes begin to part
 /** The arc becomes a straight line in the middle of the frame, and there are two of it, which open like scissors. way: which of them, 1 or -1. */
 const cross = (u, way = 1) => {
     const [flat, open] = [soft((1 - u) / .35), 45 * over(1 - u / OPEN, 1.6)];
@@ -50,23 +52,38 @@ const tick = (u, flap = 0) => {
 };
 const beat = u => tick(1, 8 * Math.sin(Math.PI * u));
 
-/** So many poses from one number to another, because between two of them every point goes straight. */
-const poses = (pose, from, to, count) => Array.from({ length: count }, (_, i) => [mix(from, to, i / count), pose(i / count)]);
-const main = [...poses(cross, 0, .3, 12), ...poses(arc, .3, .5, 5), ...poses(tick, .5, .9, 14), ...poses(beat, .9, 1, 6), [1, tick(1)]];
+const MARK = { fail: 0, busy: .33, idle: .46, done: .9 };
+/** How far the joint or an end of the line goes from one pose to another, whichever goes further. */
+const way = (...two) => {
+    const [a, b] = two.map(d => d.match(/-?[\d.]+/g));
+    return Math.max(...[0, 6, 12].map(i => Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1])));
+};
+/**
+ * So many poses from one number to another, because between two of them every point goes straight. They do not stand at equal distances but where the
+ * line has gone that far: the numbers above are in proportion to the whole way, so whatever the number does, the line does. Two fifths go by
+ * their count, otherwise a line that turns back would do so with a knock.
+ */
+const poses = (pose, from, to, count) => {
+    const all = Array.from({ length: count + 1 }, (_, i) => pose(i / count));
+    const gone = [0];
+    for (let i = 0; i < count; i += 1) gone.push(gone[i] + way(all[i], all[i + 1]));
+    return all.slice(0, -1).map((d, i) => [mix(from, to, mix(gone[i] / gone[count], i / count, .4)), d]);
+};
+const open = poses(cross, MARK.fail, MARK.busy, 16);
+const main = [...open, ...poses(arc, MARK.busy, MARK.idle, 6), ...poses(tick, MARK.idle, MARK.done, 18), ...poses(beat, MARK.done, 1, 6), [1, tick(1)]];
 // The other stroke of the cross comes and goes while it lies on the first one.
-const second = [...poses(u => cross(u * OPEN, -1), 0, .3 * OPEN, 8), [.3 * OPEN, cross(OPEN)], ...[.2, 1].map(at => [at, cross(.2 / .3), ' alpha:0'])];
+const second = [...open.slice(0, 11).map(([at], i) => [at, cross(i / 16, -1)]), ...[open[11][0], 1].map(at => [at, open[11][1], ' alpha:0'])];
 
 /** frame: the opening tag of the picture; sheets: their outlines, the same as in the plain icon; given: they are an icon of the author, without our edge. */
 const picture = (frame, sheets, given) => {
     const stroke = (name, list) => `<defs>${list.map(([, d], i) => `<path id="-${name}${i}" d="${d}"/>`).join('')}</defs>
 <path data-move="keys" data-lead="mark" data-keys="${list.map(([at,, more = ''], i) => `${(at * 100).toFixed(1)} shape:#-${name}${i}${more}`).join('; ')}" d="${tick(0)}" stroke="var(--wing-mark)" stroke-width="2"/>`;
     return `${frame}<circle data-move="keys" data-lead="ring" data-keys="0 alpha:0; 100" cx="10" cy="10" r="7" stroke-width="2" stroke-opacity=".25"/>
-<g data-move="keys" data-lead="sheet" data-origin="6.75 10" data-keys="0 alpha:0 sx:.05; 66 alpha:0 sx:.05; 74 sx:.3; 100">${sheets}</g>
-<g ${given ? 'data-move="keys" data-lead="sheet" data-keys="0; 66; 74 alpha:0; 100 alpha:0"' : ''}><g data-move="spin" data-lead="turn loop" data-origin="10 10">${stroke('a', main)}${stroke('b', second)}</g></g></svg>`;
+<g data-move="keys" data-lead="sheet" data-origin="6.75 10" data-keys="0 alpha:0 sx:.05; 55 alpha:0 sx:.05; 80 sx:.55; 100">${sheets}</g>
+<g ${given ? 'data-move="keys" data-lead="sheet" data-keys="0; 55; 80 alpha:0; 100 alpha:0"' : ''}><g data-move="spin" data-lead="turn loop" data-origin="10 10">${stroke('a', main)}${stroke('b', second)}</g></g></svg>`;
 };
 
-const MARK = { fail: 0, busy: .3, idle: .5, done: .9 };
-const TIME = { fail: .6, busy: .4, idle: .4, done: .75 };
+const TIME = { fail: .6, busy: .4, idle: .42, done: .65 };
 const [LAP, CHASE] = [.9, 3.3]; // seconds a turn, the same as in copy.css; how closely the spinner follows its number, 6.6 / 2 s
 
 /** box: the button; it: its icon; body: the node with the painted body, when it draws in; texts: [node, whether it shows now]. */
@@ -129,7 +146,7 @@ export function motion(box, it, body, texts, signal) {
             lead({ ring: +(state === 'busy') }, .35);
             lead({ sheet: +(state === 'idle') }, .5);
             lead({ mark: MARK[state] }, TIME[state]);
-            if (past === 'busy') { const at = angle(); lead({ turn: Math.floor(at) + (at % 1 > .35) }, .45); } // upright again by the shorter way, but rather onwards
+            if (past === 'busy') { const at = angle(); lead({ turn: Math.floor(at) + (at % 1 > .25) }, .5); } // upright again by the shorter way, but rather onwards
             if (state === 'busy') spin(0);
             if (state !== 'done') return;
             later(() => { lead({ mark: 1 }, .45); }, 680);

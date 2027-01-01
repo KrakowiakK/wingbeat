@@ -29,6 +29,16 @@ const HEAR = "(window.events=[],addEventListener('input',e=>events.push('i'+e.ta
 const VALUES = "[+document.querySelector('#x').value,+document.querySelector('#y').value,events.join(' ')]";
 /** Whether a pointer on the middle of the picture would take hold of the glass. */
 const HOLDS = "(()=>{const r=document.querySelector('figure').getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+120).matches('.wing-own>i')})()";
+/** Notes down every number that the page sends to the painter: [its name, the seconds it may take]. */
+const LEADS = "<script>window.leads=[];{const{postMessage:send}=Worker.prototype;Worker.prototype.postMessage=function(m,...more){if(m?.do==='lead')for(const name in m.to)leads.push([name,m.time]);return send.call(this,m,...more)}}</script>";
+/**
+ * The events of a mouse and the frames of a screen do not go in step: what is put under the pointer at once stands still in one frame and goes twice as
+ * far in the next. So it has to take a moment, and not so long that it would fall behind.
+ */
+const softly = async (t, name) => {
+    const times = (await t.run('leads')).filter(([which]) => which === name).map(([, time]) => time);
+    if (times.length < 8 || times.some(time => time < .02 || time > .05)) t.fail(`${name} under the pointer, in seconds: ${times.join(' ')}`);
+};
 const near = (a, b, by = 1.5) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= by;
 tests({
     async 'the picture stays as the author wrote it: one group at its end, and it goes with the element'(t) {
@@ -86,6 +96,13 @@ tests({
         if (beyond[3] < back[3] + 8 || beyond[3] > back[3] + 60) t.fail(`beyond the frame it begins at ${beyond[3]}, at rest at ${back[3]}`);
         if (Math.abs(grip - back[0]) > 1.5 || back[0] > 400 - 48) t.fail(`at rest it lies at ${back[0]}, the grip at ${grip}`);
         await t.rests(500);
+    },
+    async 'under the pointer it goes evenly, whatever the beat of the events is'(t) {
+        await begin(t, 'data-follow', '', '', { head: LEADS });
+        await t.move([124, 84]); await t.sleep(500); // by now it has come to the mouse
+        await t.run('(leads.length=0,1)');
+        for (let i = 0; i < 20; i += 1) { await t.move([126 + i * 4, 86]); await t.sleep(8); }
+        await softly(t, 'wing-x');
     },
     async 'data-follow: it follows a mouse, and goes back when the mouse leaves'(t) {
         const empty = await begin(t, 'data-follow');

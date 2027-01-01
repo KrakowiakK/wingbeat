@@ -101,11 +101,13 @@ export function createEffects(the) {
                 const small = Math.min(wide, high);
                 const [calm, count] = shape(small, round, k);
                 const [fall, soft, haze] = [(.1 + .1 * up) * small + 2 * dots, (.16 + .1 * up) * small + 3 * dots, (.1 + .04 * up) * small + dots]; // how far the shadow falls, how soft it is, and the same of the light in it
-                const reach = Math.max(outer, fall + soft, 2 * haze);
-                const box = [Math.floor(x - wide - reach), Math.floor(y - high - reach), Math.ceil(x + wide + reach), Math.ceil(y + high + reach)];
+                const [sx, sy, gx, gy] = [-lx * fall * .6, -ly * fall, -lx * haze, -ly * haze];
+                /** How far all of it reaches on one side, way: 1 = right or down. Both fall away from the light, so towards it there is much less to repaint. */
+                const reach = (way, shade, glow) => Math.max(outer, soft + way * shade, haze + way * glow);
+                const box = [Math.floor(x - wide - reach(-1, sx, gx)), Math.floor(y - high - reach(-1, sy, gy)), Math.ceil(x + wide + reach(1, sx, gx)), Math.ceil(y + high + reach(1, sy, gy))];
                 self.box = [clamp(box[0], 0, W), clamp(box[1], 0, H), clamp(box[2], 0, W), clamp(box[3], 0, H)];
                 const [f, i] = [new Float32Array(memory.buffer, glass, 34), new Uint32Array(memory.buffer, glass, 34)];
-                f.set([x, y, wide, high, round, calm, 1 / mix(1, zoom, k), lx, ly, -lx * fall * .6, -ly * fall, soft, shadow * (1 - .15 * up) * k, -lx * haze, -ly * haze, haze, Math.min(1, .28 * shine * k), outer]);
+                f.set([x, y, wide, high, round, calm, 1 / mix(1, zoom, k), lx, ly, sx, sy, soft, shadow * (1 - .15 * up) * k, gx, gy, haze, Math.min(1, .28 * shine * k), outer]);
                 i.set([count, table, stage.under, W], 18);
                 f.set([1, -.5, -.5, W - 1.01, H - 1.01], 22);
                 i.set([colour(p.colors[1] || [1, .98, .94]), colour(p.colors[0] || [.05, .08, .16]), ...box, split ? 0 : 1], 27);
