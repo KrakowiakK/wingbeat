@@ -11,6 +11,8 @@ const TYPES = { js: 'text/javascript', css: 'text/css', html: 'text/html', woff2
 const PHOTO = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="150" height="150" fill="#d33"/><rect x="150" width="150" height="150" fill="#3a3"/><rect y="150" width="150" height="150" fill="#33d"/><circle cx="225" cy="225" r="70" fill="#dc3"/></svg>';
 const broken = new Set(); // addresses that answer 503 for now
 const slow = new Set(); // addresses that answer after a while
+/** The tests run side by side, so each takes back only its own addresses. */
+const mend = (name) => { for (const all of [broken, slow]) for (const path of all) if (path.startsWith(`/${name}/`)) all.delete(path); };
 const pages = new Map(); // ready pages: address -> HTML
 const policies = new Map(); // the first part of the address -> the Content-Security-Policy of the page and its files
 const hits = []; // what the browsers asked for; the tests run side by side, so each reads only its own section and deletes nothing
@@ -2915,13 +2917,14 @@ const TESTS = {
         if (moved.length !== 2 || moved.some(n => !(n > 0))) fail(`after the death of the worker: ${moved}`);
     },
     async 'the file of the painter does not arrive once, after the last worker has gone: the next pictures try again'(b) {
-        await start(b, dark(EFFECTS.water)); await load(b); await staged(b);
-        await b.run("(show(''),1)"); await sleep(6500);
-        for (const file of ['painter', 'water', 'pixels']) broken.add(`/motion/${file}.js`);
-        try {
-            await b.run(`(show(${JSON.stringify(dark(EFFECTS.water))}),api.scan(),1)`); await sleep(1200);
-            if (await b.run("document.querySelectorAll('.is-motion').length")) fail('it does not need the files here, so this test says nothing');
-        } finally { for (const file of ['painter', 'water', 'pixels']) broken.delete(`/motion/${file}.js`); }
+        const name = `${b.kind}-once`; // a page with files of its own, because other tests need theirs at the same moment
+        const show = html => b.run(`(document.body.innerHTML=${JSON.stringify(html)},api.scan(),1)`);
+        await b.go(stamped(name, dark(EFFECTS.water))); await staged(b);
+        await show(''); await sleep(6500);
+        for (const file of ['painter', 'water', 'pixels']) broken.add(`/${name}/motion/${file}-stamp.js`);
+        await show(dark(EFFECTS.water)); await sleep(1200);
+        if (await b.run("document.querySelectorAll('.is-motion').length")) fail('it does not need the files here, so this test says nothing');
+        mend(name);
         await sleep(6000); await staged(b);
         if (!(await b.run('api.stats()')).worker) fail('no worker any more');
         if (!await pace(b)) fail('the picture stands still');
@@ -4339,7 +4342,7 @@ const ALONE = {
             await b.run('(api.seek(document.querySelector("svg"),false),1)');
             if (await pace(b) < 3) fail(`${where}: the neighbouring scene stands still`);
             if (b.logs.filter(l => l.startsWith('wingbeat:')).length !== 3) fail(`${where}: warnings: ${b.logs.join(' | ')}`);
-            broken.clear();
+            mend(name);
             const shapes = dark(FLOAT) + dark('<circle id="dot" r="0"/><path data-move="keys" data-every="10" data-keys="0; 100 shape:#dot" d="M20 60H380V90z" fill="#fd0"/>');
             await asked(); await go(shapes, 2); quiet(b);
             const both = await asked();
@@ -4349,7 +4352,7 @@ const ALONE = {
                 await go(shapes, 1); await sleep(400);
                 const state = await b.run("[...document.querySelectorAll('svg[data-motion]')].map(s=>s.classList.contains('is-waiting')?'waiting':s.classList.contains('is-motion')).join()");
                 if (state !== 'true,false' || b.logs.filter(l => l.startsWith('wingbeat:')).length !== 1) fail(`${where}: without ${file}.js the scenes started ${state}, warnings: ${b.logs.join(' | ')}`);
-                broken.clear();
+                mend(name);
                 // The server is well again: one refresh() is enough.
                 await b.run('(api.refresh(),1)'); await staged(b, 2);
             }
@@ -4358,7 +4361,7 @@ const ALONE = {
             broken.add(file); slow.add(file);
             await b.go(stamped(name, shapes)); await asked();
             await b.run("(()=>{const p=document.querySelector('path[data-move]');p.dataset.keys='0; 100 x:20';api.refresh();return 1})()"); await staged(b, 2); await sleep(1500);
-            broken.clear(); slow.clear();
+            mend(name);
             await staged(b, 2);
         }
     },
