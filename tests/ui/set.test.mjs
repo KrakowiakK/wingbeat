@@ -267,4 +267,15 @@ tests({
         await t.run("(document.querySelectorAll('input,button').forEach(el=>{el.disabled=false}),1)");
         if ((await faint()).some(v => v !== 1)) t.fail(`switched on again: ${await faint()}`);
     },
+    async 'in a flex row, a column and a grid that stretch their children the dial and the heart stay round, and the page can still align them'(t) {
+        const hold = '<p style="height:300px;margin:0">Text</p>';
+        for (const [css, top] of [['display:flex', 0], ['display:flex;align-items:end', 1], ['display:grid;grid-auto-flow:column', 0], ['display:flex;flex-direction:column', null]]) {
+            await t.open(`<main>${hold}${MADE.dial(1)}${MADE.heart(1)}</main>`, { css: `main{${css}}` });
+            const all = await t.run("['dial1','heart1'].map(id=>{const r=document.getElementById(id).getBoundingClientRect(),p=document.querySelector('p').getBoundingClientRect();return [r.width,r.height,r.top-p.top,p.bottom-r.bottom]})");
+            for (const [width, height, above, below] of all) {
+                if (Math.abs(width - height) > .6) t.fail(`${css}: ${width} by ${height}`);
+                if (top !== null && Math.abs(top ? below : above) > .6) t.fail(`${css}: ${above} px from the top, ${below} from the bottom`);
+            }
+        }
+    },
 }, { width: 1100, height: 900 });

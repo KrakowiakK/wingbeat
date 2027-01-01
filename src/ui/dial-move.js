@@ -91,9 +91,9 @@ export function turning(own, control, signal, scale, show) {
     const tell = type => control.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
     /** The mark goes to the finger, and the value to the nearest step. */
     const follow = (e, first) => {
-        const { left, top, width } = own.getBoundingClientRect();
+        const { left, top, width, height } = own.getBoundingClientRect();
         const [from, by, low, high] = scale();
-        const angle = mod(Math.atan2(e.clientX - left - width / 2, top + width / 2 - e.clientY) * 180 / Math.PI - from, 360);
+        const angle = mod(Math.atan2(e.clientX - left - width / 2, top + height / 2 - e.clientY) * 180 / Math.PI - from, 360);
         // Over the gap and past the ends the angle is counted on, so that nothing jumps from full to empty.
         if (first) hold.turn = angle > by / 2 + 180 ? angle - 360 : angle; else hold.turn += mod(angle - hold.last + 180, 360) - 180;
         hold.turn -= 360 * Math.trunc(hold.turn / (by + 360));

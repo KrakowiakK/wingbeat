@@ -630,6 +630,12 @@ tests({
         if (parts !== 15) t.fail(`${parts} marks for three steps`);
         t.logs();
     },
+    async 'a dial that the page has pulled out of its shape: a press gives the value that lies under it'(t) {
+        await open(t, dial(20), { css: '[data-ui]{width:220px;height:300px;aspect-ratio:auto}' });
+        const [x, y] = await t.run("(()=>{const r=document.querySelector('[data-ui]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
+        await t.click([x + 84, y]); // 90 degrees on a scale from -135 to 135
+        if (Math.abs(await value(t) - 83) > 1) t.fail(`a press on the right gives ${await value(t)}`);
+    },
 }, { width: 500, height: 420 });
 
 /** Goes on turning with the button down. */

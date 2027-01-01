@@ -1,3 +1,9 @@
+/* In a flex row or a grid too it is not pulled out of its shape. */
+:where([data-ui="heart"]) {
+    inline-size: fit-content;
+    block-size: fit-content;
+}
+
 /* The body: a soft round button under one lamp, or a pill when there is a text beside the heart. */
 [data-ui="heart"] {
     --wing-light: light-dark(#fff, rgb(255 255 255 / .12));

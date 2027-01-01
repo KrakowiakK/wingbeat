@@ -1,12 +1,14 @@
 /*
  * The dial. The plate is CSS, the picture holds the scale, the ring, the mark and the digits. Everything goes with the width of the box, so another
  * size is one rule of the page: [data-ui="dial"] { inline-size: 11rem }. Light falls from the upper left; --ui-lift says how much of it.
+ * fit-content: as tall as it is wide, because a flex row pulls what has no height of its own as long as its tallest neighbour.
  */
 :where([data-ui="dial"]) {
     display: inline-grid;
     place-items: center;
     inline-size: 13.75rem;
     max-inline-size: 100%;
+    block-size: fit-content;
     aspect-ratio: 1;
     container-type: inline-size;
     isolation: isolate;
