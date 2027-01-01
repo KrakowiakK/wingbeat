@@ -92,7 +92,7 @@ Each effect is loaded only when a picture uses it.
 |---|---:|
 | Motions | 70.8 kB |
 | … and `data-draw` | 73.4 kB |
-| … and `shape:` | 86.6 kB |
+| … and `shape:` | 86.7 kB |
 | … and `water` | 74.1 kB |
 | … and `mesh` | 79.5 kB |
 | … and the `lens` | 78.6 kB |
