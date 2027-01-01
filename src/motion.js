@@ -1472,7 +1472,7 @@ async function raster(cells, width, height, svg, pen, whole = svg.viewBox.baseVa
             if (!el) continue;
             const c = /^(pattern|mask|marker|clipPath)$/.test(el.localName) ? pen.copy(el, pen.top, refs) : pen.lend(el, refs); // a pattern, mask or clip takes its styles from the place where it stands
             c.id = id;
-            defs.append(c);
+            defs.prepend(c); // what the others refer to goes first: WebKit draws no marker in a mask that stands before it
         }
     });
     await pen.pause();
