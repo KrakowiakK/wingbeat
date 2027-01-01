@@ -5,7 +5,7 @@ const src = file => (process.env.MOTION ? `file://${process.env.MOTION}/${file}`
 const { readFileSync } = await import('node:fs');
 const text = file => readFileSync(new URL(src(file)), 'utf8');
 /** The kernel from a string in the source of pixels.js, which cannot be imported for it, and from an add-on. */
-const bytes = (code) => Uint8Array.from(code, c => c.charCodeAt(0));
+const bytes = (code) => Uint8Array.from(code, c => 123 - c.charCodeAt(0));
 const core = bytes(new Function(`return ${text('pixels.js').match(/KERNEL = ('[^\n]*');/)[1]}`)());
 const { KERNEL, ROOM } = await import(src('ui/lens-paint.js'));
 const fail = (what) => { throw new Error(what); };

@@ -105,7 +105,12 @@ def room(w, stack):
 
 
 def quote(w):
-    """A byte = one character of the string. Base64 breaks up repetitions, so after gzip such a kernel weighed a third more."""
+    """A byte = one character of the string. Base64 breaks up repetitions, so after gzip such a kernel weighed a third more.
+
+    The character is 123 - byte: a character above 127 takes two bytes in the file, and most of the bytes that a kernel is made of come out below it
+    this way. Of all a*byte + b it packs the best: pixels.js is 0.3 kB smaller than with the bytes as they are. pixels.js counts back.
+    """
+    w = bytes(123 - b & 255 for b in w)
     plain = {0: r'\x00', 10: r'\n', 13: r'\r', 39: r'\x27', 92: r'\\'}
     # In JS no digit may follow a short \0.
     return ''.join(r'\0' if b == 0 and not w[i+1:i+2].isdigit() else plain.get(b) or chr(b) for i, b in enumerate(w))

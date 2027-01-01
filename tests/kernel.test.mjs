@@ -12,7 +12,7 @@ import { filled, stroked } from './shapes.mjs';
 /** The kernel pasted into the given file, just as the browser gets it. */
 const kernel = (file) => {
     const text = readFileSync(process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/${file}`) : new URL(`../src/${file}`, import.meta.url), 'utf8');
-    const wasm = Buffer.from(Function(`return ${text.match(/const KERNEL = ('[^']+')/)[1]}`)(), 'latin1');
+    const wasm = Buffer.from(Function(`return ${text.match(/const KERNEL = ('[^']+')/)[1]}`)(), 'latin1').map(byte => 123 - byte);
     if (process.argv[4] === 'strict') return wasm;
     let at = 0;
     for (const step of JSON.parse(text.match(/const LOOSE ?= ?(\[[^\]]+\])/)[1])) { at += step; wasm.set([{ 0x82: 0x91, 0xf8: 0x81 }[wasm[at]], 2], at); }

@@ -2476,7 +2476,7 @@ const TESTS = {
         const PAGE = 65536;
         const [IMAGE, BASE, TABLE, LINE, GLASS] = [PAGE, 2 * PAGE, 2 * PAGE + 16384, 2 * PAGE + 49152, 2 * PAGE + 57344];
         const memory = new WebAssembly.Memory({ initial: 4 }); // the last page is for a picture that ends with the memory
-        const { lens } = (await WebAssembly.instantiate(Uint8Array.from(KERNEL, c => c.charCodeAt(0)), { env: { memory, __memory_base: BASE, __table_base: 0, __stack_pointer: new WebAssembly.Global({ value: 'i32', mutable: true }, BASE + ROOM) } })).instance.exports;
+        const { lens } = (await WebAssembly.instantiate(Uint8Array.from(KERNEL, c => 123 - c.charCodeAt(0)), { env: { memory, __memory_base: BASE, __table_base: 0, __stack_pointer: new WebAssembly.Global({ value: 'i32', mutable: true }, BASE + ROOM) } })).instance.exports;
         const [words, floats] = [new Uint32Array(memory.buffer), new Float32Array(memory.buffer)];
         const { int, real, pick } = dice(Number(process.argv[3] || 7));
         for (let round = 0; round < 400; round += 1) {
