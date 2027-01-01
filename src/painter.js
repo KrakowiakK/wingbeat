@@ -307,22 +307,21 @@ function advance(n, dt) {
  * A hand (a time below .05 s) sets a new target every few ms, in a beat that is not the one of the screen. So there the target does not stand between
  * two events, but moves on with the speed of the hand: to where the hand was 7 ms ago, and no more than 10 ms beyond the last event, which is
  * enough for 60 events a second on a screen of 120 Hz. All in all the number is 7 ms behind the hand and goes as evenly as it does. aim: that
- * place; hand: the speed; age: seconds since the last event; gap: between the last two.
+ * place; mark: where the hand was at the last event; hand: its speed; age: seconds since that event; gap: between the last two.
  */
 const spring = (q, dt) => {
     const w = 6.6 / q.time;
-    const more = q.time < .05 && q.age < 2 * q.gap ? q.hand * Math.max(-q.gap, Math.min(q.gap, .01, q.age - .007)) : 0;
-    const drift = (q.to + more - q.aim) / dt;
+    const goal = q.time < .05 && q.age < 2 * q.gap ? q.mark + q.hand * Math.min(q.gap, .01, q.age - .007) : q.to;
+    const drift = (goal - q.aim) / dt;
     const { far } = q; // how much is left, kept beside the place, because in a huge number the last steps would be lost in rounding
     const speed = q.speed - drift; // as the target sees it
-    if (!(Math.abs(far) + Math.abs(speed / w) + Math.abs(more) > 1e-4)) { land(q); return; }
+    if (!(Math.abs(far) + Math.abs(speed / w) + Math.abs(goal - q.to) > 1e-4)) { land(q); return; }
     const lean = speed + w * far; // of the same sign as the speed: away from the target, or so fast that it would run past it
     const brake = lean * speed > 0 ? Math.max(w, q.brake, far && -speed / far) : w;
     const less = (w - brake) * dt;
     const fade = Math.exp(-w * dt);
     const left = (far + lean * dt * (Math.expm1(less) / less || 1)) * fade; // 0 / 0: one rate
-    q.aim = q.to + more;
-    Object.assign(q, { at: q.aim + left, far: left, speed: drift + lean * fade * Math.exp(less) - w * left, brake });
+    Object.assign(q, { aim: goal, at: goal + left, far: left, speed: drift + lean * fade * Math.exp(less) - w * left, brake });
 };
 /** Straight to the target, to rest there. */
 const land = q => Object.assign(q, { at: q.to, aim: q.to, far: 0, speed: 0, time: 0, brake: 0, age: Infinity });
@@ -802,8 +801,9 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (!(q.time > .1)) hurry(s); // from rest, or under a finger; what the page leads for minutes is neither
             const age = (last - performance.now()) / 1000; // its frames are counted from the last one
             const gap = q.age - age;
-            const hand = gap > .003 && gap < .04 ? (to[name] - q.to) / gap : 0; // events after a pause say nothing about the speed, and so near each other they need no help
-            Object.assign(q, { to: to[name], time: time ?? q.time, age, gap, hand });
+            // Two that are so near, as when an element answers one event twice, say nothing about the speed of a hand, and nor do two with a pause between.
+            if (!(gap < .006)) Object.assign(q, { age, gap, hand: gap < .04 ? (to[name] - q.mark) / gap : 0, mark: to[name] });
+            Object.assign(q, { to: to[name], time: time ?? q.time });
             if (!(q.time < .05)) q.far = q.at - (q.aim = q.to);
             if (!(q.time && awake(s) && s.heard?.has(q))) land(q);
         }

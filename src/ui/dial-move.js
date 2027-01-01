@@ -81,10 +81,12 @@ const RAW = 'onpointerrawupdate' in globalThis ? 'pointerrawupdate' : 'pointermo
 /**
  * The finger on .wing-grip inside own turns an <input type="range">. scale() gives where the dial begins and how far it goes, in degrees, and the ends
  * of its values; show() is called after every move, and show(.2) once after the end. Returns a function: undefined, or, as long as a finger holds the
- * dial, the part of the scale it is at and how many seconds the mark has to get there.
+ * dial, the part of the scale it is at, how many seconds the mark has to get there, and how many the digits. Turned slowly, they roll from one number to
+ * the next. The faster the numbers come, the shorter that is, and from 25 a second on they change at once: a wheel that turns without a stop cannot
+ * be read, and it would be behind the finger.
  */
 export function turning(own, control, signal, scale, show) {
-    let hold; // { id of the pointer, was, last, turn, part, till }
+    let hold; // { id of the pointer, was, last, turn, part, till, came: when the value last changed, pace: for the digits }
     const hear = (type, work) => { own.addEventListener(type, (e) => { if (e.target.matches('.wing-grip')) work(e); }, { signal }); };
     const tell = type => control.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
     /** The mark goes to the finger, and the value to the nearest step. */
@@ -101,7 +103,11 @@ export function turning(own, control, signal, scale, show) {
         // Through the setter of the browser: React replaces the one of the element, and would take our change for its own. Rounded, because Firefox
         // keeps a hair beside a step as it is: -3e-17.
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(control, low + Number((hold.part * (high - low)).toPrecision(9)));
-        if (control.value !== was) tell('input');
+        if (control.value !== was) {
+            hold.pace = Math.min(.09, Math.max(0, (e.timeStamp - hold.came - 40) * .0014));
+            hold.came = e.timeStamp;
+            tell('input');
+        }
         show();
     };
     const end = () => {
@@ -114,7 +120,7 @@ export function turning(own, control, signal, scale, show) {
         if (e.button || hold || control.matches(':disabled')) return;
         e.target.setPointerCapture(e.pointerId);
         control.focus({ focusVisible: false, preventScroll: true });
-        hold = { id: e.pointerId, was: control.value, till: performance.now() + 200 }; // a press goes there softly, and then nothing is between the finger and the mark
+        hold = { id: e.pointerId, was: control.value, till: performance.now() + 200, came: 0, pace: 0 }; // a press goes there softly, and then nothing is between the finger and the mark
         follow(e, true);
     });
     hear('mousedown', (e) => { e.preventDefault(); }); // the browser would take the focus away from the control
@@ -123,5 +129,5 @@ export function turning(own, control, signal, scale, show) {
     hear('lostpointercapture', (e) => { if (e.pointerId === hold?.id) end(); }); // after pointerup and pointercancel too
     // Made again in the middle of a drag, because a patch has thrown our node out: the control is still there, and its page hears the end.
     signal.addEventListener('abort', () => { if (hold && control.isConnected) end(); });
-    return () => hold && [hold.part, Math.max(0, hold.till - performance.now()) / 1000];
+    return () => hold && [hold.part, Math.max(0, hold.till - performance.now()) / 1000, hold.pace];
 }

@@ -195,6 +195,39 @@ tests({
         if (ones.at(-1) !== 9) t.fail(`at the end: ${ones.at(-1)}`);
         await t.lift(point(t, -135 + 2.7 * 29));
     },
+    async 'turned fast, the digits are whole at every moment and say what the control says'(t) {
+        // The time of the events is set by hand, so that a busy computer does not make the finger slower.
+        await open(t, dial(20), { head: "<script>window.now=1e4;Object.defineProperty(Event.prototype,'timeStamp',{get(){return window.now}})</script>" });
+        await t.press(point(t, -135 + 2.7 * 20)); await t.sleep(600);
+        await t.run("(()=>{window.wrong=[];window.seen=0;const last={};const tell=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...more){for(const n in m.to){const k=n.match(/(ones|tens)$/)?.[1];if(k)last[k]=m.to[n]*10}return tell.call(this,m,...more)};const i=document.querySelector('input');for(const type of ['pointerrawupdate','pointermove'])document.addEventListener(type,()=>{if(last.ones===undefined)return;seen+=1;const v=Number(i.value);if(Math.abs(last.ones-v%10)>.01||Math.abs(last.tens-Math.floor(v/10))>.01)wrong.push([v,last.tens.toFixed(2),last.ones.toFixed(2)].join(' '))})})()");
+        for (let v = 21; v < 95; v += 1.5) { await t.run('(now+=12,1)'); await t.move(point(t, -135 + 2.7 * v)); }
+        await t.sleep(200);
+        const [wrong, seen] = await t.run('[wrong,seen]');
+        if (seen < 30 || wrong.length > 1) t.fail(`${wrong.length} of ${seen} times the digits were on their way: ${wrong.slice(0, 12).join(' | ')}`);
+        await t.lift(point(t, 120));
+    },
+    async 'let go in full motion, the mark brakes and never goes past its value'(t) {
+        if (!t.kind.startsWith('chrome')) return; // the film is fast enough only there; the spring itself is in tests/painter.test.mjs
+        await open(t, dial(68));
+        const frames = await t.film('dial-let-go', async () => {
+            await t.press(point(t, -135 + 2.7 * 68)); await t.sleep(300);
+            for (let i = 1; i <= 16; i += 1) { await t.move(point(t, 48.6 - 5 * i)); await t.sleep(7); }
+            await t.lift(point(t, 48.6 - 80));
+        }, { of: box, spare: 0, tail: 500 });
+        const goal = -135 + 2.7 * Number(await value(t));
+        const beyond = goal - Math.min(...frames.map(mark));
+        if (beyond > 1.5) t.fail(`${beyond.toFixed(1)} degrees past its value ${await value(t)}: ${frames.map(f => mark(f).toFixed(1)).join(' ')}`);
+    },
+    async 'a text number that changes now and then gives way softly, and one that runs is changed at once'(t) {
+        await open(t, dial(21).replace('value="21"', 'step=".5" value="21.5"'));
+        const texts = () => t.run("[...document.querySelectorAll('.wing-own > svg:not([data-motion]) > text')].filter(e=>e.textContent).map(e=>[e.textContent,+getComputedStyle(e).opacity])");
+        const two = await t.run(`(async()=>{await ${set(18)};const all=[...document.querySelectorAll('.wing-own > svg:not([data-motion]) > text')].filter(e=>e.textContent);return all.map(e=>[e.textContent,e.getAnimations().length])})()`);
+        if (JSON.stringify(two) !== '[["18.0%",1],["21.5%",1]]') t.fail(`the old number does not go out softly: ${JSON.stringify(two)}`);
+        await t.sleep(600);
+        if (JSON.stringify(await texts()) !== '[["18.0%",1]]') t.fail(`afterwards: ${JSON.stringify(await texts())}`);
+        const fast = await t.run(`(()=>{const n=[];for(const v of [30,31.5,40]){const i=document.querySelector('input');i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));n.push(document.querySelectorAll('.wing-own > svg:not([data-motion]) > text').length)}return n.join()})()`);
+        if (fast !== '2,2,2') t.fail(`three changes at once leave ${fast} texts`);
+    },
     async 'a value that a script sets during a drag does not fight the finger'(t) {
         await open(t, dial(40));
         await turn(t, -27, 30, 300, { hold: true });

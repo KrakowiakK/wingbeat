@@ -15,7 +15,7 @@
  * when it is ready. The ring, the scale and the mark are led by the painter, the digits by the counter in dial-move.js, where the finger is too.
  */
 const BASE = 139.5; // the line the digits stand on
-const SOFT = .03; // seconds the ring takes to come under a finger: it makes the beat of the events that of the frames, see lens-box.js
+const SOFT = .03; // seconds: for the engine this is a hand, and between two events the ring goes on with its speed, see spring in painter.js
 /** What a screen reader hears, and a note that it is ours, which a copy of the page has too: another text is the author's, and stays. */
 const SAID = ['aria-valuetext', 'data-wing-said'];
 const { fonts } = document; // held here, because Safari throws the listeners away together with an object that no script has
@@ -34,6 +34,7 @@ export default (box, options, { signal, engine, calm }) => {
     let [close, look, seen, wing, svg] = []; // whether the box is near the screen, what the drawing was made for and how wide, the engine, our scene
     let [low, high, from, by, rolls, write, unit, art, now, text, wide, fit, value] = []; // see build
     let [later, wheels, digits, held] = [0]; // see move
+    let changed = 0; // when a text last gave way to another one
 
     const part = () => Math.max(0, Math.min(1, (value - low) / (high - low) || 0));
     const shape = () => [control.min, control.max, control.step, control.position < 0, ...['unit', 'arc', 'ticks'].map(name => box.dataset[name])].join();
@@ -129,9 +130,20 @@ export default (box, options, { signal, engine, calm }) => {
         return text.getComputedTextLength() || 34;
     }
     /** The number, for the eye and for the ear. */
-    function tell() {
+    function tell(soft) {
         const words = control.position < 0 ? '' : write(value) + unit;
+        const was = text.cloneNode(true);
         text.textContent = rolls ? '' : words || '…';
+        // A text that changes now and then does so softly: the right one is there at once, and the old one goes out. One that runs is only right.
+        if (was.textContent && was.textContent !== text.textContent) {
+            const now = performance.now();
+            if (soft && now - changed > 150) {
+                text.after(was);
+                was.animate({ opacity: [.7, 0] }, 120).onfinish = () => { was.remove(); };
+                text.animate({ opacity: [.3, 1] }, 120);
+            }
+            changed = now;
+        }
         text.style.fontSize = `${fit = Math.min(fit, 200 / text.textContent.length)}px`;
         speak(unit && words);
     }
@@ -165,13 +177,13 @@ export default (box, options, { signal, engine, calm }) => {
         value = Number(Number(control.value).toPrecision(15)); // .07 * 100 is meant to be 7
         if (!finger && (look !== shape() || (rolls && !whole(value)))) { build(); return; }
         let at = part();
-        if (finger) [at, time] = finger;
+        let pace = 0;
+        if (finger) [at, time, pace] = finger;
         const scene = svg?.matches('.is-motion');
         const now = !scene || calm();
         if (now) time = 0;
-        tell();
-        // Under a finger the ring is where the finger is, but the value goes in steps: the wheels roll from one to the next instead of changing at once.
-        if (rolls && whole(value)) (digits ??= wheels?.())?.to(value, now ? 0 : Math.max(time, .15), finger && Math.ceil);
+        tell(!finger && !now);
+        if (rolls && whole(value)) (digits ??= wheels?.())?.to(value, now ? 0 : Math.max(time, pace), finger && Math.ceil);
         wing?.lead(svg, { value: at }, { time: finger && !now ? Math.max(time, SOFT) : time });
         if (scene) later ||= setTimeout(still, 1000); else still();
     }

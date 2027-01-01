@@ -99,6 +99,7 @@ background: none;
 isolation: isolate;
 cursor: pointer;
 touch-action: manipulation;
+transition: translate .07s;
 -webkit-tap-highlight-color: transparent;
 }
 [data-ui="copy"][data-done] {
@@ -114,7 +115,7 @@ touch-action: manipulation;
 border-radius: var(--ui-round);
 background: linear-gradient(165deg, var(--wing-light), transparent 60%) color-mix(in oklab, var(--wing-on-cap) var(--wing-near, 0%), var(--wing-cap));
 box-shadow: inset 0 1px var(--wing-light), 0 1px 2px var(--wing-shade), 0 6px 14px var(--wing-deep, -6px) var(--wing-shade);
-transition: background-color .15s, box-shadow .15s, inset var(--wing-open), border-radius var(--wing-open);
+transition: translate .07s, background-color .15s, box-shadow .15s, inset var(--wing-open, 0s), border-radius var(--wing-open, 0s);
 }
 @media (hover: hover) {
 [data-ui="copy"]:hover {
@@ -144,7 +145,7 @@ block-size: 1.25em;
 }
 [data-ui="copy"] > :not(.wing-icon, .wing-body) {
 grid-area: 1 / 3;
-transition: opacity var(--wing-in, .15s);
+transition: opacity var(--wing-in, .14s .02s);
 }
 [data-ui="copy"] > svg {
 display: none;
@@ -157,7 +158,7 @@ content: var(--wing-done);
 grid-area: 1 / 1 / 2 / 5;
 padding-inline-end: 1.75em;
 opacity: 0;
-transition: opacity var(--wing-out, 0s);
+transition: opacity var(--wing-out, .1s);
 }
 [data-ui="copy"]:has(> :not(.wing-own, svg))::after {
 content: var(--wing-fail);
@@ -165,14 +166,15 @@ visibility: hidden;
 }
 [data-ui="copy"][data-shrink]:where(:not([data-state="idle"])) {
 --wing-open: .12s;
---wing-in: .15s .1s;
---wing-wait: .1s;
+--wing-in: .15s .07s;
+--wing-wait: .07s;
 }
 [data-ui="copy"][data-state="busy"]:not([data-small]) > :not(.wing-own) {
 opacity: .55;
 }
 [data-ui="copy"][data-small] {
 --wing-open: .25s;
+--wing-out: .05s;
 grid-template-columns: 1fr 1.25em auto 1fr;
 }
 [data-ui="copy"][data-small] > .wing-body {
@@ -180,8 +182,8 @@ inset: calc(50% - var(--ui-size) / 2);
 border-radius: calc(var(--ui-size) / 2);
 }
 [data-ui="copy"]:has(> .is-scene) {
---wing-in: .18s .07s;
---wing-out: .09s;
+--wing-in: .18s .04s;
+--wing-out: .1s;
 --wing-open: 0s;
 }
 [data-ui="copy"][aria-label]:not(:has(> :not(.wing-own, svg))) {

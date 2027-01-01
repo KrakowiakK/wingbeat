@@ -1555,23 +1555,23 @@ const TESTS = {
     },
     async 'a number under a hand goes as evenly as the hand, whatever the beat of the events, not 8 ms behind it, and stops where it stops'() {
         const make = async () => { clean(); const n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }); const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 370, y: 20, w: 9, h: 9, fill: WHITE, node: 1 }], [n, node('spin')], { leads: { n: 0 } })); run(40, 1000 / 120); return [s, () => n.led.at]; };
-        /** hand(t): where it is t ms after it took hold. Gives the place in every tick for 1.2 s. rate: events a second, first: when the first comes. */
-        const film = async ({ hz, rate, first = 2, hand, until = 1200, after }) => {
+        /** hand(t): where it is t ms after it took hold. Gives the place in every tick for 1.2 s. rate: events a second, first: when the first comes, times: how often each is told, because a page may answer one event twice. */
+        const film = async ({ hz, rate, first = 2, hand, until = 1200, after, times = 1 }) => {
             const [s, at] = await make();
             const from = clock;
             let e = from + first;
             return Array.from({ length: 1.2 * hz }, (_, k) => {
                 const tick = from + (k + 1) * 1000 / hz;
-                for (; e < Math.min(tick, from + until); e += 1000 / rate) { clock = e; s.tell('lead', { to: { n: hand(e - from) }, time: .03 }); }
+                for (; e < Math.min(tick, from + until); e += 1000 / rate) { clock = e; for (let i = times; i; i -= 1) s.tell('lead', { to: { n: hand(e - from) }, time: .03 }); }
                 if (after && tick > from + until) { clock = Math.max(clock, from + until); after(s); after = null; }
                 run(1, tick - clock);
                 return at();
             });
         };
         const soft = u => (u <= 0 ? 0 : u >= 1 ? 1 : u ** 3 * (10 - 15 * u + 6 * u * u));
-        for (const hz of [60, 120]) for (const rate of [60, 90, 125, 1000]) for (const first of [1, 5]) {
-            const what = `${hz} Hz, ${rate} events a second`;
-            const shown = await film({ hz, rate, first, hand: t => soft((t - 100) / 800) });
+        for (const hz of [60, 120]) for (const [rate, times] of [[60, 2], [90, 1], [125, 1], [125, 2], [500, 1], [1000, 1]]) for (const first of [1, 5]) {
+            const what = `${hz} Hz, ${rate} events a second, each told ${times} times`;
+            const shown = await film({ hz, rate, first, times, hand: t => soft((t - 100) / 800) });
             // The hand itself, seen with a constant delay: what the number differs from it is what trembles.
             const off = late => Math.sqrt(shown.reduce((sum, x, k) => sum + (x - soft(((k + 1) * 1000 / hz - late - 100) / 800)) ** 2, 0) / shown.length);
             const late = Array.from({ length: 80 }, (_, i) => i / 4).reduce((best, one) => (off(one) < off(best) ? one : best));
