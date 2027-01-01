@@ -2183,6 +2183,20 @@ const TESTS = {
         await b.run("import('/motion/ui/lens.js').then(()=>1)"); await load(b); await staged(b); await seek(b, 1); await sleep(300);
         quiet(b);
     },
+    async 'the tip of a sharp corner is not cut off, however thick the stroke'(b) {
+        const parts = how => [
+            ['<path d="M40 130L70 50L100 130" stroke-width="24"/>', 70, 90], ['<polygon points="160,130 175,60 190,130" stroke-width="14" stroke-miterlimit="12"/>', 175, 95], ['<path d="M250 60h100l-90 18z" stroke-width="10" stroke-miterlimit="9"/>', 300, 70],
+            ['<g stroke-width="16"><polyline points="60,200 90,280 120,200"/></g>', 90, 240], ['<path d="M200 200L230 270L260 200" stroke-width="24" stroke-linejoin="round"/>', 230, 235], ['<rect x="300" y="190" width="60" height="60" stroke-width="20"/>', 330, 220]
+        ].map(([shape, x, y]) => shape.replace(/ (?=d|points|x)/, ` ${POSES[how](x, y, { dx: 12, dy: 4 })} `)).join('');
+        const picture = how => dark(`<g fill="none" stroke="#fd0">${parts(how)}</g>`);
+        await start(b, picture('svg')); const want = await b.shot();
+        for (const mode of ['', 'canvas']) {
+            await start(b, picture('motion').replace('data-motion', `data-motion="${mode}"`)); await load(b); await staged(b); await seek(b, 1);
+            const d = await compare(b, want, await b.shot(), 60);
+            if (d.far > 2e-5) fail(`${mode}: ${(d.far * 100).toFixed(4)} % differs`);
+            quiet(b);
+        }
+    },
     async 'a fast stretch of motion is not cut off: a flight with a long pause, a turn on the spot, back, and tilting after the cursor'(b) {
         // The reference is the same shape drawn straight in that pose. Outside a short segment the motion does not reach there at all.
         const lot = '<path id="flight" d="M20 60H380" fill="none"/><path id="corner" d="M60 290V120H20" fill="none"/>';

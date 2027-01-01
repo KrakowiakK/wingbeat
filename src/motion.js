@@ -520,15 +520,15 @@ function hole(svg, m, css, b, pen) {
     const mask = css.getPropertyValue('mask');
     for (const el of [named(svg, css.clipPath), mask.includes(',') ? null : named(svg, mask)]) if (el?.children.length) { // a comma: many masks, and they add up
         const { maskUnits } = el;
-        const parts = maskUnits ? [...el.querySelectorAll('*')].map(c => [c.localName, pen.style(c)]) : [];
+        const parts = maskUnits ? [...el.querySelectorAll('*')].map(c => [pen.style(c), c]) : [];
         // A transform may widen a line, and a line in per cent is as wide as the frame says.
-        if ((el.clipPathUnits || el.maskContentUnits).baseVal === 1 && parts.every(([name, c]) => /^(g|rect|circle|ellipse|line|path|poly\w+|\w+Gradient|stop),(none,){5}[^%]+$/.test([name, c.transform, c.filter, c.markerStart, c.markerMid, c.markerEnd, c.strokeWidth]))) {
+        if ((el.clipPathUnits || el.maskContentUnits).baseVal === 1 && parts.every(([c, el]) => /^(g|rect|circle|ellipse|line|path|poly\w+|\w+Gradient|stop),(none,){5}[^%]+$/.test([el.localName, c.transform, c.filter, c.markerStart, c.markerMid, c.markerEnd, c.strokeWidth]))) {
             const probe = document.createElementNS(NS, 'g'); // Firefox measures only what is really in the picture, and rules like mask > rect do not reach that far
             probe.append(...[...el.children].map(c => pen.copy(c, pen.inherited(svg), new Set())));
             svg.append(probe);
             const q = probe.getBBox();
             probe.remove();
-            const pad = Math.max(0, ...parts.map(([, c]) => (c.stroke === 'none' ? 0 : parseFloat(c.strokeWidth) * Math.max(1, c.strokeMiterlimit / 2)) + 1)); // with the sharpest corner
+            const pad = Math.max(0, ...parts.map(([c, el]) => overhang(c, svg, el) + 1));
             box = overlap(box, spread([q.x - pad, q.y - pad, q.x + q.width + pad, q.y + q.height + pad], mul(m, attrMatrix(el) || IDENTITY)));
         }
         const user = maskUnits?.baseVal === 1;
@@ -543,10 +543,12 @@ function hole(svg, m, css, b, pen) {
 const framed = (el, m = IDENTITY, b = bbox(el)) => spread([b.x, b.y, b.x + b.width, b.y + b.height], m);
 
 // How far the drawing reaches beyond getBBox: stroke, markers and filters.
-function overhang(css, svg) {
+function overhang(css, svg, el) {
     const { filter } = css;
     const width = parseFloat(css.strokeWidth) || 0;
-    let pad = css.stroke === 'none' ? 0 : width;
+    // The tip of a sharp corner sticks out further than the stroke is wide. Straight parts have such corners, and it takes five numbers to draw one.
+    const sharp = /^m/.test(css.strokeLinejoin) && /^poly|^path(?=[^]*[lhvz])([^\d.]+[\d.]+){5}/i.test(el?.localName + el?.getAttribute('d'));
+    let pad = css.stroke === 'none' ? 0 : width * (sharp ? Math.max(1, css.strokeMiterlimit / 2) : 1);
     if (css.marker !== 'none') for (const value of [css.markerStart, css.markerMid, css.markerEnd]) { // WebKit does not give the shorthand
         const m = named(svg, value);
         if (m?.markerWidth) pad += Math.hypot(m.markerWidth.baseVal.value, m.markerHeight.baseVal.value) * (m.markerUnits.baseVal === 2 ? width : 1); // the diagonal; 2 = in stroke widths
@@ -995,7 +997,7 @@ async function dissect(svg, effects, pen) {
             box = join(box, overlap(side ? sign.box : sign ? spread(sign.box, m) : framed(el, m, b), hole(svg, m, pen.style(el), b, pen)));
             if (side) continue;
             const zoom = Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
-            for (const e of [el, ...el.querySelectorAll('*')]) pad = Math.max(pad, (overhang(pen.style(e), svg) + (sign?.over || 0)) * zoom + 1);
+            for (const e of [el, ...el.querySelectorAll('*')]) pad = Math.max(pad, (overhang(pen.style(e), svg, e) + (sign?.over || 0)) * zoom + 1);
         }
         if (box[2] < box[0] || box[3] < box[1]) return; // empty, or entirely outside its clip-path
         pad += chain.reduce((sum, el) => sum + (pen.style(el).filter === 'none' ? 0 : overhang(pen.style(el), svg)), 0);
