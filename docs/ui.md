@@ -53,13 +53,13 @@ That is all. `ui.js` finds every `data-ui` on the page, also in what is added la
 <!-- numbers:elements -->
 | `data-ui` | With the page | Near the screen | At the first use | Together |
 |---|---:|---:|---:|---:|
-| [`copy`](#copy) | 11.4 kB | 54.7 kB | 16.3 kB | 82.4 kB |
-| [`dial`](#dial) | 12.3 kB | 54.9 kB | – | 67.2 kB |
-| [`lens`](#lens) | 10.8 kB | 79.4 kB | – | 90.2 kB |
-| [`heart`](#heart) | 10.6 kB | 52.3 kB | 2.6 kB | 65.5 kB |
-| [`pill`](#pill) | 9.1 kB | – | – | 9.1 kB |
-| [`play`](#play) | 7.9 kB | – | – | 7.9 kB |
-| [`wave`](#wave) | 9.2 kB | – | – | 9.2 kB |
+| [`copy`](#copy) | 11.6 kB | 55.5 kB | 16.3 kB | 83.4 kB |
+| [`dial`](#dial) | 12.6 kB | 55.6 kB | – | 68.2 kB |
+| [`lens`](#lens) | 10.9 kB | 80.1 kB | – | 91.0 kB |
+| [`heart`](#heart) | 10.7 kB | 52.9 kB | 2.6 kB | 66.3 kB |
+| [`pill`](#pill) | 9.5 kB | – | – | 9.5 kB |
+| [`play`](#play) | 8.4 kB | – | – | 8.4 kB |
+| [`wave`](#wave) | 10.2 kB | – | – | 10.2 kB |
 <!-- /numbers:elements -->
 
 Measured on `dist` by `npm run numbers`, each file compressed separately with gzip at level 9.

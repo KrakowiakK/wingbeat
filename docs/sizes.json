@@ -30,12 +30,12 @@
       "gzip": 416
     },
     "motion.js": {
-      "bytes": 106602,
-      "gzip": 38675
+      "bytes": 106872,
+      "gzip": 38754
     },
     "painter.js": {
-      "bytes": 32024,
-      "gzip": 12842
+      "bytes": 33401,
+      "gzip": 13434
     },
     "pixels.js": {
       "bytes": 47479,
@@ -62,60 +62,60 @@
       "gzip": 5121
     },
     "ui/copy-scene.js": {
-      "bytes": 5240,
-      "gzip": 2409
+      "bytes": 5610,
+      "gzip": 2579
     },
     "ui/copy.js": {
-      "bytes": 5109,
-      "gzip": 2449
+      "bytes": 5348,
+      "gzip": 2555
     },
     "ui/dial-move.js": {
-      "bytes": 3527,
-      "gzip": 1618
+      "bytes": 3645,
+      "gzip": 1674
     },
     "ui/dial.js": {
-      "bytes": 7720,
-      "gzip": 3496
+      "bytes": 8117,
+      "gzip": 3672
     },
     "ui/heart.js": {
-      "bytes": 3301,
-      "gzip": 1673
+      "bytes": 3332,
+      "gzip": 1704
     },
     "ui/icon.js": {
       "bytes": 3924,
       "gzip": 1762
     },
     "ui/lens-box.js": {
-      "bytes": 7993,
-      "gzip": 3589
+      "bytes": 8013,
+      "gzip": 3601
     },
     "ui/lens-paint.js": {
-      "bytes": 18694,
-      "gzip": 7675
+      "bytes": 18795,
+      "gzip": 7725
     },
     "ui/lens.js": {
       "bytes": 859,
       "gzip": 520
     },
     "ui/pill.js": {
-      "bytes": 4016,
-      "gzip": 1913
+      "bytes": 4876,
+      "gzip": 2269
     },
     "ui/play.js": {
-      "bytes": 1624,
-      "gzip": 732
+      "bytes": 2369,
+      "gzip": 1124
     },
     "ui/ui.css": {
-      "bytes": 19085,
-      "gzip": 4520
+      "bytes": 20502,
+      "gzip": 4579
     },
     "ui/ui.js": {
-      "bytes": 6205,
-      "gzip": 2661
+      "bytes": 6267,
+      "gzip": 2681
     },
     "ui/wave.js": {
-      "bytes": 4455,
-      "gzip": 2024
+      "bytes": 6771,
+      "gzip": 2967
     },
     "water.js": {
       "bytes": 7967,
@@ -136,7 +136,7 @@
         "painter.js",
         "pixels.js"
       ],
-      "gzip": 71193
+      "gzip": 71864
     },
     {
       "name": "… and `data-draw`",
@@ -148,7 +148,7 @@
         "pixels.js",
         "draw.js"
       ],
-      "gzip": 73827
+      "gzip": 74498
     },
     {
       "name": "… and `shape:`",
@@ -161,7 +161,7 @@
         "shape.js",
         "morph.js"
       ],
-      "gzip": 87539
+      "gzip": 88210
     },
     {
       "name": "… and `water`",
@@ -173,7 +173,7 @@
         "pixels.js",
         "water.js"
       ],
-      "gzip": 74648
+      "gzip": 75319
     },
     {
       "name": "… and `mesh`",
@@ -186,7 +186,7 @@
         "fields.js",
         "effects.js"
       ],
-      "gzip": 80308
+      "gzip": 80979
     },
     {
       "name": "… and the `lens`",
@@ -199,7 +199,7 @@
         "ui/lens.js",
         "ui/lens-paint.js"
       ],
-      "gzip": 79388
+      "gzip": 80109
     },
     {
       "name": "Everything",
@@ -221,7 +221,7 @@
         "water.js",
         "wingbeat.js"
       ],
-      "gzip": 125343
+      "gzip": 126014
     },
     {
       "name": "Motions, when every picture has `data-motion=\"canvas\"`",
@@ -231,7 +231,7 @@
         "motion.js",
         "painter.js"
       ],
-      "gzip": 52275
+      "gzip": 52946
     }
   ],
   "elements": [
@@ -254,7 +254,7 @@
         "shape.js",
         "morph.js"
       ],
-      "gzip": 82422
+      "gzip": 83448
     },
     {
       "name": "dial",
@@ -272,7 +272,7 @@
         "draw.js"
       ],
       "use": [],
-      "gzip": 67204
+      "gzip": 68186
     },
     {
       "name": "lens",
@@ -291,7 +291,7 @@
         "ui/lens-paint.js"
       ],
       "use": [],
-      "gzip": 90158
+      "gzip": 90970
     },
     {
       "name": "heart",
@@ -310,7 +310,7 @@
       "use": [
         "draw.js"
       ],
-      "gzip": 65525
+      "gzip": 66306
     },
     {
       "name": "pill",
@@ -321,7 +321,7 @@
       ],
       "near": [],
       "use": [],
-      "gzip": 9094
+      "gzip": 9529
     },
     {
       "name": "play",
@@ -332,7 +332,7 @@
       ],
       "near": [],
       "use": [],
-      "gzip": 7913
+      "gzip": 8384
     },
     {
       "name": "wave",
@@ -343,7 +343,7 @@
       ],
       "near": [],
       "use": [],
-      "gzip": 9205
+      "gzip": 10227
     }
   ]
 }
