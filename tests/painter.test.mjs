@@ -1656,6 +1656,16 @@ const TESTS = {
         const size = JSON.stringify(s.tell('drop').nodes).length;
         if (size > 2000) fail(`what it gives to the next painter takes ${size} characters`);
     },
+    async 'a signal with a negative period comes to its end and the painter sleeps'() {
+        for (const kind of ['cue', 'burst']) {
+            clean();
+            const n = node(kind, { cue: 'go', every: -.5, count: 3, by: 20, keys: keys([0], [1, { x: 300 }]) });
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [n])); run(3);
+            s.tell('play', { name: 'go' }); run(60);
+            if (n.at !== 1) fail(`${kind}: at ${n.at} after twice its time`);
+            const { drawn } = s; run(40); if (s.drawn !== drawn) fail(`${kind}: does not sleep afterwards`);
+        }
+    },
     async 'the first motion of a page begins as softly as the others, also on a fast screen that the painter does not know yet'() {
         for (const hz of [60, 120, 144]) {
             clean();

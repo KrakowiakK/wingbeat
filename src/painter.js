@@ -277,7 +277,7 @@ function advance(n, dt) {
             // Called back on the way, it first loses the speed it has: in .06 s from one direction to the other.
             const was = run.pace;
             run.pace = Math.max(-1, Math.min(1, was + run.way * dt / .03));
-            n.at = Math.max(0, Math.min(1, n.at + (was + run.pace) / 2 * Math.min(dt, -run.wait) / n.every));
+            n.at = Math.max(0, Math.min(1, n.at + (was + run.pace) / 2 * Math.min(dt, -run.wait) / Math.abs(n.every)));
             if (n.at === (run.way > 0 ? 1 : 0)) {
                 n.run = null;
                 if (n.keys && run.way > 0) n.banked = (n.banked || 0) + n.move(1).time;
