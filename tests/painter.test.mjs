@@ -2826,6 +2826,7 @@ const TESTS = {
             if (t.sleepy.events.length) fail(`${name}: ${t.sleepy.events[0].text}`);
             tell('show', { on: true, from: 0, to: 1 });
             tell('slow', { to: -1 });
+            step(62); // pasted() lands a number that is still on its way
             if (canvas && !make().panes.length) pasted(t.sleepy, name); // what came through a window is already an image, not a list of pastes
         }
         if (all > 1e4 && drawn > .8 * all) fail(`painted ${drawn} of ${all} ticks, so it hardly slept`);
