@@ -669,6 +669,16 @@ tests({
             if (await shown(t) !== should || await heard(t) !== should) t.fail(`${attrs}: it shows ${await shown(t)} and says ${await heard(t)}`);
         }
     },
+    async 'the ring of focus goes round the plate and not round a square'(t) {
+        if (t.kind === 'firefox') return; // without a window no ring of focus shows there
+        await t.open(`<button type="button">A</button><p></p>${dial(40)}`, { css: 'button{opacity:0}' }); await t.sleep(300);
+        const without = await t.shot('', { of: box, spare: 8 });
+        await t.run("(document.querySelector('button').focus(),1)"); await t.key('Tab'); await t.sleep(200);
+        if (!await t.run("document.querySelector('input').matches(':focus-visible')")) t.fail('the focus is not there');
+        const ring = await t.shot('dial-focus', { of: box, spare: 8 });
+        const [corner, top] = [[2, 2, 26, 26], [110, 0, 30, 12]].map(([x0, y0, w, h]) => { let n = 0; for (let y = y0; y < y0 + h; y += 1) for (let x = x0; x < x0 + w; x += 1) n += ring.at(x, y).some((v, i) => Math.abs(v - without.at(x, y)[i]) > 40); return n; });
+        if (corner > 20 || top < 30) t.fail(`pixels of the ring in the corner: ${corner}, at the top: ${top}`);
+    },
 }, { width: 500, height: 420 });
 
 /** Goes on turning with the button down. */

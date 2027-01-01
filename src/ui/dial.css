@@ -50,6 +50,13 @@
     pointer-events: none;
 }
 
+/* Safari draws the ring of its own style as a square, whatever the corners are. This one follows them, and any rule of the page wins over it. */
+@supports (font: -apple-system-body) {
+    :where([data-ui="dial"] > input:focus-visible) {
+        outline: 3px solid -webkit-focus-ring-color;
+    }
+}
+
 .is-ui[data-ui="dial"] > :is(meter, progress) {
     opacity: 0;
 }
