@@ -1666,6 +1666,13 @@ const TESTS = {
             const { drawn } = s; run(40); if (s.drawn !== drawn) fail(`${kind}: does not sleep afterwards`);
         }
     },
+    async 'after a time of one frame a second the first picture of a motion is no jump to its end'() {
+        const n = node('cue', { cue: 'go', every: .6, keys: keys([0], [1, { x: 300 }]) });
+        const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 370, y: 20, w: 9, h: 9, fill: WHITE, node: 1 }], [n, node('spin')]));
+        run(18, 1000); s.tell('away', { on: true }); run(1); s.tell('away', { on: false });
+        s.tell('play', { name: 'go' }); run(1);
+        if (n.at > .2) fail(`${n.at} of the way in the first picture`);
+    },
     async 'the first motion of a page begins as softly as the others, also on a fast screen that the painter does not know yet'() {
         for (const hz of [60, 120, 144]) {
             clean();

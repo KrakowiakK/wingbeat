@@ -694,7 +694,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     /** Every how many ticks of the screen to paint. Counted in ticks, not milliseconds: 75 Hz means 75 frames, 120 Hz with a heavy scene an even 60. */
     function every(now) {
         if (tick && gaps.push(now - tick) === 15) {
-            beat = hop = Math.max(1, gaps.sort((a, b) => a - b)[7]);
+            beat = hop = Math.min(100, Math.max(1, gaps.sort((a, b) => a - b)[7]));
             gaps.length = 0;
             if (beat < SPARSE) cap = 0; // the limit is over
             else if (!cap && level >= 0 && now - pace.born > 2000) doubt();
