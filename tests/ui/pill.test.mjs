@@ -10,6 +10,17 @@ const ROUTER = "<script>addEventListener('click',e=>{const a=e.target.closest('n
 /** How far the edges of the marker lie from the edges of an element, at most. */
 const beside = (of, box = '[data-ui]') => `(()=>{const m=document.querySelector('${box}>.wing-own>i').getBoundingClientRect(),r=document.querySelector('${of}').getBoundingClientRect();return Math.max(...['left','top','right','bottom'].map(side=>Math.abs(m[side]-r[side])))})()`;
 const there = async (t, of, box) => { await t.sleep(700); const off = await t.run(beside(of, box)); if (off > .6) t.fail(`the marker lies ${off} px beside ${of}`); };
+/** A clock in the hand of the test: once stopped, time goes only with tick(ms), and every tick is one frame of a screen that never comes late. */
+const CLOCK = '<script>{const frame=requestAnimationFrame.bind(window);let now=1000,all=[],free=true;performance.now=()=>now;window.requestAnimationFrame=work=>all.push(work);const tick=ms=>{now+=ms;const list=all;all=[];for(const work of list)work(now)};(function run(){if(free){tick(16);frame(run)}})();window.stop=()=>{free=false;return 1};window.tick=ms=>{tick(ms);return new Promise(done=>frame(()=>frame(()=>done(1))))}}</script>';
+/** Marks another link as the chosen one. */
+const choose = i => `(document.querySelectorAll('nav a').forEach((a,i)=>{if(i===${i})a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}),1)`;
+/** The two edges of the marker along a line through its middle, in px of the page, out of the darkness of the pixels: also between two of them. */
+const painted = (shot) => {
+    const dark = Array.from({ length: shot.w }, (_, x) => 1 - shot.at(x, shot.h >> 1)[0] / 255);
+    const from = dark.findIndex(v => v > .02), to = dark.findLastIndex(v => v > .02);
+    const light = list => list.slice(0, 2).reduce((sum, v) => sum + 1 - v, 0);
+    return [(from + light(dark.slice(from))) / shot.scale, (to + 1 - light(dark.slice(0, to + 1).reverse())) / shot.scale];
+};
 tests({
     async 'before the script the chosen one looks the same as under the marker'(t) {
         const page = `${nav()}<br><br>${nav(links(['A', 'Suchergebnisse'], 1))}`;
@@ -48,13 +59,52 @@ tests({
         await t.open(`${nav()}${ROUTER}`);
         await t.run("(window.seen=[],(function look(){const [cap,row]=document.querySelector('.wing-own').children;const r=cap.getBoundingClientRect(),z=row.getBoundingClientRect();const cut=getComputedStyle(row).clipPath;seen.push([r.left-z.left,r.right-z.left,cut]);requestAnimationFrame(look)})(),1)");
         await t.click('a:nth-child(4)'); await t.sleep(110); await t.click('a:nth-child(1)');
+        await t.sleep(150);
+        const way = (await t.run('seen.filter(([,,c],i,all)=>all[i-1]?.[2]!==c)')).slice(1, -1); // at rest the cut lies a pixel beside the marker, so that the box alone draws the edge
         await there(t, 'a:nth-child(1)');
         const right = (await t.run('seen')).map(([, z]) => z);
         const top = right.indexOf(Math.max(...right));
         const [a, b, c] = [right[top - 1], right[top], right[top + 1]];
         if (t.kind === 'chrome' && b - a > 1 && b - c > 60) t.fail(`it leaps back: ${a}, ${b}, ${c}`);
-        const cuts = (await t.run("seen.map(([l,r,c])=>[l,c])")).map(([l, c]) => [l, Number(c.match(/([\d.]+)px round/)?.[1])]).filter(([, c]) => c);
-        if (!cuts.length || cuts.some(([l, c]) => Math.abs(l - c) > .6)) t.fail(`the cut is beside the marker: ${cuts.find(([l, c]) => Math.abs(l - c) > .6)}`);
+        const cuts = way.map(([l, , c]) => [l, Number(c.match(/([-\d.]+)px round/)?.[1])]).filter(([, c]) => c);
+        if (!cuts.length || cuts.some(([l, c]) => Math.abs(l - c) > .1)) t.fail(`the cut is beside the marker: ${cuts.find(([l, c]) => Math.abs(l - c) > .1)}`);
+    },
+    async 'it starts softly and lands softly, and a first frame that comes late is no leap'(t) {
+        const way = async (hz, late = 0) => {
+            await t.open(nav(), { head: CLOCK }); await t.run('stop()');
+            const edges = "(()=>{const r=document.querySelector('.wing-own>i').getBoundingClientRect();return [r.left,r.right]})()";
+            const seen = [await t.run(edges)];
+            await t.run(choose(3));
+            for (let i = 0; i < hz * .6; i += 1) { await t.run(`tick(${i ? 1000 / hz : 1000 / hz + late})`); seen.push(await t.run(edges)); }
+            return [0, 1].map(k => seen.slice(1).map((edge, i) => edge[k] - seen[i][k])); // the steps of the edge behind and of the one ahead
+        };
+        for (const hz of [60, 120]) for (const [name, steps] of Object.entries(await way(hz))) {
+            const most = Math.max(...steps);
+            const top = steps.indexOf(most);
+            if (steps[0] < 20 / hz) t.fail(`${hz} Hz, edge ${name}: the first frame shows nothing, ${steps[0]} px`);
+            if (steps[0] > most * .25) t.fail(`${hz} Hz, edge ${name}: it leaps off with ${steps[0]} px of ${most}`);
+            if (steps.some((step, i) => i && (i <= top ? step < steps[i - 1] - .1 : step > steps[i - 1] + .1))) t.fail(`${hz} Hz, edge ${name}: uneven steps ${steps.map(v => v.toFixed(1))}`);
+            if (steps.findLast(step => step > 0) > .15) t.fail(`${hz} Hz, edge ${name}: it snaps into its place by ${steps.findLast(step => step > 0)} px`);
+        }
+        const [, ahead] = await way(60, 200);
+        if (ahead[0] > Math.max(...ahead) * .25) t.fail(`the first frame came 200 ms late and the marker leapt by ${ahead[0]} px`);
+    },
+    async 'on the way both edges are painted between the pixels of the screen too, and the second row is cut there'(t) {
+        const css = '[data-ui]{position:absolute;left:24.3px;box-shadow:none;--ui-lift:0;--ui-round:0px;--ui-body:#fff;--ui-cap:#000}[data-ui] a *{color:transparent}';
+        const seen = [];
+        for (const more of ['', '[data-ui] .wing-own i{visibility:hidden}[data-ui] .wing-own>div{background:#000}']) { // the marker, and the cut alone
+            await t.open(nav(links().replace(/<svg.*?<\/svg>/g, '')), { head: CLOCK, css: css + more }); await t.run('stop()');
+            await t.run(choose(3));
+            const list = [];
+            for (let i = 0; i < 34; i += 1) { await t.run('tick(16.667)'); if (i > 9 && i < 28) list.push(painted(await t.shot('', { of: 'nav', spare: 0 }))[0]); }
+            seen.push(list);
+        }
+        const [cap, cut] = seen;
+        const apart = Math.max(...cap.map((at, i) => Math.abs(at - cut[i])));
+        if (apart > .06) t.fail(`the marker and its cut lie ${apart.toFixed(2)} px apart`);
+        const steps = cap.slice(1).map((at, i) => at - cap[i]);
+        const uneven = Math.max(...steps.slice(1).map((step, i) => step - steps[i]));
+        if (uneven > (t.kind === 'firefox' ? .6 : .12)) t.fail(`on the last pixels it goes in stairs: ${steps.map(v => v.toFixed(2))}`); // Firefox puts a cut on a whole pixel when it lies close to one
     },
     async 'tabs, radio buttons with their keys, a list, right to left'(t) {
         const tabs = '<div data-ui="pill" id="tabs" role="tablist"><button type="button" role="tab" aria-selected="true">Day</button><button type="button" role="tab" aria-selected="false">Week</button></div>';
@@ -89,7 +139,9 @@ tests({
         await t.run("(document.querySelector('a:nth-child(1) span').textContent='A much longer name',1)"); await there(t, 'a:nth-child(1)');
         if (!(await t.run("document.querySelector('.wing-own').textContent")).includes('A much longer name')) t.fail('the copy keeps the old text');
         await t.run("(document.querySelector('nav').style.fontSize='22px',1)"); await there(t, 'a:nth-child(1)');
-        await t.run("(document.querySelector('a').removeAttribute('aria-current'),1)"); await t.sleep(300);
+        const gone = await t.run("(document.querySelector('a').removeAttribute('aria-current'),new Promise(done=>{const seen=[];(function look(){seen.push(+getComputedStyle(document.querySelector('.wing-own')).opacity);if(seen.at(-1)&&seen.length<200)requestAnimationFrame(look);else done(seen)})()}))");
+        if (!gone.some(v => v > .05 && v < .95)) t.fail(`without a choice the marker disappears at once: ${gone}`);
+        await t.sleep(300);
         if (await t.run("getComputedStyle(document.querySelector('.wing-own')).opacity") !== '0') t.fail('a marker without a choice');
         await t.click('a:nth-child(2)'); await there(t, 'a:nth-child(2)');
     },
