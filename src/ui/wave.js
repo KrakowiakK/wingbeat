@@ -37,7 +37,7 @@ export default (box, options, { signal, calm, find, warn }) => {
     let to = 0; // where the handle belongs, 0..1
     let [off, speed, turn] = [0, 0, 0]; // how far from there it is drawn, in the same measure; how fast this changes, and how fast that does
     let held = null; // the pointer that somebody has on it
-    let [finger, grip] = [0, 0]; // where that pointer is, 0..1, and how far from it the handle is held
+    let [finger, touch, grip] = [0, 0, 0]; // where that pointer is, 0..1 and beyond; where it was when the handle went with it last; how far from it the handle belongs
     let room = null; // where the marks lie in the window, and their direction, when it was taken
     let near = false;
     let [timer, frame, last] = [0, 0, 0]; // what comes next; the time of the last frame, 0 = at rest
@@ -178,24 +178,24 @@ export default (box, options, { signal, calm, find, warn }) => {
         held = e.pointerId;
         room = { ...own.getBoundingClientRect().toJSON(), back: getComputedStyle(own).direction === 'rtl' };
         reach(e);
-        grip = to - finger;
+        [touch, grip] = [within(finger), 0];
     };
     const reach = ({ clientX }) => { const x = (clientX - room.left) / (room.width || 1); finger = room.back ? 1 - x : x; };
     /**
-     * Under the pointer, and not in the steps of the input: the value says where the handle is to half a step, and the pointer says the rest. On its way
-     * out of this half step the pointer comes before the value. The value that comes then is the browser's word, also when it has put its thumb under a
-     * pointer that went down somewhere else: then the handle goes there softly.
+     * Under the pointer, and not in the steps of the input: browsers put the middle of their thumb there, so the value says where the handle is to half a
+     * step, and the pointer says the rest. On its way out of this half step the pointer comes before the value. The handle goes as far as the pointer
+     * goes, at once; only what lay between them when somebody took it is made up softly, and so is the way to a press somewhere else.
      */
     const pull = (sure) => {
         const at = part(input.valueAsNumber);
         const half = input.step === 'any' ? 0 : (Number(input.step) || 1) / range()[1] / 2;
-        const beside = Math.abs(within(finger + grip) - at) - half;
-        if (beside > 0 && !sure) return;
-        const leap = beside * wide > 12;
-        if (leap) grip = 0;
-        const next = within(finger + grip, at - half, at + half);
-        if (at > 0 && at < 1) grip = next - finger;
-        draw(within(next), leap);
+        const next = within(finger + grip);
+        if (!sure && Math.abs(next - at) > half) return;
+        const there = within(next, at - half, at + half);
+        if (at > 0 && at < 1) grip = there - finger; // not 0 only where a browser holds its thumb in another way
+        to += within(finger) - touch;
+        touch = within(finger);
+        draw(within(there));
     };
 
     on(input, 'pointerdown', (e) => { if (e.isPrimary && !e.button) take(e); });

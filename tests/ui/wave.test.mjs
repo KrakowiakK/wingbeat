@@ -44,14 +44,27 @@ tests({
         await t.press([24 + x, 50]);
         const seen = [];
         for (let i = 0; i < 40; i += 1) { x += 2; await t.move([24 + x, 50]); seen.push(await place()); }
-        const way = between(seen.slice(10)); // until then the browser has shown how it holds its thumb
+        const way = between(seen.slice(10)); // by then it has come under the pointer
         if (Math.min(...way) < 1.4 || Math.max(...way) > 2.6) t.fail(`the pointer goes 2 px a frame, the handle ${way.map(v => v.toFixed(1)).join(' ')}`);
-        if (Math.abs(seen.at(-1) - x) > 3.1) t.fail(`the pointer is at ${x}, the handle at ${seen.at(-1)}`);
+        if (Math.abs(seen.at(-1) - x) > .6) t.fail(`the pointer is at ${x}, the handle at ${seen.at(-1)}`);
         await t.move([24 + 500, 50]);
         if (await place() !== 406) t.fail(`the pointer is beyond the end, the handle at ${await place()}`);
         await t.move([24 + 307, 50]); await t.lift([24 + 307, 50]); await t.sleep(400);
         const [rest, should] = [await place(), 6 + 400 * await t.run(value) / 14.5];
         if (Math.abs(rest - should) > .51) t.fail(`let go, it stands at ${rest} and its value at ${should}`);
+    },
+    async 'taken beside its middle, it goes with the pointer from the first moment and comes under it softly'(t) {
+        for (const step of ['.2', 'any']) for (const beside of [5, -5]) {
+            await t.open(wave('', `max="14.5" step="${step}" value="4"`), { css: CSS, head: CLOCK }); await t.sleep(200); await t.run('stop()');
+            let x = Math.round(await t.run(HANDLE)) + beside;
+            const seen = [await t.run(HANDLE)];
+            await t.press([24 + x, 50]);
+            for (let i = 0; i < 24; i += 1) { await t.move([24 + (x += 2), 50]); await t.run('tick(16.667)'); seen.push(await t.run(HANDLE)); }
+            await t.lift([24 + x, 50]);
+            const way = between(seen); // 2 px of the pointer, and never more than a quarter of the 5 px at once
+            if (way.some(v => Math.abs(v - 2) > 1.4)) t.fail(`step ${step}, taken at ${beside} px: ${way.map(v => v.toFixed(1)).join(' ')}`);
+            if (Math.abs(seen.at(-1) - x) > .6) t.fail(`step ${step}, taken at ${beside} px: the pointer is at ${x}, the handle at ${seen.at(-1)}`);
+        }
     },
     async 'to a place further away, by a key and back again: soft at both ends, and it stands on whole pixels'(t) {
         for (const hz of [60, 120]) {
