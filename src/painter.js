@@ -1040,7 +1040,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                 if (jump) { finish(n, +!back); continue; }
                 const time = n.move?.(n.at).time || 0;
                 if (n.run?.way > 0) n.banked += time;
-                if (n.run?.way > 0 && !back && n.keys) { const { turn } = n.move(0); n.was = { ...n.pose, turn: turn + ((n.pose.turn - turn) % 360 + 540) % 360 - 180, left: 1 }; } // the shorter way round
+                if (n.run?.way > 0 && !back && n.keys) { const { turn } = n.move(0); n.was = { ...n.pose, was: 0, turn: turn + ((n.pose.turn - turn) % 360 + 540) % 360 - 180, left: 1 }; } // the shorter way round
                 if (back) { n.run = { way: -1, wait: 0, pace: n.at && n.run ? n.run.pace : -1 }; continue; } // one that still waits has no speed to lose
                 const turns = n.run?.way === -1 && n.at > 0;
                 if (turns) n.banked -= time; else n.at = 0;

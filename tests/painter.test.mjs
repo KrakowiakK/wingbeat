@@ -1650,6 +1650,12 @@ const TESTS = {
             const { drawn } = s; run(40); if (s.drawn !== drawn) fail('does not sleep afterwards');
         }
     },
+    async 'a signal that comes again and again keeps only the last pose, so the scene can still go to another painter'() {
+        const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [node('cue', { cue: 'go', every: .5, keys: keys([0], [1, { x: 300 }]) })])); run(3);
+        for (let i = 0; i < 3000; i += 1) { s.tell('play', { name: 'go' }); run(1); }
+        const size = JSON.stringify(s.tell('drop').nodes).length;
+        if (size > 2000) fail(`what it gives to the next painter takes ${size} characters`);
+    },
     async 'the first motion of a page begins as softly as the others, also on a fast screen that the painter does not know yet'() {
         for (const hz of [60, 120, 144]) {
             clean();
