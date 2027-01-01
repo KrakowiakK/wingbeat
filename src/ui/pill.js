@@ -37,12 +37,14 @@ export default (box, options, { signal, calm }) => {
     let first = false; // the next frame is the first one of a motion
 
     const paint = () => {
-        const way = last ? 1 : 0;
+        const going = last > 0;
         const at = more => edges.map((edge, i) => edge.at + (i > 1 ? more : -more));
-        for (const [el, more] of [[shadow, 0], [cap, way]]) { const [x, y, right, bottom] = at(more); Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${right - x}px`, height: `${bottom - y}px` }); }
-        const [x, y, right, bottom] = at(1 - way);
-        row.style.clipPath = `inset(${y}px calc(100% - ${right}px) calc(100% - ${bottom}px) ${x}px round ${way ? 'var(--ui-round)' : 0})`; // at rest the box has the corners, a pixel within the cut
-        own.classList.toggle('is-going', !!last);
+        const lay = ({ style }, [x, y, right, bottom]) => { Object.assign(style, { left: `${x}px`, top: `${y}px`, width: `${right - x}px`, height: `${bottom - y}px` }); };
+        lay(shadow, at(0));
+        lay(cap, at(going ? 1 : 0));
+        const [x, y, right, bottom] = at(going ? 0 : 1); // at rest the corners are those of the box, a pixel within the cut
+        row.style.clipPath = `inset(${y}px calc(100% - ${right}px) calc(100% - ${bottom}px) ${x}px round ${going ? 'var(--ui-round)' : 0})`;
+        own.classList.toggle('is-going', going);
     };
     /**
      * One step of a spring without swinging, exact for any time between two frames. Its speed changes softly too, so a marker that stands does not leap
@@ -73,8 +75,9 @@ export default (box, options, { signal, calm }) => {
         const chosen = items.find(el => el.matches(CHOSEN) || el.querySelector(CHOSEN));
         const zero = own.getBoundingClientRect();
         const sharp = v => Math.round(v * devicePixelRatio) / devicePixelRatio; // where the browser draws the edge of a box
-        shift = [zero.left - shift[0], zero.top - shift[1]].map(v => sharp(v) - v);
-        const [left, top] = [sharp(zero.left), sharp(zero.top)];
+        const bare = [zero.left - shift[0], zero.top - shift[1]]; // where our node lies without the shift of the last time
+        const [left, top] = bare.map(sharp);
+        shift = [left - bare[0], top - bare[1]];
         const spots = items.map(el => el.getBoundingClientRect());
         own.style.margin = `${shift[1]}px 0 0 ${shift[0]}px`;
         items.forEach((el, i) => { const { style } = row.children[i + 1]; style.left = `${spots[i].left - left}px`; style.top = `${spots[i].top - top}px`; });
@@ -89,8 +92,11 @@ export default (box, options, { signal, calm }) => {
         edges.forEach((edge, i) => {
             edge.to = spot[i];
             const way = i % 2 ? !across && down : across; // on the way to another row it keeps its height
-            if (soft) edge.pull = way ? ((way > 0) === (i > 1) ? AHEAD : BEHIND) : (AHEAD + BEHIND) / 2;
-            else if (item !== chosen || !last) Object.assign(edge, { at: edge.to, speed: 0, turn: 0 });
+            if (soft) {
+                const pull = edge.pull = way ? ((way > 0) === (i > 1) ? AHEAD : BEHIND) : (AHEAD + BEHIND) / 2;
+                // Another choice on the way: it keeps its speed and begins to turn at once, otherwise the marker is squeezed between its edges.
+                if (edge.speed) edge.turn = -.4 * pull * (pull * (edge.at - edge.to) + 2 * edge.speed);
+            } else if (item !== chosen || !last) Object.assign(edge, { at: edge.to, speed: 0, turn: 0 });
         });
         if (item !== chosen && box.scrollWidth > box.clientWidth) { // the neighbours show a little too
             const view = box.getBoundingClientRect();

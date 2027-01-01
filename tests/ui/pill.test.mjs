@@ -66,8 +66,23 @@ tests({
         const top = right.indexOf(Math.max(...right));
         const [a, b, c] = [right[top - 1], right[top], right[top + 1]];
         if (t.kind === 'chrome' && b - a > 1 && b - c > 60) t.fail(`it leaps back: ${a}, ${b}, ${c}`);
-        const cuts = way.map(([l, , c]) => [l, Number(c.match(/([-\d.]+)px round/)?.[1])]).filter(([, c]) => c);
+        const cuts = way.map(([l, , c]) => [l, Number(c.match(/([-\d.e]+)px round/)?.[1])]).filter(([, c]) => c);
         if (!cuts.length || cuts.some(([l, c]) => Math.abs(l - c) > .1)) t.fail(`the cut is beside the marker: ${cuts.find(([l, c]) => Math.abs(l - c) > .1)}`);
+    },
+    async 'turned at any moment the marker is not squeezed, and it never goes past the ends of the row'(t) {
+        await t.open(nav(), { head: CLOCK }); await t.run('stop()');
+        const look = "(()=>{const r=document.querySelector('.wing-own>i').getBoundingClientRect();return [r.left,r.right]})()";
+        const item = i => t.run(`(()=>{const r=document.querySelectorAll('nav>a')[${i}].getBoundingClientRect();return [r.left,r.right]})()`);
+        const [first, last] = [await item(0), await item(3)];
+        const narrow = Math.min(first[1] - first[0], last[1] - last[0]);
+        for (let frames = 2; frames < 24; frames += 3) {
+            const seen = [];
+            const go = async (i, count) => { await t.run(choose(i)); seen.push(...await t.run(`(()=>{const seen=[];for(let k=0;k<${count};k+=1){tick(16.667);seen.push(${look})}return seen})()`)); };
+            await go(3, frames); await go(0, 36);
+            const least = Math.min(...seen.map(([a, z]) => z - a));
+            if (least < narrow * .85) t.fail(`turned after ${frames} frames it is ${least.toFixed(1)} px wide, the items ${narrow.toFixed(1)}`);
+            if (seen.some(([a, z]) => a < first[0] - .6 || z > last[1] + .6)) t.fail(`turned after ${frames} frames it goes past the end`);
+        }
     },
     async 'it starts softly and lands softly, and a first frame that comes late is no leap'(t) {
         const way = async (hz, late = 0) => {
@@ -144,6 +159,10 @@ tests({
         await t.sleep(300);
         if (await t.run("getComputedStyle(document.querySelector('.wing-own')).opacity") !== '0') t.fail('a marker without a choice');
         await t.click('a:nth-child(2)'); await there(t, 'a:nth-child(2)');
+        for (const [i, by] of [[3, .36], [2, .8], [4, .45], [1, .1]]) { // the row has moved by a part of a pixel, which nobody announces
+            await t.run(`(document.querySelector('nav').style.marginLeft='${by}px',1)`);
+            await t.click(`a:nth-child(${i})`); await there(t, `a:nth-child(${i})`);
+        }
     },
     async 'other elements inside: they are no items and look as they do elsewhere, and the copies carry nothing that works'(t) {
         const inside = `<a href="#a" aria-current="page">First</a><button type="button" data-ui="copy" data-text="x"><span>Copy</span></button><button type="button" data-ui="play" data-for="#s" aria-pressed="false" aria-label="Play"></button><label data-ui="heart"><input type="checkbox" checked><span>Like</span></label><a href="#b"><button type="button" data-ui="copy" data-text="y" aria-label="Copy"></button>Second</a>`;
