@@ -227,6 +227,13 @@ tests({
         if (JSON.stringify(await texts()) !== '[["18.0%",1]]') t.fail(`afterwards: ${JSON.stringify(await texts())}`);
         const fast = await t.run(`(()=>{const n=[];for(const v of [30,31.5,40]){const i=document.querySelector('input');i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));n.push(document.querySelectorAll('.wing-own > svg:not([data-motion]) > text').length)}return n.join()})()`);
         if (fast !== '2,2,2') t.fail(`three changes at once leave ${fast} texts`);
+        // A press on the ring too: what is counted is how often the text was told to come softly.
+        await t.sleep(600);
+        await t.run("(()=>{window.soft=0;const own=SVGElement.prototype.animate;SVGElement.prototype.animate=function(...of){if(this.matches('text'))soft+=1;return own.apply(this,of)}})()");
+        await t.press(await point(t, 60));
+        await t.sleep(100);
+        await t.lift(await point(t, 60));
+        if (await t.run('window.soft') !== 2) t.fail(`a press on the ring changes the number ${await t.run('window.soft')} times softly`);
     },
     async 'a value that a script sets during a drag does not fight the finger'(t) {
         await open(t, dial(40));

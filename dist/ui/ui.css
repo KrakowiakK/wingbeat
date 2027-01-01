@@ -478,7 +478,7 @@ stroke-dasharray: 1 2;
 }
 [data-ui="heart"] .is-on .wing-line {
 opacity: 0;
-transition: opacity 0s .3s;
+transition: opacity 0s .27s;
 }
 :where([data-ui="lens"]) {
 display: grid;

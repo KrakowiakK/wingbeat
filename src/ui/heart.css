@@ -116,5 +116,5 @@
 /* Under the full tone the outline would show as a dark fringe. It goes when the pen is through. */
 [data-ui="heart"] .is-on .wing-line {
     opacity: 0;
-    transition: opacity 0s .3s;
+    transition: opacity 0s .27s;
 }

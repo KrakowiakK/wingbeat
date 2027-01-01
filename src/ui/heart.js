@@ -13,7 +13,7 @@
 import { icon } from './icon.js';
 
 const SHAPE = 'M12 7.4C12.9 5.3 14.7 4 16.8 4 19.7 4 21.9 6.3 21.9 9.2 21.9 13.9 17.2 17 12 20.9 6.8 17 2.1 13.9 2.1 9.2 2.1 6.3 4.3 4 7.2 4 9.3 4 11.1 5.3 12 7.4z';
-const PEN = 'M17 37C19 28 5 24 11 10';
+const PEN = 'M17 37C18.5 30 8 26 11.5 17'; // it ends as soon as all is covered: what it did beyond that was a wait before the colour began to go
 const TONE = [0, .5, .5, .8]; // the stops of the two halves, light on the left and shaded behind the fold; their colours are in the CSS
 let count = 0;
 
@@ -27,7 +27,7 @@ const MARKS = Array.from({ length: 14 }, (_, i) => `<path class="wing-spark" d="
 const scene = () => art('-', {
     more: `<g data-move="cue" data-cue="like" data-every=".5" data-delay=".14" data-each=".002" data-draw data-keys="0 draw:0/ease-out wipe:0/ease-in; 100 draw:100 wipe:100">${MARKS}</g>`,
     beat: `data-move="cue" data-cue="like" data-every=".75" data-origin="12 13" data-keys="${BEAT.map(([at, s]) => `${at} s:${s}`).join('; ')}"`,
-    ink: 'data-move="keys" data-lead="on" data-keys="0; 85; 100 alpha:0"',
+    ink: 'data-move="keys" data-lead="on" data-keys="0; 88; 100 alpha:0"',
     fill: 'data-move="keys" data-lead="on" data-draw="#-pen"',
 });
 
@@ -64,14 +64,14 @@ export default (box, options, page) => {
         it.plain.classList.toggle('is-on', on);
         if (it.ready) {
             // A little beyond the beginning, so that the pen does not linger in the tip on its way back.
-            it.core.lead(it.svg, { on: on ? 1 : -.06 }, { time: on ? .5 : .35 });
+            it.core.lead(it.svg, { on: on ? 1 : -.06 }, { time: .35 });
             if (on && person) it.core.play(it.svg, 'like');
             // Marks that are on the way go back too; a heart that has almost calmed down does not beat again.
             else if (!on && now - since < 350) it.core.play(it.svg, 'like', { back: true });
         } else {
             it.sync();
             if (!calm()) {
-                pen.animate([{ strokeDashoffset: was }, {}], { duration: on ? 500 : 350, easing: SPRING });
+                pen.animate([{ strokeDashoffset: was }, {}], { duration: 350, easing: SPRING });
                 if (on && person) it.plain.animate({ scale: BEAT.map(([, s]) => s), offset: BEAT.map(([at]) => at / 100), easing: EASE }, 750);
             }
         }

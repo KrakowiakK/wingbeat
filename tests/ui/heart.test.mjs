@@ -74,6 +74,18 @@ tests({
         if (knocks > FULL * .05) t.fail(`${Math.round(knocks)} px of knocks in the steps of the colour: ${steps.map(Math.round).join(' ')}`);
         t.logs(); // Firefox says that the engine is missing
     },
+    async 'the pen ends where all is covered, so a like taken back is seen from the first frame on'(t) {
+        await t.open(LIKED, { ...PLACE, engine: false });
+        await t.sleep(300);
+        const areas = [];
+        for (const left of [0, .015, .1]) {
+            await t.run(`document.querySelector('.wing-pen').style.strokeDashoffset = ${left}`);
+            areas.push(seen(await t.shot('', { of: box, spare: 20 })).heart);
+        }
+        if (areas[0] < FULL || areas[1] < areas[0]) t.fail(`the pen ends too soon: ${areas} px`);
+        if (areas[2] > areas[0] * .97) t.fail(`a tenth of the way back changes only ${areas[0] - areas[2]} of ${areas[0]} px`);
+        t.logs(); // Firefox says that the engine is missing
+    },
     async 'taken back, or set by the page: no marks and no beat'(t) {
         await t.open(LIKED, PLACE);
         await awake(t);

@@ -182,7 +182,7 @@ export default (box, options, { signal, engine, calm }) => {
         const scene = svg?.matches('.is-motion');
         const now = !scene || calm();
         if (now) time = 0;
-        tell(!finger && !now);
+        tell(!now);
         if (rolls && whole(value)) (digits ??= wheels?.())?.to(value, now ? 0 : Math.max(time, pace), finger && Math.ceil);
         wing?.lead(svg, { value: at }, { time: finger && !now ? Math.max(time, SOFT) : time });
         if (scene) later ||= setTimeout(still, 1000); else still();

@@ -20,7 +20,8 @@ const OPTICS = ['by', 'zoom', 'rim', 'split', 'blur', 'shine', 'shadow', 'light'
 const REST = .8; // the number that lifts the glass: 0 = it is not there yet, REST = it lies on the picture, 1 = somebody holds it
 /**
  * Seconds the glass takes to come under the pointer. The events of a mouse and the frames of a screen have beats of their own: put there at once, the
- * glass stood still in one frame and went twice as far in the next. This evens it out, and costs about five thousandths of a second.
+ * glass stood still in one frame and went twice as far in the next. So short a time is a hand for the engine: between two events the glass goes on with
+ * its speed, about seven thousandths of a second behind it, see spring in painter.js.
  */
 const SOFT = .03;
 const RAW = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove'; // in Chrome the second one is a frame late
