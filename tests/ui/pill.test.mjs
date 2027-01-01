@@ -240,4 +240,12 @@ tests({
             await there(t, 'a:nth-child(3)');
         }
     },
+    async 'the chosen item is hidden: no marker until it is back; and a name for tests is on the page once'(t) {
+        await t.open(nav(links().replaceAll('<a ', '<a data-testid="link" ')));
+        if (await t.run("document.querySelectorAll('[data-testid]').length") !== 4) t.fail('the copies carry the test id too');
+        const seen = on => t.run(`(async()=>{document.querySelector('nav>a').hidden=${!on};await new Promise(done=>setTimeout(done,400));return getComputedStyle(document.querySelector('.wing-own')).opacity})()`);
+        if (await seen(false) !== '0') t.fail('a marker where nothing is');
+        if (await seen(true) !== '1') t.fail('the item is back without its marker');
+        await there(t, 'nav>a');
+    },
 });

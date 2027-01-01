@@ -87,10 +87,10 @@ export default (box, options, { signal, calm }) => {
         own.style.margin = `${shift[1]}px 0 0 ${shift[0]}px`;
         items.forEach((el, i) => { const { style } = row.children[i + 1]; style.left = `${(spots[i].left - left) / zoom}px`; style.top = `${(spots[i].top - top) / zoom}px`; });
         const r = spots[items.indexOf(chosen)];
-        const seen = r ? '1' : '0';
+        const seen = r?.width ? '1' : '0';
         if (own.style.opacity && own.style.opacity !== seen && !calm()) own.animate({ opacity: [getComputedStyle(own).opacity, seen] }, 150);
         own.style.opacity = seen;
-        if (!r) { item = null; return; }
+        if (seen === '0') { item = null; return; }
         const spot = [sharp(r.left) - left, sharp(r.top) - top, sharp(r.right) - left, sharp(r.bottom) - top].map(v => v / zoom);
         const soft = item && item !== chosen && !calm();
         const [across, down] = [0, 1].map(i => Math.sign(Math.round(spot[i] - edges[i].at)));
@@ -127,7 +127,7 @@ export default (box, options, { signal, calm }) => {
             for (const part of copy.querySelectorAll('input, .wing-own, .motion-layer')) part.remove();
             for (const part of [copy, ...copy.querySelectorAll('*')]) {
                 part.classList.remove('is-ui', 'is-motion', 'is-waiting');
-                for (const { name } of [...part.attributes]) if (/^(id|href|name|for|role|tabindex|data-ui|data-motion|aria-.*)$/.test(name) && !part.ownerSVGElement) part.removeAttribute(name);
+                for (const { name } of [...part.attributes]) if (/^(id|href|name|for|role|tabindex|data-ui|data-motion|data-test.*|aria-.*)$/.test(name) && !part.ownerSVGElement) part.removeAttribute(name);
             }
             return copy;
         });
