@@ -95,6 +95,7 @@ The button copies the `<pre>` or `<code>` that lies in the same parent. While it
 - **An icon of your own:** an `<svg>` directly in the button replaces the two sheets.
 - **Only an icon:** leave the label out and give the name in `aria-label="Copy the command"`. The button is a square then.
 - **The states** stand in `data-state` on the button: `idle`, `busy`, `done`, `fail`. A job shorter than 0.15 s shows no spinner, and a spinner that has come stays for half a second. "Copied" stays for 1.6 s and "Not copied" for 2.4 s. A click while it works does nothing; a click on the outcome starts again. The button is never `disabled`, so it does not lose the focus.
+- **Before the script** the button has its full look already, but a click in that moment is lost. For a button on the first screen shorten it with `<link rel="modulepreload" href="/wingbeat/ui/copy.js">`.
 - **Copying needs https** (or `localhost`). Without it the button uses the older way of the browser, which some pages and browsers refuse; then it says "Not copied".
 
 **Another job.** The button can wait for anything that gives a promise, for example a form being saved:
