@@ -69,36 +69,37 @@ An even 30 frames do not always mean weak hardware: battery saving, a remote des
 <!-- numbers:files -->
 | File | Bytes | gzip −9 |
 |---|---:|---:|
-| `draw.js` | 5,708 | 2,634 |
-| `effects.js` | 7,150 | 3,656 |
-| `fields.js` | 13,815 | 5,459 |
-| `fluid.js` | 6,775 | 2,882 |
-| `globe.js` | 5,932 | 2,859 |
-| `morph.js` | 30,018 | 13,610 |
-| `motion.css` | 974 | 416 |
-| `motion.js` | 106,872 | 38,754 |
-| `painter.js` | 33,461 | 13,451 |
-| `pixels.js` | 47,479 | 18,918 |
-| `relief.js` | 11,943 | 5,453 |
-| `shape.js` | 5,697 | 2,736 |
-| `snowflake.js` | 12,644 | 6,285 |
-| `style.js` | 1,260 | 550 |
-| `swarm.js` | 14,239 | 5,121 |
-| `ui/copy-scene.js` | 5,610 | 2,579 |
-| `ui/copy.js` | 5,348 | 2,555 |
-| `ui/dial-move.js` | 3,645 | 1,674 |
-| `ui/dial.js` | 8,123 | 3,678 |
-| `ui/heart.js` | 3,332 | 1,704 |
-| `ui/icon.js` | 3,924 | 1,762 |
-| `ui/lens-box.js` | 8,013 | 3,601 |
-| `ui/lens-paint.js` | 18,795 | 7,725 |
-| `ui/lens.js` | 859 | 520 |
-| `ui/pill.js` | 4,876 | 2,269 |
-| `ui/play.js` | 2,369 | 1,124 |
-| `ui/ui.css` | 20,502 | 4,579 |
-| `ui/ui.js` | 6,267 | 2,681 |
-| `ui/wave.js` | 6,771 | 2,967 |
-| `water.js` | 7,967 | 3,455 |
+| `draw.js` | 5,667 | 2,618 |
+| `effects.js` | 6,742 | 3,570 |
+| `fields.js` | 12,122 | 5,174 |
+| `fluid.js` | 5,827 | 2,739 |
+| `globe.js` | 5,533 | 2,763 |
+| `meter.js` | 1,781 | 922 |
+| `morph.js` | 28,277 | 13,154 |
+| `motion.css` | 888 | 398 |
+| `motion.js` | 105,176 | 38,170 |
+| `painter.js` | 32,884 | 13,271 |
+| `pixels.js` | 43,789 | 18,133 |
+| `relief.js` | 10,805 | 5,158 |
+| `shape.js` | 5,669 | 2,719 |
+| `snowflake.js` | 11,489 | 6,045 |
+| `style.js` | 1,126 | 527 |
+| `swarm.js` | 12,606 | 4,947 |
+| `ui/copy-scene.js` | 5,577 | 2,569 |
+| `ui/copy.js` | 5,291 | 2,527 |
+| `ui/dial-move.js` | 3,608 | 1,662 |
+| `ui/dial.js` | 8,079 | 3,662 |
+| `ui/heart.js` | 3,321 | 1,698 |
+| `ui/icon.js` | 3,882 | 1,752 |
+| `ui/lens-box.js` | 7,949 | 3,583 |
+| `ui/lens-paint.js` | 16,542 | 7,316 |
+| `ui/lens.js` | 856 | 516 |
+| `ui/pill.js` | 4,847 | 2,259 |
+| `ui/play.js` | 2,348 | 1,114 |
+| `ui/ui.css` | 18,952 | 4,478 |
+| `ui/ui.js` | 6,205 | 2,666 |
+| `ui/wave.js` | 6,701 | 2,961 |
+| `water.js` | 6,951 | 3,307 |
 | `wingbeat.js` | 247 | 208 |
 
 Measured on `dist` by `npm run numbers`, each file compressed separately. `motion.css` holds the same styles as `style.js`, for a `<link>` in the page.
