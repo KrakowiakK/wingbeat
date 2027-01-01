@@ -116,13 +116,14 @@ export default (box, options, page) => {
         const detail = { wait: (job) => { jobs.push(job); } };
         let why = new Error('nothing to copy, give data-text, data-copy="#id" or a <pre> beside the button');
         try { detail.text = source(box, find); } catch (problem) { why = problem; } // no selector; the page may still give a text
+        locked = true; // already now, because the page may click in its listener
         const go = tell('run', detail);
         if (signal.aborted) return; // the page has made the button again
         if (!go) {
+            locked = false;
             if (state !== 'idle') show('idle');
             return;
         }
-        locked = true;
         let began;
         later(() => { began = performance.now(); show('busy'); }, SOON);
         later(() => { say(text('busy')); }, 1000);

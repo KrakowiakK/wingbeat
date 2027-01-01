@@ -448,4 +448,12 @@ tests({
         await t.open('<div class="is-scene"><svg width="20" height="20"><rect width="20" height="20"/></svg></div>', { ui: false });
         if ((await t.shot('', { of: '.is-scene svg', spare: 0 })).count(r => r < 40) < 300) t.fail('it has gone');
     },
+    async 'a page that clicks the button again inside ui:run: one job'(t) {
+        await t.open(COPY, { head: `${HEAD}<script>addEventListener('ui:run',({target})=>{if(events.length<5)target.click()})</script>` });
+        await t.click('button'); await t.until('done', `${state()}==='done'`);
+        if (await t.run('[events,copied.length].join()') !== 'run,done,1') t.fail(`events and copies: ${await t.run('[events,copied.length].join()')}`);
+        // After one that the page has stopped, the next click counts.
+        await t.open(COPY, { head: `${HEAD}<script>addEventListener('ui:run',e=>{if(events.length===1)e.preventDefault()})</script>` });
+        await t.click('button'); await t.sleep(50); await t.click('button'); await t.until('done', `${state()}==='done'`);
+    },
 });
