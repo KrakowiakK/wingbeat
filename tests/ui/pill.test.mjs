@@ -225,4 +225,9 @@ tests({
             }
         }
     },
+    async 'the page turns dark: the text on the marker changes together with the marker, so it can be read in every frame'(t) {
+        await t.open(nav()); await t.sleep(200);
+        const [now, then] = await t.run("(async()=>{const color=()=>getComputedStyle(document.querySelector('.wing-own>div>a')).color;document.documentElement.style.colorScheme='dark';await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));const now=color();await new Promise(done=>setTimeout(done,400));return [now,color()]})()");
+        if (now !== then) t.fail(`two frames later the text is ${now} on its way to ${then}`);
+    },
 });
