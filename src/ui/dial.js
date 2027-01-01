@@ -20,11 +20,10 @@ const SOFT = .03; // seconds: for the engine this is a hand, and the ring goes o
 const SAID = ['aria-valuetext', 'data-wing-said'];
 const { fonts } = document; // held here, because Safari throws the listeners away together with an object that no script has
 let count = 0;
-let moves; // the promise of the file for the finger and the digits; one for all the dials, see mount() in ui.js
 const whole = v => Number.isInteger(v) && v >= 0 && v <= 100;
 
 /** The interface of an element is described at the top of ui.js. */
-export default (box, options, { signal, engine, calm }) => {
+export default (box, options, { signal, once, engine, calm }) => {
     const control = box.querySelector('input, meter, progress');
     if (!control) throw new Error('data-ui="dial" needs an <input>, a <meter> or a <progress>');
     const turns = control.matches('input'); // the others only show
@@ -38,7 +37,7 @@ export default (box, options, { signal, engine, calm }) => {
 
     const part = () => Math.max(0, Math.min(1, (value - low) / (high - low) || 0));
     const shape = () => [control.min, control.max, control.step, control.position < 0, ...['unit', 'arc', 'ticks'].map(name => box.dataset[name])].join();
-    const move = (moves ??= import('./dial-move.js')).then((file) => {
+    const move = once('dial-move', () => import('./dial-move.js')).then((file) => {
         if (signal.aborted) return;
         wheels = () => file.wheels(value, (numbers) => { wing?.lead(svg, numbers, { time: 0 }); });
         if (turns) held = file.turning(own, control, signal, () => [from, by, low, high], update);

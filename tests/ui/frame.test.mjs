@@ -225,4 +225,20 @@ tests({
         await t.run("import('/wingbeat/ui/play.js').then(()=>{b.dataset.ui='play';b.remove();return 1})"); await t.sleep(300);
         if (!await t.run('song.controls')) t.fail('a button that nobody sees has taken the controls away');
     },
+    async 'a file that did not arrive once: the next box gets it'(t) {
+        const DIAL = '<div data-ui="dial"><input type="range" value="40" aria-label="Fan"></div>';
+        const add = () => t.run(`(document.body.insertAdjacentHTML('beforeend',${JSON.stringify(DIAL)}),1)`);
+        const lines = () => t.logs().filter(line => line.startsWith('wingbeat ui:')).length;
+        await t.open(DIAL, { away: ['ui/dial.js'], wait: false }); await t.sleep(400);
+        if (lines() !== 1) t.fail('not one warning');
+        t.back(); await add();
+        await t.until('the second dial', "document.querySelectorAll('.is-ui').length===1");
+        // And what the dial asks for itself: the file for the finger.
+        await t.open(DIAL, { away: ['ui/dial-move.js'] }); await t.sleep(400); t.logs();
+        t.back(); await add(); await t.sleep(600);
+        const grip = '[data-ui]:nth-of-type(2)';
+        await t.click(t.at(grip, .5, .11));
+        const value = await t.run(`document.querySelector('${grip} input').value`);
+        if (value !== '50') t.fail(`the second dial cannot be turned: a press at the top gives ${value}`);
+    },
 });

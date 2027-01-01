@@ -5,7 +5,7 @@
  *
  * THE INTERFACE OF AN ELEMENT, the same for every file beside this one:
  *
- *   export default (box, options, { signal, find, warn, say, engine, calm, look }) => ({ update, release, near, colours, calm });
+ *   export default (box, options, { signal, find, warn, say, once, engine, calm, look }) => ({ update, release, near, colours, calm });
  *
  *   box         the author's element with data-ui; its native control is the box itself or lies in it
  *   options     what the page gave to mount(); {} when the box was found by itself
@@ -13,6 +13,7 @@
  *   find(name)  what a selector in an attribute leads to: first where the box lies, then in the whole page; null when there is nothing
  *   warn(why)   one warning in the console for this box, however often it is called; the page goes on
  *   say(text)   one announcement for screen readers, in the one role="status" of the page
+ *   once(name, load)    what load() promises, for everybody who asks for the same name; when it fails, the next one who asks starts it again
  *   engine()    a promise of the engine (../wingbeat.js), downloaded once; an element made with CSS never asks for it
  *   calm()      whether nothing may move now: reduced motion, the stop button of the page, a computer that cannot keep up
  *   look(box)   a text with everything that decides about the colours of a box; two with the same one look the same
@@ -56,8 +57,9 @@ const hint = (box, problem) => { if (!told.has(box)) { told.add(box); console.wa
 /** Calls a method of an element, if it has one. */
 const call = async (box, name, what) => { try { await live.get(box)?.element?.[name]?.(what); } catch (problem) { hint(box, problem); } };
 
-let core;
-const engine = () => (core ??= import('../wingbeat.js'));
+/** One download for everybody who asks for the same thing, and a new one after it has failed. */
+const once = (name, load) => (files[name] ??= load().catch((problem) => { delete files[name]; throw problem; }));
+const engine = () => once('engine', () => import('../wingbeat.js'));
 
 // ---------- announcements ----------
 const news = new Map(); // box -> its last words that nobody has heard yet
@@ -106,10 +108,10 @@ async function make(box, options = {}) {
     live.set(box, mine);
     try {
         if (!Object.hasOwn(FILES, name)) throw new Error(`unknown data-ui="${name}" (known: ${Object.keys(FILES).join(', ')})`);
-        const { default: element } = await (files[name] ??= FILES[name]()); // Safari gives the second of two import() of one file before the file has run
+        const { default: element } = await once(name, FILES[name]); // Safari gives the second of two import() of one file before the file has run
         if (live.get(box) !== mine) return; // it has left the page, or was made again, while the file was on the way
         const find = selector => box.getRootNode().querySelector(selector) ?? document.querySelector(selector);
-        mine.element = element(box, options, { signal: mine.stop.signal, find, warn: (why) => { hint(box, why); }, say: (text) => { tell(box, text); }, engine, calm, look });
+        mine.element = element(box, options, { signal: mine.stop.signal, find, warn: (why) => { hint(box, why); }, say: (text) => { tell(box, text); }, once, engine, calm, look });
         mine.look = look(box);
         mine.held = parts(box);
         box.classList.add('is-ui');

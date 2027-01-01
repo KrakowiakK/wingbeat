@@ -25,19 +25,13 @@ const REST = .8; // the number that lifts the glass: 0 = it is not there yet, RE
  */
 const SOFT = .03;
 const RAW = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove'; // in Chrome the second one is a frame late
-let glass;
-/**
- * The engine with the glass in it, asked for once for all the boxes. One after the other: the file of the glass holds the engine too, and Safari
- * answers the second import() of a file before the file has run.
- */
-const load = engine => (glass ??= engine().then(async (core) => { await import('./lens.js'); return core; }));
 const between = (v, a, b) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v)));
 const wait = ms => new Promise((done) => { setTimeout(done, ms); });
 /** The setter of the browser: React replaces the one of the element, and would take our change for its own. */
 const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
 
 /** The interface of an element is described at the top of ui.js. */
-export default (box, options, { signal, engine }) => {
+export default (box, options, { signal, once, engine }) => {
     const photo = box.querySelector('img, svg');
     if (!photo) throw new Error('data-ui="lens" needs an <img> or an <svg> with the picture');
     const ranges = [...box.querySelectorAll('input[type="range"]')].slice(0, 2);
@@ -245,7 +239,8 @@ export default (box, options, { signal, engine }) => {
             if (!close || wanted) return;
             wanted = true;
             try {
-                core = await load(engine);
+                // One after the other: the file of the glass holds the engine too, and Safari answers the second import() of a file before it has run.
+                core = await once('glass', async () => { const it = await engine(); await import('./lens.js'); return it; });
                 await photo.decode?.();
             } catch (problem) {
                 own.classList.add('is-plain');

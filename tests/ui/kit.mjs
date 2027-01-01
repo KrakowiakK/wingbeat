@@ -63,18 +63,21 @@ async function hand(kind, root, pages, traffic, size) {
          * A page with ui.css, ui.js and the given HTML, with every element made (unless wait is false).
          *   css, head: more styles, more for <head>; dir, lang; dark: the page is dark; ground: its colour
          *   engine: false = the file of the engine is missing, a number = it comes that many ms later
+         *   away: these files of dist are missing, for example ['ui/dial.js'], until t.back()
          *   ui: false = without ui.js, as without JavaScript
          *   from: the folder on the server where the copy of dist lies, any path that ends with /wingbeat/ or /dist/
          *   sheet: false = without ui.css; the page brings the styles it wants in css
          */
-        async open(body, { css = '', head = '', dir = 'ltr', lang = 'en', dark = false, ground = dark ? '#0f1518' : '#fff', engine = true, ui = true, from = '/wingbeat/', sheet = true, wait = true } = {}) {
+        async open(body, { css = '', head = '', dir = 'ltr', lang = 'en', dark = false, ground = dark ? '#0f1518' : '#fff', engine = true, away = [], ui = true, from = '/wingbeat/', sheet = true, wait = true } = {}) {
             count += 1;
-            traffic.engine = engine;
+            Object.assign(traffic, { engine, away });
             pages.set(`/test${count}.html`, `<!doctype html><html lang="${lang}" dir="${dir}"><meta charset="utf-8"><title>test</title>
 ${sheet ? `<link rel="stylesheet" href="${from}ui/ui.css">` : ''}<style>:root{color-scheme:${dark ? 'dark' : 'light'}}body{margin:24px;background:${ground};color:var(--ui-ink);font:16px/1.5 system-ui,sans-serif}${css}</style>${head}
 <body>${body}${ui ? `<script type="module" src="${from}ui/ui.js"></script>` : ''}`);
             await t.go(`/test${count}.html`, { wait: ui && wait });
         },
+        /** The files that were away are there from now on. */
+        back() { Object.assign(traffic, { engine: true, away: [] }); },
         /** A page of the repository, for example /examples/ui/dial.html. */
         async go(path, { wait = true } = {}) {
             const was = b.logs.length;
@@ -213,10 +216,11 @@ export async function tests(list, { width = 800, height = 600, dpr = Number(proc
     const [, , kind = 'chrome', part = ''] = process.argv;
     if (!available().includes(kind)) { console.log(`✗ ${kind}: not found on this computer, see CONTRIBUTING.md`); process.exit(1); }
     const pages = new Map();
-    const traffic = { engine: true };
+    const traffic = { engine: true, away: [] };
     const { server, root } = await serve(0, async (path) => {
         if (pages.has(path)) return { body: pages.get(path) };
         const name = path.match(/\/(?:wingbeat|dist)\/(.*)$/)?.[1];
+        if (traffic.away.includes(name)) return { path: '/none' };
         if (name === 'wingbeat.js' && traffic.engine !== true) { if (traffic.engine === false) return { path: '/none' }; await sleep(traffic.engine); }
         return built.has(name) ? { body: built.get(name), headers: { 'content-type': TYPES[name.split('.').pop()] } } : null;
     });
