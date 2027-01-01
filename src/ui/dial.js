@@ -166,9 +166,11 @@ export default (box, options, { signal, engine, calm }) => {
         let at = part();
         if (finger) [at, time] = finger;
         const scene = svg?.matches('.is-motion');
-        if (!scene || calm()) time = 0;
+        const now = !scene || calm();
+        if (now) time = 0;
         tell();
-        if (rolls && whole(value)) (digits ??= wheels?.())?.to(value, time, finger && Math.ceil);
+        // Under a finger the ring is where the finger is, but the value goes in steps: the wheels roll from one to the next instead of changing at once.
+        if (rolls && whole(value)) (digits ??= wheels?.())?.to(value, now ? 0 : Math.max(time, .15), finger && Math.ceil);
         wing?.lead(svg, { value: at }, { time });
         if (scene) later ||= setTimeout(still, 1000); else still();
     }
