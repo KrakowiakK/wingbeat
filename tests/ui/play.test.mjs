@@ -26,6 +26,15 @@ tests({
         if (pieces(await t.shot('', { of: INSIDE })) !== 2) t.fail('two fast presses do not end with bars');
         if (await t.loaded()) t.fail('it asked for the engine');
     },
+    // Before the tests that play sounds, and the last one in a browser of its own: after many quick starts and stops WebKit without a window now and then
+    // deadlocks in the system's own library for sounds (MediaToolbox), and the next page with a sound in its HTML never loads.
+    async 'a file that cannot be played: the sign says so, and the console'(t) {
+        await t.open(player(1).replace('controls', 'src="data:audio/wav;base64,AAAA"'));
+        await t.click('#p1'); await t.sleep(700);
+        if (await t.run(pressed(1)) !== 'false') t.fail('it seems to play');
+        if (!t.logs().some(line => line.startsWith('wingbeat ui:'))) t.fail('nothing in the console');
+        t.b.logs.length = 0;
+    },
     async 'a sound: play, pause, the end, a script, and the browser\'s own controls go away'(t) {
         await t.open(`${player(1)}${player(2, 'data-keep')}${tones(2, 9)}`);
         if (`${await t.run("[s1.controls,s2.controls]")}` !== 'false,true') t.fail('controls: they go away without data-keep and stay with it');
@@ -93,13 +102,6 @@ tests({
         await t.run('(s1.pause(),1)'); await t.sleep(80); await t.run(update(1, "b.removeAttribute('data-for');b.setAttribute('aria-pressed','true')")); await t.click('#p1'); await t.sleep(80);
         if (`${await t.run(`[${pressed(1)},s1.paused]`)}` !== 'true,true') t.fail('without data-for it still plays, or changes what the page has set');
     },
-    async 'a file that cannot be played: the sign says so, and the console'(t) {
-        await t.open(player(1).replace('controls', 'src="data:audio/wav;base64,AAAA"'));
-        await t.click('#p1'); await t.sleep(700);
-        if (await t.run(pressed(1)) !== 'false') t.fail('it seems to play');
-        if (!t.logs().some(line => line.startsWith('wingbeat ui:'))) t.fail('nothing in the console');
-        t.b.logs.length = 0;
-    },
     async 'reduced motion: at once'(t) {
         if (t.kind === 'firefox') return; // no media() there
         await t.media({ calm: true });
@@ -110,12 +112,14 @@ tests({
     },
     // The last one: WebKit without a window often cannot leave a page whose sound was started with a key, also a page without anything of ours.
     async 'keys, a text for a name, before the script a place without a button'(t) {
-        await t.open(`${player(1).replace('aria-label="Play" ></button>', '>Play</button>')}${tones(9)}`, { ui: false });
-        const [w, h, seen] = await t.run("(()=>{const b=document.querySelector('button'),r=b.getBoundingClientRect();return [r.width,r.height,getComputedStyle(b).visibility]})()");
-        if (w !== 44 || h !== 44 || seen !== 'hidden') t.fail(`before the script: ${w} x ${h}, ${seen}`);
-        if (t.kind === 'firefox') return; // without a window its keys press no button
-        await t.open(`${player(1)}${tones(9)}`);
-        await t.key('Tab'); await t.key(' '); await t.until('the sound', '!s1.paused');
-        await t.key('Enter'); await t.until('the pause', 's1.paused');
+        await t.dense(t.size.dpr, async () => {
+            await t.open(`${player(1).replace('aria-label="Play" ></button>', '>Play</button>')}${tones(9)}`, { ui: false });
+            const [w, h, seen] = await t.run("(()=>{const b=document.querySelector('button'),r=b.getBoundingClientRect();return [r.width,r.height,getComputedStyle(b).visibility]})()");
+            if (w !== 44 || h !== 44 || seen !== 'hidden') t.fail(`before the script: ${w} x ${h}, ${seen}`);
+            if (t.kind === 'firefox') return; // without a window its keys press no button
+            await t.open(`${player(1)}${tones(9)}`);
+            await t.key('Tab'); await t.key(' '); await t.until('the sound', '!s1.paused');
+            await t.key('Enter'); await t.until('the pause', 's1.paused');
+        });
     },
 });
