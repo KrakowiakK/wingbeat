@@ -4279,14 +4279,21 @@ const ALONE = {
             if (plain) for (let i = 0; i < 50 && await wide() === full; i += 1) await sleep(100);
             const width = await wide();
             if (plain && width !== 38) fail(`the canvas of a distant scene is ${width} wide`); // with a card a canvas gets ready bitmaps, and its own size means nothing
-            const jump = () => b.run('(scrollTo(0,1e6),new Promise(r=>{setTimeout(r,600)}))');
-            let blurred = 0;
+            // held: what is on the canvas in every frame of the page after the jump. A screenshot of Firefox that begins at the very moment of the jump
+            // lacks the canvases painted by workers, and the page finds the thumbnail there: so for that one picture the page is right.
+            const jump = () => b.run(`(()=>{const c=document.querySelector('canvas'),g=new OffscreenCanvas(1,1).getContext('2d',{willReadFrequently:true});window.held=[];
+                const look=()=>{g.clearRect(0,0,1,1);g.drawImage(c,c.width/2,c.height/2,1,1,0,0,1,1);held.push([...g.getImageData(0,0,1,1).data].slice(0,3));requestAnimationFrame(look)};
+                scrollTo(0,1e6);requestAnimationFrame(look);return new Promise(r=>{setTimeout(r,600)})})()`);
+            let [blurred, torn] = [0, b.kind === 'firefox' && where === 'worker'];
             for (const frame of b.film ? await b.film(jump) : [await jump()].slice(1)) {
                 const [block, line, gap] = await colors(b, [[300, top + 225], [78, top + 75], [84, top + 75]], frame);
                 if (alike(block, BLUE)) continue; // still before the jump
-                if (!alike(block, YELLOW)) fail(`${where}: in place of the scene there is ${block}`);
+                if (!alike(block, YELLOW) && !torn) fail(`${where}: in place of the scene there is ${block}`);
                 if (line[0] - gap[0] < 150) blurred += 1;
+                torn = false;
             }
+            const held = await b.run('held'), empty = held.filter(c => !alike(c, YELLOW));
+            if (held.length < 3 || empty.length) fail(`${where}: in ${empty.length} of ${held.length} frames after the jump the canvas holds ${empty[0]}`);
             if (blurred > 2) fail(`${where}: the thumbnail shows for ${blurred} frames`);
             await seek(b, 0);
             await near(b, sharp, await b.shot(), 0, 0, `${where}: after the return`);
