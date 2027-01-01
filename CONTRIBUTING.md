@@ -16,7 +16,7 @@ Please give:
 You need Node 22 or newer. There is nothing to install.
 
 ```bash
-npm test               # the kernel, the painter, the rhythm, the build, the documentation: under a minute
+npm test               # the kernel, the painter, the rhythm, the build, the documentation: some two minutes
 npm run build          # after a change in src: writes dist and src/style.js
 npm run numbers        # after a build: the sizes in the README, docs/internals.md and docs/ui.md
 npm run serve          # http://localhost:8080/examples/
@@ -41,7 +41,7 @@ npm run test:firefox
 npm run test:webkit
 ```
 
-They start browsers without a window, in disposable profiles, and take a few minutes.
+They start browsers without a window, in disposable profiles. The engine takes some minutes, Wingbeat UI about a quarter of an hour.
 
 - Chrome and Firefox are taken from their usual places; `CHROME=/path` and `FIREFOX=/path` point elsewhere.
 - WebKit comes from Playwright: `npm install -g playwright && npx playwright install webkit`, or `PLAYWRIGHT=/path/to/playwright`.
