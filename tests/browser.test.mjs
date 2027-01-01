@@ -371,7 +371,7 @@ const TESTS = {
             ['non-scaling-stroke', dark(`<path d="M0 200h400" stroke="#0a5" vector-effect="non-scaling-stroke"/>${FLOAT}`), true],
             ['the background does not cover the whole picture', dark(FLOAT).replace('height="320"', 'height="250"'), true],
             ['give the SVG an aspect-ratio', dark(FLOAT).replace('width:600px', 'width:800px').replace('data-motion', 'data-motion preserveAspectRatio="xMinYMin"').replace(/ y="-9" width="420"/, ' y="-9" width="409"'), true],
-            ['data-density works only', dark(`<g data-move="spin"><rect data-density=".2" x="180" y="130" width="40" height="40" fill="#0a5"/></g>${FLOAT}`), true],
+            ['data-density needs data-move', dark(`<g data-move="spin"><rect data-density=".2" x="180" y="130" width="40" height="40" fill="#0a5"/></g>${FLOAT}`), true],
             ['display: none on a group', dark(`<g style="display:none"><rect data-move="spin" x="180" y="130" width="40" height="40" fill="#0a5"/></g>${FLOAT}`), true],
             ['put them on the parent', dark(FLOAT).replace('style="', 'style="border:5px solid #0a5;box-sizing:border-box;'), true],
         ];
@@ -460,7 +460,7 @@ const TESTS = {
         quiet(b); // the menu has its own position: relative, so the picture does not disturb it and there is nothing to warn about
         await start(b, `<div style="position:relative;padding-top:20px"><div style="height:300px;overflow:hidden">${scene.replace(' data-move="mesh"', '').replace('</svg>', `${FLOAT}</svg>`)}${badge.replace('bottom', 'top')}</div></div>`); await load(b); await staged(b); await seek(b, 0);
         await expect(b, 'picture clipped by a frame', [300, 310, NIGHT], [300, 330, WHITE]);
-        if (!b.logs.some(l => l.includes('position: absolute element positioned from a further'))) fail('a shifted badge without a warning');
+        if (!b.logs.some(l => l.includes('a position: absolute element beside the picture'))) fail('a shifted badge without a warning');
     },
     async 'the page moves the layer itself while the scene is being built: afterwards it lies on the picture'(b) {
         const scene = dark('').replace('<rect ', '<rect data-move="mesh" '); // mesh: a canvas over the whole picture
