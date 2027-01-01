@@ -248,18 +248,19 @@ export async function createPixels(data) {
     }
 
     /**
-     * The opacity of a window in a row of one tile; returns the smallest and the largest. A separate function, because in a loop over the whole
+     * The opacity of a window in a row of one tile; returns the smallest, the largest and how many are neither nothing nor whole. A separate function, because in a loop over the whole
      * window the browser takes long to speed it up.
      */
     function sift(art, at, wide, from, to, soft, out, k) {
-        let [low, high] = [255, 0];
+        let [low, high, half] = [255, 0, 0];
         for (let u = from; u < to; u += 1, k += 1) {
             const a = u >= 0 && u < wide ? soft[art[at + u * 4]] : 0;
             out[k] = a;
             if (a < low) low = a;
             if (a > high) high = a;
+            if (a && a < 255) half += 1;
         }
-        return low | high << 8;
+        return low | high << 8 | half << 16;
     }
     const none = []; // the windows of whatever has none
     /**
@@ -272,19 +273,20 @@ export async function createPixels(data) {
         const art = o.sw && data.sheet.getImageData(o.sx, o.sy, o.sw, o.sh).data;
         const [left, top_] = [round(o.x * view[0] + view[4]), round(o.y * view[3] + view[5])];
         const [state, one, plain, soft] = [new Uint32Array(tiles), new Uint8Array(TW * TH), new Map([[0, 0], [255, 1]]), Uint8Array.from({ length: 256 }, (_, a) => round(o.alpha * a))];
-        let faint = 0; // a whole tile is translucent, so not just the smooth edge of something sharp
+        let faint = 0; // a whole tile is translucent, or a fifth of it, so not just the smooth edge of something sharp
         for (let i = 0; i < tiles; i += 1) {
             const [x0, y0] = [i % cols * TW, floor(i / cols) * TH];
             // Entirely outside the drawing of the window.
             if (art && (x0 + TW <= left || y0 + TH <= top_ || x0 >= left + o.sw || y0 >= top_ + o.sh)) continue;
-            let [low, high] = art ? [255, 0] : [soft[255], soft[255]];
+            let [low, high, half] = art ? [255, 0, 0] : [soft[255], soft[255], 0];
             if (art) for (let y = y0; y < min(H, y0 + TH); y += 1) {
                 const v = y - top_;
                 const line = sift(art, v * o.sw * 4 + 3, v >= 0 && v < o.sh ? o.sw : 0, x0 - left, min(W, x0 + TW) - left, soft, one, (y - y0) * TW);
                 low = min(low, line & 255);
-                high = max(high, line >> 8);
+                high = max(high, line >> 8 & 255);
+                half += line >> 16;
             }
-            if (low && high < 255) faint = 1;
+            if (low && high < 255 || half > 200) faint = 1;
             if (low < high || !plain.has(low)) { // tiles with a single opacity share the same pattern
                 state[i] = alloc(TW * TH);
                 if (low === high) { one.fill(low); plain.set(low, state[i]); }

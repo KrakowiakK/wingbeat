@@ -2671,11 +2671,14 @@ const TESTS = {
         for (const [name, pieces, panes, want] of [
             ['between two in a translucent group', [block(RED), glass(), block(GREEN)], [half]],
             ['in a soft mask', [block(RED), glass(), block(GREEN)], [soft]],
+            ['in a soft mask that is narrower than a tile', [block(RED), glass(), block(GREEN)], [{ x: 50, y: 0, w: 20, h: 64, fill: [255, 255, 255, 128] }]],
+            ['in a thin window of a translucent group', [block(RED), glass(), block(GREEN)], [{ x: 50, y: 0, w: 30, h: 64, alpha: .5, fill: WHITE }]],
             ['over another lens', [glass(), glass(), block(GREEN)], [half]],
             ['deeper, in a sharp window', [block(RED), glass(1), block(GREEN)], [half, { ...sharp, up: 0 }]],
             ['the first in the group', [glass(), block(GREEN)], [half], dark],
             ['first in the group, and something under the group', [block(RED, -1), glass(), block(GREEN)], [half], 0x008080],
             ['in a sharp window', [block(RED), glass(), block(GREEN)], [sharp], full],
+            ['in a round window with a smooth edge', [block(RED), glass(), block(GREEN)], [{ x: 34, y: 0, w: 60, h: 60, fill: (x, y) => [255, 255, 255, 255 * Math.max(0, Math.min(1, 30 - Math.hypot(x - 29.5, y - 29.5)))] }], full],
             ['above the group', [block(RED), block(GREEN), glass(-1)], [half], dark],
             ['in another group', [block(RED), glass(1), block(GREEN, 1)], [half, half], 0x008040],
             // Its parts show through one another, as they always have ("What not to combine" in the guide), but the picture still moves.
