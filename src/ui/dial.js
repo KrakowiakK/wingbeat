@@ -88,9 +88,16 @@ export default (box, options, { signal, once, engine, calm }) => {
         const [, , , now_, text_, grip] = own.firstElementChild.children;
         [now, text] = [now_, text_];
         wide = width();
+        // The number and its unit stand in the middle together. A long one moves the number to the left, and when both are wider than the ring, they get
+        // smaller: small is how much.
+        const long = unit ? width(unit) : 0;
+        const aside = unit ? wide / 4 + Math.max(0, long - 20) / 2 : 0;
+        const far = write(high).length * wide / 2;
+        const small = Math.min(1, 66 / Math.max(far + aside, far + 2 + long - aside));
         // From digit to digit in whole pixels of the screen, so that they are sharp where they stop: across, half a digit, and down a wheel, where the
         // next one is just out of sight, also in a tall typeface.
-        const [half, down] = [wide / 2, 58].map(v => Math.round(v * size * devicePixelRatio) / size / devicePixelRatio);
+        const dots = size * small * devicePixelRatio;
+        const [half, down] = [wide / 2, 58].map(v => Math.round(v * dots) / dots);
 
         /** What moves, for the engine, or plainly at a part of the scale. */
         art = (at) => {
@@ -105,13 +112,13 @@ export default (box, options, { signal, once, engine, calm }) => {
             const skip = 100 * spare / (by + 2 * spare);
             return (live ? `<defs><path id="${id}-brush" stroke-width="44" d="${arc(92, 1, spare)}"/>
 <linearGradient id="${id}-fade" x2="0" y2="1"><stop/><stop offset=".2" stop-color="#fff"/><stop offset=".84" stop-color="#fff"/><stop offset="1"/></linearGradient>
-<mask id="${id}-soft" maskUnits="userSpaceOnUse" x="50" y="88" width="140" height="62"><path fill="url(#${id}-fade)" d="M50 88H190V150H50z"/></mask></defs>` : '')
+<mask id="${id}-soft" maskUnits="userSpaceOnUse" x="${120 - 70 / small}" y="88" width="${140 / small}" height="62"><path fill="url(#${id}-fade)" d="M${120 - 70 / small} 88h${140 / small}v62H${120 - 70 / small}z"/></mask></defs>` : '')
                 // The round start of the ring is a dot of its own: data-draw would cut it out of a closed ring like stairs.
                 + led('value', '0 alpha:0; 1; 100', at === 0 ? '' : `<path class="wing-ring wing-root" stroke="url(#${id})" d="${arc(80, 1e-4)}"/>`)
                 // One pen draws the ring and the scale, so they are one bitmap.
                 + `<g ${live ? `data-move="keys" data-lead="value" data-draw="#${id}-brush" data-keys="0 draw:${skip}; 100 draw:${100 - skip}"` : ''}><g class="wing-ticks wing-done">${scale(at)}</g><path class="wing-ring" stroke="url(#${id})" d="${arc(80, at)}"/></g>`
                 + led('value', `0 turn:${from}; 100 turn:${from + by}`, '<path class="wing-hand" d="M119 8h2V27.2a3 3 0 0 1 2 2.8V50a3 3 0 0 1-6 0V30a3 3 0 0 1 2-2.8z"/>', `rotate(${from + by * at} 120 120)`)
-                + (rolls ? `<g ${live ? `mask="url(#${id}-soft)"` : ''}><g transform="translate(${120 - (unit && wide / 4)} 0)">${led('tens', `0; 10 x:${half}; 90 x:${half}; 100 x:${2 * half}`,
+                + (rolls ? `<g ${live ? `mask="url(#${id}-soft)"` : ''} transform="translate(${120 - 120 * small} ${120 - 120 * small}) scale(${small})"><g transform="translate(${120 - aside} 0)">${led('tens', `0; 10 x:${half}; 90 x:${half}; 100 x:${2 * half}`,
                     led('ones loop', `0; 100 y:${-10 * down}`, wheel(0, value % 10, 0))
                     + led('tens', `0; 100 y:${-10 * down}`, wheel(-2 * half, tens, 1))
                     + led('tens', `0; 90; 100 y:${-down}`, sign(-4 * half, +live, live || tens > 9 ? signs[1] : ''))
@@ -122,11 +129,14 @@ export default (box, options, { signal, once, engine, calm }) => {
         still();
         if (close) wake();
     }
-    /** Of one digit. */
-    function width() {
-        text.textContent = 0;
+    /** Of one digit, or of the unit. */
+    function width(words = 0) {
+        text.textContent = words;
         text.style.fontSize = '';
-        return text.getComputedTextLength() || 34;
+        text.classList.toggle('wing-unit', !!words);
+        const px = text.getComputedTextLength();
+        text.classList.remove('wing-unit');
+        return px || 34;
     }
     /** The number, for the eye and for the ear. */
     function tell(soft) {

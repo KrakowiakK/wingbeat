@@ -636,6 +636,18 @@ tests({
         await t.click([x + 84, y]); // 90 degrees on a scale from -135 to 135
         if (Math.abs(await value(t) - 83) > 1) t.fail(`a press on the right gives ${await value(t)}`);
     },
+    async 'a unit of any length stands whole beside the number, inside the ring, in the scene too'(t) {
+        for (const unit of ['km/h', 'rpm', 'minutes']) for (const number of [7, 100]) {
+            const html = dial(number, { attrs: `data-unit="${unit}"` });
+            await t.open(html, { engine: false }); await t.sleep(300); t.logs();
+            const far = await t.run("(()=>{const r=document.querySelector('[data-ui]').getBoundingClientRect(),of=el=>el.getBoundingClientRect(),all=[...document.querySelectorAll('.wing-now text')].filter(el=>el.textContent).map(of);return Math.max(...all.flatMap(({left,right,top,bottom})=>[left,right].map(x=>Math.hypot(x-r.left-r.width/2,(top+bottom)/2-r.top-r.height/2)*240/r.width)))})()");
+            if (far > 72.5) t.fail(`${number} ${unit}: it reaches ${far} from the middle, and the ring begins at 72.5`);
+            const plain = await t.shot('', { of: box, spare: 0 });
+            await open(t, html);
+            const scene = await t.shot(`dial-${number}-${unit.replace('/', '')}`, { of: box, spare: 0 });
+            if (apart(plain, scene) > 80) t.fail(`${number} ${unit}: the scene is ${apart(plain, scene)} levels apart from the plain drawing`);
+        }
+    },
 }, { width: 500, height: 420 });
 
 /** Goes on turning with the button down. */
