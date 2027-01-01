@@ -114,7 +114,7 @@ export function report(dir) {
         const text = readFileSync(process.env.MOTION ? join(process.env.MOTION, `${name}.js`) : new URL(`../src/${name}.js`, import.meta.url), 'utf8');
         const { code, functions } = scan(text);
         const starts = [0]; for (let i = 0; i < text.length; i += 1) if (text[i] === '\n') starts.push(i + 1);
-        for (const [i, from] of starts.entries()) if (/^export const (KERNEL|LOOSE) =/.test(text.slice(from, from + 30))) code.fill(0, from, starts[i + 1]);
+        for (const [i, from] of starts.entries()) if (/^export const KERNEL =/.test(text.slice(from, from + 30))) code.fill(0, from, starts[i + 1]);
         const measure = (list) => {
             const { done, functions: known } = paint(text, list);
             const lines = { all: 0, whole: 0, some: 0 };

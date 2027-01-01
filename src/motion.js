@@ -2637,7 +2637,7 @@ export const addMove = (name, make) => { custom[name] = make; };
  * An effect from another file, for data-move="name". The painter imports the file only when a picture uses the effect, usually in a worker, so it may
  * import nothing itself.
  *   file: its whole address, new URL('./lens-paint.js', import.meta.url).href; it goes through the import map of the page. The file exports
- *       createEffects(the) => { name(piece, node, stage) => [blocks] } and, when it has a kernel, KERNEL, LOOSE and ROOM, see docs/internals.md.
+ *       createEffects(the) => { name(piece, node, stage) => [blocks] } and, when it has a kernel, KERNEL and ROOM, see docs/internals.md.
  *   knows: its attributes, written as in KNOWS;
  *   read(el, piece): what else goes to the painter with the piece (plain data): attributes that are not numbers, and spare: how far beyond the
  *       element it paints or reads, in units of the picture. An error thrown here is a hint for the author.

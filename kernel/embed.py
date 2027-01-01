@@ -1,11 +1,12 @@
-"""Pastes a compiled kernel into a JS module and records where the instructions with a faster, "relaxed" counterpart lie.
+"""Pastes a compiled kernel into a JS module and checks that the instructions with a faster, "relaxed" counterpart can be found in it.
 
 WebAssembly guarantees the same result on every processor, so on Intel and AMD the browser adds corrections to some
 instructions for edge cases that the kernel never triggers: a rounding multiplication then takes six instructions
 instead of one.
 Relaxed SIMD (Chrome 114+, Firefox 146+) has counterparts without the corrections, and of the same length in the file.
 So instead of a separate kernel it is enough to swap two bytes at a time when the browser knows them; the others get
-the original.
+the original. pixels.js looks for them as three bytes in a row. Somewhere a number or a constant could hold the same
+three, so here the kernel is read instruction by instruction, and one in which that happens is refused.
 
 python3 embed.py kernel.wasm pixels.js 8192
 python3 embed.py kernel.wasm ui/lens-paint.js 2048 addon    a kernel without a fixed place; 2048: its stack
@@ -94,6 +95,11 @@ def spots(w, limit):
     return found
 
 
+def alike(w):
+    """Where a plain search finds them, as kernel() in pixels.js does."""
+    return [i + 1 for i in range(len(w) - 2) if w[i] == 0xFD and w[i + 1] in SWAP and w[i + 2] == 1]
+
+
 def room(w, stack):
     """How much memory the constants and the stack of a relocatable kernel take. wasm-ld says it in its first section, dylink.0."""
     size, i = leb(w, 9)
@@ -119,9 +125,9 @@ def quote(w):
 if __name__ == '__main__':
     wasm = open(sys.argv[1], 'rb').read()
     where = spots(wasm, int(sys.argv[3]))
+    assert where == alike(wasm), 'a number or a constant looks like an instruction to swap: write it in another way in kernel.c'
     text = open(sys.argv[2], encoding='utf-8', newline='').read()
-    steps = ','.join(str(b - a) for a, b in zip([0] + where, where))
-    values = [("KERNEL = '[^']*'", "KERNEL = '%s'" % quote(wasm)), (r'LOOSE = \[[^\]]*\]', 'LOOSE = [%s]' % steps)]
+    values = [("KERNEL = '[^']*'", "KERNEL = '%s'" % quote(wasm))]
     if len(sys.argv) > 4:
         values.append((r'ROOM = \d+', 'ROOM = %d' % room(wasm, int(sys.argv[3]))))
     for name, value in values:
