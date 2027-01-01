@@ -324,4 +324,17 @@ tests({
         const late = await t.run(`400*${drawn}-50*song.currentTime`);
         if (Math.abs(late) > 3) t.fail(`the sound goes on, and the handle is ${late} px beside it`);
     },
+    async 'held by a finger, and a mouse presses too: the first one keeps it until it goes'(t) {
+        await t.open(`${SOUND}${wave('data-for="#song"', 'value="0"')}`, { css: CSS });
+        await t.until('the length of the sound', "document.querySelector('input').max==='20'");
+        const hand = (type, id, x) => `document.querySelector('input').dispatchEvent(new PointerEvent('pointer${type}',{pointerId:${id},isPrimary:true,bubbles:true,buttons:1,clientX:${24 + 6 + x},clientY:50}))`;
+        await t.run(`(${hand('down', 7, 100)},${hand('move', 7, 300)},${hand('down', 8, 50)},${hand('cancel', 8, 50)},1)`);
+        await t.run("(document.querySelector('input').value=15,document.querySelector('input').dispatchEvent(new Event('input')),1)");
+        await t.sleep(400);
+        const seen = await t.run(`[${value},Math.round(20*${drawn})]`);
+        if (`${seen}` !== '15,15') t.fail(`the finger holds it at 15: ${seen}`);
+        await t.run(`(${hand('up', 7, 300)},1)`);
+        await t.sleep(400);
+        if (await t.run(drawn) !== 0) t.fail('the finger has gone, and it does not go back to the sound');
+    },
 });

@@ -202,7 +202,8 @@ export default (box, options, { signal, calm, find, warn }) => {
         draw(within(there));
     };
 
-    on(input, 'pointerdown', (e) => { if (e.isPrimary && !e.button) take(e); });
+    // A finger and a mouse are both primary, and the first one keeps it.
+    on(input, 'pointerdown', (e) => { if (e.isPrimary && !e.button && (held === null || held === e.pointerId)) take(e); });
     on(window, 'pointermove', (e) => {
         if (held === null && e.target === input && e.isPrimary && e.buttons & 1) take(e); // made in the middle of a drag, because a patch has thrown our node out
         if (e.pointerId === held) { reach(e); pull(false); }
