@@ -1127,6 +1127,27 @@ const TESTS = {
         for (const s of [plain, again]) s.tell('play', { name: 'a' });
         for (const frames of [24, 30, 60]) { run(frames); if (frames > 24) again.renew(); await again.build(make()); run(1); for (const [name, color] of [['orbiting', red], ['cascade', green]]) { const [a, b] = [plain, again].map(s => spot(s.px, 700, color).x); if (Math.abs(a - b) > 1) fail(`${name} at ${b} instead of ${a}`); } }
     },
+    async 'a signal called back on the way loses its speed softly before it goes back, and so does one called again'() {
+        for (const hz of [60, 120]) {
+            clean();
+            const n = node('cue', { cue: 'go', every: .5, delay: .1, keys: keys([0], [1, { x: 300 }]) });
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [n]));
+            const at = () => n.at;
+            const film = (frames) => { const all = [at()]; for (let i = 0; i < frames; i += 1) { run(1, 1000 / hz); all.push(at()); } return all.slice(1).map((x, i) => x - all[i]); };
+            const even = (what, steps) => { const most = 1 / .5 / hz; const jump = Math.max(...steps.slice(1).map((v, i) => Math.abs(v - steps[i]))); if (jump > most * (hz === 60 ? .6 : .3)) fail(`${hz} Hz, ${what}: from one frame to the next the step changes by ${(100 * jump / most).toFixed(0)}%: ${steps.map(v => (300 * v).toFixed(1))}`); };
+            run(30, 1000 / hz);
+            s.tell('play', { name: 'go' }); run(Math.round(.3 * hz), 1000 / hz);
+            const before = film(2);
+            s.tell('play', { name: 'go', back: true });
+            const back = film(.1 * hz);
+            even('called back', [...before, ...back]);
+            if (back.at(-1) > -.9 / .5 / hz) fail(`${hz} Hz: after .1 s it still does not go back in full speed: ${back}`);
+            s.tell('play', { name: 'go' });
+            even('called again', [back.at(-1), ...film(.1 * hz)]);
+            run(hz, 1000 / hz); if (at() !== 1) fail(`at ${at()} at the end`);
+            s.tell('play', { name: 'go', back: true }); run(2 * hz, 1000 / hz); if (at() !== 0) fail(`at ${at()} after the way back`);
+        }
+    },
     async 'reversing a signal with time does not shift the group in time'() {
         for (const wait of [70, 25]) { // after the motion ends and halfway through
             const s = await show(scene(700, 60, NIGHT, [{ x: 20, y: 20, w: 20, h: 20, fill: RED, node: 1 }], [node('cue', { cue: 'a', every: 1, keys: keys([0], [1, { time: 1.5 }]) }), node('keys', { every: 20, parent: 0, keys: keys([0], [1, { x: 600 }]) })]));
@@ -1512,7 +1533,7 @@ const TESTS = {
             const [s, now] = await make();
             let [low, high, last] = [0, 0, .3];
             for (let i = 0; i < 8; i += 1) {
-                const [to, time] = [real(-1, 2), rnd() < .4 ? last : 10 ** real(-1.6, .5)];
+                const [to, time] = [real(-1, 2), rnd() < .4 ? last : 10 ** real(-1.3, .5)]; // below .05 s it is a hand, see the next test
                 // The speed over a tenth of a millisecond, just before and just after: with the same time it is the same.
                 const speeds = [0, 1].map((after) => { if (after) lead(s, to, time); const from = now(); run(1, .1); return (now() - from) * 1e4; });
                 [low, high] = [Math.min(low, to), Math.max(high, to)];
@@ -1531,6 +1552,52 @@ const TESTS = {
         const ways = [];
         for (const hz of [60, 240]) { clean(); const [s, now] = await make(); lead(s, 1, .3); run(hz / 10, 1000 / hz); lead(s, 0, .8); ways.push(Array.from({ length: 12 }, () => { run(hz / 20, 1000 / hz); return now(); })); }
         if (ways[0].some((x, i) => Math.abs(x - ways[1][i]) > .02)) fail(`it depends on the frame rate: ${ways.map(way => way.map(x => x.toFixed(3))).join(' and ')}`);
+    },
+    async 'a number under a hand goes as evenly as the hand, whatever the beat of the events, not 8 ms behind it, and stops where it stops'() {
+        const make = async () => { clean(); const n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }); const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 370, y: 20, w: 9, h: 9, fill: WHITE, node: 1 }], [n, node('spin')], { leads: { n: 0 } })); run(40, 1000 / 120); return [s, () => n.led.at]; };
+        /** hand(t): where it is t ms after it took hold. Gives the place in every tick for 1.2 s. rate: events a second, first: when the first comes. */
+        const film = async ({ hz, rate, first = 2, hand, until = 1200, after }) => {
+            const [s, at] = await make();
+            const from = clock;
+            let e = from + first;
+            return Array.from({ length: 1.2 * hz }, (_, k) => {
+                const tick = from + (k + 1) * 1000 / hz;
+                for (; e < Math.min(tick, from + until); e += 1000 / rate) { clock = e; s.tell('lead', { to: { n: hand(e - from) }, time: .03 }); }
+                if (after && tick > from + until) { clock = Math.max(clock, from + until); after(s); after = null; }
+                run(1, tick - clock);
+                return at();
+            });
+        };
+        const soft = u => (u <= 0 ? 0 : u >= 1 ? 1 : u ** 3 * (10 - 15 * u + 6 * u * u));
+        for (const hz of [60, 120]) for (const rate of [60, 90, 125, 1000]) for (const first of [1, 5]) {
+            const what = `${hz} Hz, ${rate} events a second`;
+            const shown = await film({ hz, rate, first, hand: t => soft((t - 100) / 800) });
+            // The hand itself, seen with a constant delay: what the number differs from it is what trembles.
+            const off = late => Math.sqrt(shown.reduce((sum, x, k) => sum + (x - soft(((k + 1) * 1000 / hz - late - 100) / 800)) ** 2, 0) / shown.length);
+            const late = Array.from({ length: 80 }, (_, i) => i / 4).reduce((best, one) => (off(one) < off(best) ? one : best));
+            if (off(late) > .0011) fail(`${what}: ${(300 * off(late)).toFixed(2)} px beside the even way on 300 px: ${shown.slice(1).map((x, i) => (1000 * (x - shown[i])).toFixed(0))}`);
+            if (late > 8) fail(`${what}: ${late} ms behind the hand`);
+            if (Math.max(...shown) > 1.003 || shown.at(-1) !== 1) fail(`${what}: at ${Math.max(...shown)} at most, and ${shown.at(-1)} at the end`);
+        }
+        // Let go in full motion, also a little before or beyond the place where it has to stay: it brakes, and comes back by no more than it has to.
+        for (const hz of [60, 120]) for (const off of [-.005, -.001, 0, .003]) for (const time of [.2, .3]) {
+            const end = soft(.5) + off;
+            const shown = await film({ hz, rate: 125, hand: t => soft((t - 100) / 800), until: 500, after: s => s.tell('lead', { to: { n: end }, time }) });
+            const beyond = Math.max(...shown) - end;
+            if (beyond > .004) fail(`${hz} Hz, let go in motion, ${time} s: ${beyond} beyond its place: ${shown.slice(.38 * hz, .6 * hz).map(x => x.toFixed(4))}`);
+            if (Math.abs(shown.at(-1) - end) > 1e-3) fail(`stops at ${shown.at(-1)} instead of ${end}`);
+        }
+    },
+    async 'the first motion of a page begins as softly as the others, also on a fast screen that the painter does not know yet'() {
+        for (const hz of [60, 120, 144]) {
+            clean();
+            const n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) });
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [n], { leads: { n: 0 } }));
+            const way = (to) => { s.tell('lead', { to: { n: to }, time: .6 }); const from = n.led.at; const all = [from, ...Array.from({ length: hz }, () => { run(1, 1000 / hz); return n.led.at; })]; return all.slice(1, 6).map((x, i) => Math.abs(x - all[i])); };
+            run(3, 1000 / hz);
+            const [first, second] = [way(1), way(0)];
+            for (const [what, steps] of [['first', first], ['second', second]]) if (steps[0] > steps[1] || steps[1] > steps[2]) fail(`${hz} Hz: the ${what} motion begins with ${steps.map(v => (300 * v).toFixed(1))} px`);
+        }
     },
     async 'a number in a scene stopped by seek: at its end at once, whole also outside the visible part, and it does not go on afterwards'() {
         for (const pixels of [undefined, null]) {

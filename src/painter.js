@@ -274,7 +274,10 @@ function advance(n, dt) {
     if (run) {
         run.wait -= dt;
         if (run.wait < 0) {
-            n.at = Math.max(0, Math.min(1, n.at + run.way * Math.min(dt, -run.wait) / n.every));
+            // Called back on the way, it first loses the speed it has: in .06 s from one direction to the other.
+            const was = run.pace;
+            run.pace = Math.max(-1, Math.min(1, was + run.way * dt / .03));
+            n.at = Math.max(0, Math.min(1, n.at + (was + run.pace) / 2 * Math.min(dt, -run.wait) / n.every));
             if (n.at === (run.way > 0 ? 1 : 0)) {
                 n.run = null;
                 if (n.keys && run.way > 0) n.banked = (n.banked || 0) + n.move(1).time;
@@ -296,24 +299,33 @@ function advance(n, dt) {
  * A number set by the page (data-lead) goes to its target like a spring that does not swing: q.time seconds to 99% of the way, 0 = at once. When the
  * target changes on the way, it goes on with the speed it has, so nothing jerks. It is counted from the formula and not step by step, so it is the
  * same motion at 20 and at 144 frames. lead() in motion.js lets no other times through than 0 and those from a thousandth of a second to an hour.
- * Asked on the way to be slower, it may have more speed than the slower spring can lose before the end. That is why there are two rates, the solution
- * of x'' + (w + brake)·x' + w·brake·x = 0: the way is covered at the rate w of the new time, and the speed is still lost at the rate it was gained
- * with. Then the speed never exceeds brake times the distance to the furthest target there has been, so the number cannot pass it. From the first
- * frame in which w alone is enough, both rates are the same again.
+ * Asked on the way to be slower, or to stop sooner, it may have more speed than the spring can lose before the end. That is why there are two rates,
+ * the solution of x'' + (w + brake)·x' + w·brake·x = 0: the way is covered at the rate w of the new time, and the speed is lost at the rate it was
+ * gained with, or at the one with which it just stops at a target that lies ahead. Then the speed never exceeds brake times the distance to the
+ * furthest target there has been, so the number cannot pass it, nor one that it is heading for. From the first frame in which w alone is enough, both
+ * rates are the same again.
+ * A hand (a time below .05 s) sets a new target every few ms, in a beat that is not the one of the screen. So there the target does not stand between
+ * two events, but moves on with the speed of the hand: to where the hand was 7 ms ago, and no more than 10 ms beyond the last event, which is
+ * enough for 60 events a second on a screen of 120 Hz. All in all the number is 7 ms behind the hand and goes as evenly as it does. aim: that
+ * place; hand: the speed; age: seconds since the last event; gap: between the last two.
  */
 const spring = (q, dt) => {
-    const { far, speed } = q; // far: how much is left, kept beside the place, because in a huge number the last steps would be lost in rounding
     const w = 6.6 / q.time;
-    if (!(Math.abs(far) + Math.abs(speed / w) > 1e-4)) { land(q); return; }
+    const more = q.time < .05 && q.age < 2 * q.gap ? q.hand * Math.max(-q.gap, Math.min(q.gap, .01, q.age - .007)) : 0;
+    const drift = (q.to + more - q.aim) / dt;
+    const { far } = q; // how much is left, kept beside the place, because in a huge number the last steps would be lost in rounding
+    const speed = q.speed - drift; // as the target sees it
+    if (!(Math.abs(far) + Math.abs(speed / w) + Math.abs(more) > 1e-4)) { land(q); return; }
     const lean = speed + w * far; // of the same sign as the speed: away from the target, or so fast that it would run past it
-    const brake = lean * speed > 0 ? Math.max(w, q.brake) : w;
-    const more = (w - brake) * dt;
+    const brake = lean * speed > 0 ? Math.max(w, q.brake, far && -speed / far) : w;
+    const less = (w - brake) * dt;
     const fade = Math.exp(-w * dt);
-    const left = (far + lean * dt * (Math.expm1(more) / more || 1)) * fade; // 0 / 0: one rate
-    Object.assign(q, { at: q.to + left, far: left, speed: lean * fade * Math.exp(more) - w * left, brake });
+    const left = (far + lean * dt * (Math.expm1(less) / less || 1)) * fade; // 0 / 0: one rate
+    q.aim = q.to + more;
+    Object.assign(q, { at: q.aim + left, far: left, speed: drift + lean * fade * Math.exp(less) - w * left, brake });
 };
 /** Straight to the target, to rest there. */
-const land = q => Object.assign(q, { at: q.to, far: 0, speed: 0, time: 0 });
+const land = q => Object.assign(q, { at: q.to, aim: q.to, far: 0, speed: 0, time: 0, brake: 0, age: Infinity });
 /** The gaze and the scrolling chase their target; over the last fraction of the way, which cannot be seen anyway, they stop. */
 const chase = (from, to, k) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * k);
 
@@ -327,7 +339,7 @@ function paint(scene, dt = 0, exact = false, half = false) {
     look.still = look.x === look.tx && look.y === look.ty && scene.scroll === scene.scrolled ? Infinity : 0;
     const step = dt && Math.max(dt, scene.head); // of what a command has started, see hurry
     scene.head = 0;
-    for (const q of scene.heard) spring(q, step);
+    if (step) for (const q of scene.heard) { q.age += dt; spring(q, step); }
     for (const n of nodes) {
         const { led } = n;
         const up = nodes[n.parent];
@@ -637,11 +649,13 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     let seen = 0; // the tick of the last picture
     let drawn = 0;
     let spent = 0; // the average time of painting one frame, in ms
+    let long = 0; // the same of the last few, see strike
     let heavy = false;
     let brisk = 0; // until when a motion counts as short, see hurry
     let fine = true; // before we leave the full level, the extra density of 2.5 can be given up once: the page will send the scenes at 2, see density in motion.js
     // The rhythm of the screen: the median of the gaps between ticks. A single tick is sometimes early or late and says nothing about the screen.
     let beat = 1000 / 60;
+    let hop = 1000 / 120; // the first step of a motion: a gap between ticks, and until that is known one of a fast screen, because half a step is soft and a double one is not
     let tick = 0;
     const gaps = [];
     let cap = 0; // the browser limits the frames: it gives one every this many ms
@@ -677,25 +691,28 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     /** Every how many ticks of the screen to paint. Counted in ticks, not milliseconds: 75 Hz means 75 frames, 120 Hz with a heavy scene an even 60. */
     function every(now) {
         if (tick && gaps.push(now - tick) === 15) {
-            beat = Math.max(1, gaps.sort((a, b) => a - b)[7]);
+            beat = hop = Math.max(1, gaps.sort((a, b) => a - b)[7]);
             gaps.length = 0;
             if (beat < SPARSE) cap = 0; // the limit is over
             else if (!cap && level >= 0 && now - pace.born > 2000) doubt();
         }
         tick = now;
         // On a fast screen a scene that goes on for ever saves the battery. What answers a person is over before that counts, and there only what would
-        // not fit between two ticks goes at half the speed. Two thresholds, so that a borderline scene does not jump between rhythms.
-        heavy = spent > (heavy ? .72 : 1) * (now < brisk ? .6 * beat : 2.5);
-        const wanted = level >= 0 ? STEPS[level] : heavy ? 60 : 1000;
+        // not fit between two ticks goes at half the speed. Without a card the browser needs the rest of the tick itself. Two thresholds, so that a
+        // borderline scene does not jump between rhythms.
+        const asked = now < brisk;
+        heavy = spent > (heavy ? .72 : 1) * (asked && level < 0 ? .6 * beat : 2.5);
+        const wanted = level >= +asked ? STEPS[level] : heavy ? 60 : 1000;
         return Math.max(1, Math.floor(1000 / wanted / beat + .1));
     }
     /**
      * The page beats time, because Safari does not, see conduct() in motion.js. We follow as long as it is even: a page that is held up, or that gets
-     * only 30 frames to save the battery, would slow us down.
+     * only 30 frames to save the battery, would slow us down. And only with pictures that take less than half of a beat: after a longer one the next beat
+     * is waiting already, and Safari, which shows a picture only when a worker has nothing to do, would hardly show any.
      */
     function strike() {
         const now = performance.now();
-        if (now - struck < 500) even = now - struck < SPARSE; // the first beat after a rest counts as the last ones did
+        if (now - struck < 500) even = now - struck < SPARSE && long < (even ? .5 : .4) * beat; // the first beat after a rest counts as the last ones did
         struck = now;
         if (even && raf) { cancel(raf); frame(now, true); }
     }
@@ -726,6 +743,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         }
         const took = performance.now() - began;
         if (painted) { drawn += 1; spent += Math.min(took - spent, 4) * .1; } // one frame that the computer has held up says nothing about the scene
+        long += (took - long) * .3;
         pace.busy += took;
         if (late) { pace.frames -= 1; pace.late = true; }
         // For a while nothing will change anywhere: we sleep instead of waking the CPU and the browser at every tick.
@@ -771,7 +789,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
      * A command sets something in motion. Just woken, we may get the next frame so soon that it would show nothing yet: it takes a whole step, as in a
      * painter that was awake.
      */
-    const hurry = (s) => { brisk = performance.now() + 1000; if (!tick) s.head = beat / 1000; };
+    const hurry = (s) => { brisk = performance.now() + 1000; if (!tick) s.head = hop / 1000; };
     const number = (s, name) => s.leads.get(name) || s.leads.set(name, { to: 0 }).get(name);
     /**
      * New targets of the numbers; without a time (the scene is built again) a number on its way goes on. At once, and before the next frame, because a
@@ -782,8 +800,11 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         for (const name in to) {
             const q = number(s, name);
             if (!(q.time > .1)) hurry(s); // from rest, or under a finger; what the page leads for minutes is neither
-            q.far = q.at - (q.to = to[name]);
-            q.time = time ?? q.time;
+            const age = (last - performance.now()) / 1000; // its frames are counted from the last one
+            const gap = q.age - age;
+            const hand = gap > .003 && gap < .04 ? (to[name] - q.to) / gap : 0; // events after a pause say nothing about the speed, and so near each other they need no help
+            Object.assign(q, { to: to[name], time: time ?? q.time, age, gap, hand });
+            if (!(q.time < .05)) q.far = q.at - (q.aim = q.to);
             if (!(q.time && awake(s) && s.heard?.has(q))) land(q);
         }
     };
@@ -1006,9 +1027,10 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                 const time = n.move?.(n.at).time || 0;
                 if (n.run?.way > 0) n.banked += time;
                 if (n.run?.way > 0 && !back && n.keys) { const { turn } = n.move(0); n.was = { ...n.pose, turn: turn + ((n.pose.turn - turn) % 360 + 540) % 360 - 180, left: 1 }; } // the shorter way round
-                if (back) { n.run = { way: -1, wait: 0 }; continue; }
-                if (n.run?.way === -1) n.banked -= time; else n.at = 0;
-                n.run = { way: 1, wait: n.delay };
+                if (back) { n.run = { way: -1, wait: 0, pace: n.run?.pace ?? -1 }; continue; }
+                const turns = n.run?.way === -1 && n.at > 0;
+                if (turns) n.banked -= time; else n.at = 0;
+                n.run = turns ? { way: 1, wait: 0, pace: n.run.pace } : { way: 1, wait: n.delay, pace: 1 };
             }
             if (jump && s.data) draw(s, 0, true);
         },

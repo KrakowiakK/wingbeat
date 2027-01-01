@@ -77,9 +77,10 @@ for (const [slow, fps] of [[0, 60], [3, 30], [4, 20]]) {
  * A motion led by a number, after another one, from which the painter knows the screen, and a rest. Gives how many ticks each of its pictures stood on
  * the screen. time: how long the way is; up to .1 a finger leads it in every tick, for 2 s. cost(k): what the k-th picture takes, in ms.
  */
-async function follow({ hz, cost, time }) {
+async function follow({ hz, cost, time, level = -1 }) {
     let paints = [];
     const painter = await hire(() => { paints.push(clock); clock += cost(paints.length); }, {}, 1, 0, { ...spin, lead: 'n', by: 9e3 });
+    if (level >= 0) painter({ do: 'slow', to: level });
     const beat = 1000 / hz;
     const lead = (n, time) => painter({ do: 'lead', id: 1, to: { n }, time });
     const ticks = (from, to, work) => {
@@ -106,6 +107,10 @@ for (const hz of [60, 120, 144]) {
     const held = await follow({ hz, cost: k => (k === 12 ? 40 : .6), time: .6 });
     stood(`${hz} Hz, a light scene, one picture held up for 40 ms: every tick again at once`, held.filter(n => n > 1).length === 1, held);
 }
+for (const [cost, time] of [[1, 0], [1, .03], [1, .6]]) {
+    const got = await follow({ hz: 120, cost: () => cost, time, level: 0 });
+    stood(`120 Hz without a card, ${time > .1 ? 'a soft way' : `a finger, ${time} s`}, painting takes ${cost} ms: every tick`, got.slice(16).every(n => n === 1), got);
+}
 for (const [cost, time] of [[7, 0], [7, .6], [11, 0], [11, .6]]) {
     const got = await follow({ hz: 120, cost: () => cost, time });
     stood(`120 Hz, ${time ? 'a soft way' : 'a finger'}, painting takes ${cost} ms: evenly every second tick`, got.slice(16).every(n => n === 2), got);
@@ -113,12 +118,13 @@ for (const [cost, time] of [[7, 0], [7, .6], [11, 0], [11, .6]]) {
 
 /**
  * Safari: the frames of a worker come from a timer, here every 17.3 ms, and those of the page every 1000 / hz ms, a little late now and then. The page
- * beats time as conduct() in motion.js does, but not from ms to ms held. Gives how many new pictures each frame of the screen had.
+ * beats time as conduct() in motion.js does, but not from ms to ms held. A picture takes cost ms, and one that is followed by the next without a pause
+ * is never shown. Gives how many new pictures each frame of the screen had, and with cost how many were shown in every second.
  */
-async function safari({ hz = 60, held = [0, 0], beats = true }) {
+async function safari({ hz = 60, held = [0, 0], beats = true, cost = 0 }) {
     const paints = [];
     let called = false;
-    const painter = await hire(() => { paints.push(clock); clock += 1; }, { busy: () => { called = true; } });
+    const painter = await hire(() => { paints.push(clock); clock += cost || 1; }, { busy: () => { called = true; } });
     let seed = 3;
     const random = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; };
     let [own, page, n] = [17.3, 1000 / hz, 1];
@@ -137,6 +143,7 @@ async function safari({ hz = 60, held = [0, 0], beats = true }) {
             page = late();
         }
     }
+    if (cost) return [0, 1, 2, 3, 4, 5].map(k => paints.filter((t, i) => t >= k * 1000 && t < k * 1000 + 1000 && paints[i + 1] - t > cost + .1).length);
     const shown = [];
     for (let k = 120; k < 350; k += 1) shown.push(paints.filter(t => t > k * 1000 / 60 + 9 && t <= (k + 1) * 1000 / 60 + 9).length);
     return shown;
@@ -148,6 +155,12 @@ const stuck = await safari({ held: [3000, 3400] });
 pictures('Safari, the page is held up for 0.4 s: the motion goes on', stuck.filter(n => n !== 1).length < 9 && !/000/.test(stuck.join('')) && stuck.slice(-60).every(n => n === 1), stuck);
 const saver = await safari({ hz: 30 });
 pictures('Safari, the page gets 30 frames to save the battery: the painter keeps its 58', saver.filter(n => n === 1).length > 200, saver);
+
+// A picture that takes as long as a beat leaves no time to show it when the beats follow one another: then the painter keeps its own frames.
+for (const cost of [10, 12, 14, 18, 24]) {
+    const [with_, without] = [await safari({ cost }), await safari({ cost, beats: false })];
+    pictures(`Safari, a picture takes ${cost} ms: in every second as many are shown as without the beats of the page (${without})`, with_.every((n, k) => n > without[k] - 9), with_.map(n => `${n} `));
+}
 
 /**
  * When the painter steps down. gap(time, whether it has just painted) says after how many ms the next tick will come. page: a mock page answers a
