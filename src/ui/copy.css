@@ -60,6 +60,11 @@
     translate: 0 1px;
 }
 
+[data-ui="copy"]:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
 [data-ui="copy"] > .wing-body {
     position: absolute;
     inset: 0;

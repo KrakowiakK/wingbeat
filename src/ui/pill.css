@@ -53,6 +53,11 @@
     color: var(--ui-ink);
 }
 
+[data-ui="pill"] :is(button:disabled, label:has(> :disabled)):where(:not([data-ui])) {
+    opacity: .5;
+    cursor: default;
+}
+
 /* The radio lies over its label without a look of its own, so its ring of focus goes round the item. */
 [data-ui="pill"] input:where(:not([data-ui="pill"] [data-ui] *)) {
     position: absolute;

@@ -111,8 +111,9 @@ export default (box, options, { signal, calm }) => {
     };
     /** The copies look like their items. All is read before anything is written, otherwise every copy would lay the page out again. */
     const dress = () => {
-        const looks = pairs.map(([part]) => { const css = getComputedStyle(part); return LOOK.map(name => css.getPropertyValue(name)); });
-        pairs.forEach(([, { style }], i) => { LOOK.forEach((name, k) => { style.setProperty(name, looks[i][k]); }); });
+        // Only an item may be faint, when it is switched off. In it that is an icon whose scene of the engine shows instead.
+        const looks = pairs.map(([part]) => { const css = getComputedStyle(part); return [...LOOK, ...(items.includes(part) ? ['opacity'] : [])].map(name => [name, css.getPropertyValue(name)]); });
+        pairs.forEach(([, { style }], i) => { for (const look of looks[i]) style.setProperty(...look); });
     };
     const make = () => {
         items = [...box.querySelectorAll(ITEM)].filter(el => !own.contains(el));
@@ -137,9 +138,9 @@ export default (box, options, { signal, calm }) => {
     const size = new ResizeObserver(() => { dress(); place(); });
     const change = new MutationObserver((list) => {
         const seen = list.filter(({ target }) => !own.contains(target));
-        if (seen.some(({ type, attributeName: name }) => type !== 'attributes' || name === 'class')) make(); else if (seen.length) place();
+        if (seen.some(({ type, attributeName: name }) => type !== 'attributes' || /^(class|disabled)$/.test(name))) make(); else if (seen.length) place();
     });
-    change.observe(box, { subtree: true, childList: true, characterData: true, attributeFilter: ['aria-current', 'aria-selected', 'class'] });
+    change.observe(box, { subtree: true, childList: true, characterData: true, attributeFilter: ['aria-current', 'aria-selected', 'class', 'disabled'] });
     box.addEventListener('change', place, { signal });
     make();
     return {

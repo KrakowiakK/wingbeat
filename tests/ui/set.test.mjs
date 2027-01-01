@@ -253,4 +253,18 @@ tests({
         const [own, copy] = await item(true);
         if (!own || own !== copy) t.fail(`back again the item is ${own} px wide and its copy ${copy}`);
     },
+    async 'switched off, every one of them looks like it, also the items of a pill and their copies under the marker'(t) {
+        const tabs = '<div data-ui="pill" id="tabs" role="tablist"><button type="button" role="tab" aria-selected="true">Day</button><button type="button" role="tab" aria-selected="false">Week</button></div>';
+        await t.open(songs + NAMES.filter(name => name !== 'lens').map(name => MADE[name](1)).join('') + tabs, { css: LAYOUT }); await t.sleep(300);
+        const faint = () => t.run(`(async()=>{await new Promise(done=>setTimeout(done,400));const pale=el=>{let all=1;for(;el;el=el.parentElement)all*=getComputedStyle(el).opacity;return Math.round(100*all)/100};return [...document.querySelectorAll('#copy1>span:first-child,#dial1>.wing-own,#heart1>.wing-icon,#play1,#wave1>.wing-own,#pill1 label,#tabs button')].map(pale)})()`);
+        const all = await faint();
+        if (all.length !== 15 || all.some(v => v !== 1)) t.fail(`before: ${all}`);
+        await t.run("(document.querySelectorAll('input,button').forEach(el=>{el.disabled=true}),1)");
+        const off = await faint();
+        if (off.some(v => v !== .5)) t.fail(`copy, dial, heart, play, wave, the pill and its copies, the tabs and their copies are as strong as ${off}`);
+        const hands = await t.run("[...document.querySelectorAll('#copy1,#heart1,#play1,#pill1 label,#tabs button')].filter(el=>!el.closest('.wing-own')&&getComputedStyle(el).cursor!=='default').length");
+        if (hands) t.fail(`${hands} of them still show a hand`);
+        await t.run("(document.querySelectorAll('input,button').forEach(el=>{el.disabled=false}),1)");
+        if ((await faint()).some(v => v !== 1)) t.fail(`switched on again: ${await faint()}`);
+    },
 }, { width: 1100, height: 900 });
