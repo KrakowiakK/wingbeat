@@ -93,7 +93,14 @@ export default (box, options, page) => {
             box.toggleAttribute('data-small', !!body && to === 'busy' && !calm());
             it.plain.innerHTML = paint(it.ready || calm() ? '' : 'pathLength="1"');
         };
-        if (it.ready) film.go(to, change); else { change(); it.sync(); }
+        if (it.ready) film.go(to, change); else {
+            const place = node => node.getBoundingClientRect().left;
+            const before = word && [label, word].map(place);
+            change();
+            it.sync();
+            // The text that goes out does so where it was, and not in the place where it waits for the next time.
+            if (word) { const out = +!box.matches('[data-said]'), x = `${before[out] - place([label, word][out])}px`; [label, word][out].animate({ translate: [x, x] }, 100); }
+        }
         it.busy = to !== 'idle';
     };
     signal.addEventListener('abort', stop);

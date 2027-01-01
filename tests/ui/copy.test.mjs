@@ -116,6 +116,39 @@ tests({
         await t.until('the end of both', "events.includes('done')");
         if (`${await t.run('gave')}` !== '50,260' || (await t.run('copied')).length) t.fail(`gave ${await t.run('gave')}, copied ${await t.run('copied')}`);
     },
+    async 'hover and press are soft, and without a scene one text comes while the other still goes out, each in its place'(t) {
+        for (const more of ['', 'data-shrink', 'data-shrink data-plain']) {
+            await t.open(`<div style="padding:90px">${button(`data-text="x" ${more}`)}</div>`, { head: HEAD });
+            await t.move(t.at('button'));
+            const moves = () => t.run("[...new Set(document.getAnimations().map(a=>a.transitionProperty))]");
+            await t.until(`${more}: the colour under the pointer comes softly`, "document.getAnimations().some(a=>a.transitionProperty==='background-color')", 2000).catch(async () => t.fail(`${more}: the colour under the pointer changes at once: ${await moves()}`));
+            await t.press(t.at('button'));
+            if (!(await t.run("getComputedStyle(document.querySelector('button')).transitionProperty.includes('translate')"))) t.fail(`${more}: pressed, it goes down in one frame`);
+            await t.move([5, 5]); await t.lift([5, 5]);
+        }
+        await t.open(`<div style="padding:90px">${button('data-text="x" data-plain data-done="Copied to the clipboard"')}</div>`, { head: HEAD });
+        // The clock of the animations is turned by hand, so the speed of the computer does not matter.
+        const film = await t.run(`(async()=>{const b=document.querySelector('button'),label=b.querySelector('span'),word=b.querySelector('.wing-word');
+            const turn=(to)=>{const list=b.getAnimations({subtree:true});list.forEach(a=>{a.pause();a.currentTime=to});const r=[label,word].map(n=>[+getComputedStyle(n).opacity,n.getBoundingClientRect().left]);return r};
+            const ways=[];for(const state of ['done','idle']){const was=[label,word].map(n=>n.getBoundingClientRect().left);b.dataset.state==='idle'?b.click():0;for(let i=0;i<300&&b.dataset.state!==state;i+=1)await new Promise(r=>setTimeout(r,10));ways.push({state,was,frames:[0,16,33,50,66,83,100,116].map(turn)});b.getAnimations({subtree:true}).forEach(a=>a.finish())}return ways})()`);
+        for (const { state, was, frames } of film) {
+            const out = +(state === 'idle'); // the word goes, or the label does
+            for (const [i, both] of frames.entries()) {
+                if (both[0][0] + both[1][0] < .3) t.fail(`to ${state}, frame ${i}: no text is left: ${both.map(([v]) => v.toFixed(2))}`);
+                if (both[out][0] > .02 && Math.abs(both[out][1] - was[out]) > .6) t.fail(`to ${state}, frame ${i}: the text that goes out jumps by ${both[out][1] - was[out]} px`);
+            }
+        }
+    },
+    async 'a body that draws in ends its way where it then stands, so it never pops'(t) {
+        await t.open(`<div style="padding:60px">${button('data-job="900" data-shrink')}</div>`, { head: HEAD });
+        await hover(t, 'button'); await t.ready('button'); await t.sleep(200);
+        await t.run("document.querySelector('button').click()");
+        for (const to of ['busy', 'done']) {
+            await t.until(to, `${state()}==='${to}'`, 6000);
+            const ends = await t.run("(()=>{const body=document.querySelector('.wing-body'),wide=()=>body.getBoundingClientRect().width,was=wide();const all=body.getAnimations();all.forEach(a=>{a.pause();a.currentTime=a.effect.getComputedTiming().endTime-.01});const end=wide();all.forEach(a=>a.finish());return [was,end,wide()]})()");
+            if (Math.abs(ends[1] - ends[2]) > .5 || Math.abs(ends[0] - ends[2]) < 30) t.fail(`to ${to}: from ${ends[0]} px it goes to ${ends[1]}, and then it stands at ${ends[2]}`);
+        }
+    },
     async 'nothing to copy is a fail and one line in the console'(t) {
         await t.open(button(), { head: HEAD });
         await t.click('[data-ui]');

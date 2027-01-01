@@ -25,6 +25,7 @@
     isolation: isolate;
     cursor: pointer;
     touch-action: manipulation;
+    transition: translate .07s;
     -webkit-tap-highlight-color: transparent;
 }
 
@@ -44,7 +45,7 @@
     border-radius: var(--ui-round);
     background: linear-gradient(165deg, var(--wing-light), transparent 60%) color-mix(in oklab, var(--wing-on-cap) var(--wing-near, 0%), var(--wing-cap));
     box-shadow: inset 0 1px var(--wing-light), 0 1px 2px var(--wing-shade), 0 6px 14px var(--wing-deep, -6px) var(--wing-shade);
-    transition: background-color .15s, box-shadow .15s, inset var(--wing-open), border-radius var(--wing-open);
+    transition: translate .07s, background-color .15s, box-shadow .15s, inset var(--wing-open, 0s), border-radius var(--wing-open, 0s);
 }
 
 /* Under the pointer the body comes a little closer to the light, and pressed it goes down: the shadow under it shrinks. */
@@ -82,7 +83,7 @@
 
 [data-ui="copy"] > :not(.wing-icon, .wing-body) {
     grid-area: 1 / 3;
-    transition: opacity var(--wing-in, .15s);
+    transition: opacity var(--wing-in, .14s .02s);
 }
 
 /* An icon of the author is the idle state of ours. */
@@ -98,7 +99,7 @@
     grid-area: 1 / 1 / 2 / 5;
     padding-inline-end: 1.75em;
     opacity: 0;
-    transition: opacity var(--wing-out, 0s);
+    transition: opacity var(--wing-out, .1s);
 }
 
 [data-ui="copy"]:has(> :not(.wing-own, svg))::after {
@@ -106,11 +107,11 @@
     visibility: hidden;
 }
 
-/* No letter and no line leaves the body: it opens quickly, and they come when it is open. At rest it is open already. */
+/* No letter and no line leaves the body: it opens quickly, and they come when it is almost open. At rest it is open already. */
 [data-ui="copy"][data-shrink]:where(:not([data-state="idle"])) {
     --wing-open: .12s;
-    --wing-in: .15s .1s;
-    --wing-wait: .1s;
+    --wing-in: .15s .07s;
+    --wing-wait: .07s;
 }
 
 [data-ui="copy"][data-state="busy"]:not([data-small]) > :not(.wing-own) {
@@ -119,6 +120,7 @@
 
 [data-ui="copy"][data-small] {
     --wing-open: .25s;
+    --wing-out: .05s;
     grid-template-columns: 1fr 1.25em auto 1fr;
 }
 
@@ -129,8 +131,8 @@
 
 /* With a scene copy-scene.js carries the body and the texts to their new places, so the old text can go out on the way. Without it, it goes at once. */
 [data-ui="copy"]:has(> .is-scene) {
-    --wing-in: .18s .07s;
-    --wing-out: .09s;
+    --wing-in: .18s .04s;
+    --wing-out: .1s;
     --wing-open: 0s;
 }
 
