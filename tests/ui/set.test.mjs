@@ -192,4 +192,17 @@ tests({
         await t.click('[data-motion-toggle]');
         await t.rests();
     },
+    async 'the overview: another tune brings its own label to the disc, over the last one or from under it'(t) {
+        await t.go('/examples/ui/');
+        await t.ready('#disc');
+        await t.until('the first tune', "!document.querySelector('[data-ui=play]').disabled", 20000);
+        await t.run("(document.querySelector('fieldset').scrollIntoView({block:'center',behavior:'instant'}),1)");
+        const COLOURS = [[226, 96, 63], [93, 138, 78], [88, 102, 184]];
+        const seen = async () => { const disc = await t.shot('', { of: '#disc', spare: 0 }); return COLOURS.map(mine => disc.count((...one) => one.slice(0, 3).every((v, i) => Math.abs(v - mine[i]) < 14)) > 300); };
+        for (const tune of [2, 1, 0, 1, 2, 0]) {
+            await t.click(`fieldset label:nth-of-type(${tune + 1})`);
+            await t.until(`only the label of tune ${tune}`, async () => `${await seen()}` === `${COLOURS.map((_, i) => i === tune)}`, 45000); // Firefox without a window now and then stops for ten seconds
+        }
+        if (await t.run("document.querySelectorAll('#about > div').length") !== 1) t.fail('an old title has stayed');
+    },
 }, { width: 1100, height: 900 });

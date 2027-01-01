@@ -44,7 +44,8 @@
         #deck { place-items: stretch; grid-template: "disc about" minmax(0, 1fr) "disc name" auto / minmax(0, 1.35fr) minmax(0, 1fr); gap: 0 1.5rem; padding: 0 1.25rem 0 0 }
         #deck > header { grid-area: name; padding-bottom: 1.1rem }
         #disc { grid-area: disc; inline-size: 100%; block-size: 100%; min-block-size: 0; --d-label: #e2603f; --d-sun: #ffd9a0; --d-sea: #23505c; --d-print: #2a1410 }
-        #about { align-self: center }
+        #about { align-self: center; display: grid }
+        #about > div { grid-area: 1 / 1 } /* for a moment the old title and the new one lie on each other */
         #about strong { display: block; font-size: 1.7rem; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance }
         @media (max-width: 66rem) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)) } .three { grid-column: auto } }
         @media (max-width: 40rem) {
@@ -55,6 +56,7 @@
             .two, .three { grid-column: auto }
             #chart-tile { grid-row: auto; block-size: 26rem }
             #deck { block-size: 16rem }
+            #about strong { display: grid; align-content: end; min-block-size: 2.3em } /* two lines, so that what is below stays in its place */
         }
     </style>
 </head>
@@ -131,6 +133,7 @@
 <g fill="none" stroke="#000" stroke-opacity=".5" stroke-width="2.6"><circle cx="292" cy="268" r="166"/><circle cx="292" cy="268" r="132"/><circle cx="292" cy="268" r="107"/><circle cx="292" cy="268" r="79" stroke-width="7" stroke-opacity=".3"/></g>
 <circle cx="292" cy="268" r="203.2" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="1.2"/>
 <g data-move="keys" data-lead="disc loop" data-origin="292 268" data-keys="0 turn:0; 100 turn:360">
+<g id="face">
 <circle cx="292" cy="268" r="71" fill="var(--d-label)"/>
 <clipPath id="d-label"><circle cx="292" cy="268" r="66"/></clipPath>
 <g clip-path="url(#d-label)">
@@ -143,11 +146,12 @@
 <text font-size="12.5" font-weight="700" letted-spacing="2.2" fill="var(--d-print)" text-anchor="middle"><textPath href="#x-disc" startOffset="50%">WINGBEAT</textPath></text>
 <circle cx="292" cy="268" r="68.5" fill="none" stroke="var(--d-print)" stroke-opacity=".55" stroke-width="1"/>
 </g>
+</g>
 <g fill="#fff" fill-opacity=".024"><path d="M292 268L225.63 242.79A71 71 0 0 1 283.59 197.5z"/><path d="M292 268L228.17 236.91A71 71 0 0 1 277.27 198.54z"/><path d="M292 268L230.39 232.71A71 71 0 0 1 272.66 199.68z"/><path d="M292 268L232.63 229.06A71 71 0 0 1 268.58 200.97z"/><path d="M292 268L234.91 225.79A71 71 0 0 1 264.85 202.4z"/><path d="M292 268L237.25 222.79A71 71 0 0 1 261.38 203.94z"/><path d="M292 268L239.64 220.04A71 71 0 0 1 258.13 205.6z"/><path d="M292 268L242.09 217.5A71 71 0 0 1 255.08 207.36z"/><path d="M292 268L244.59 215.15A71 71 0 0 1 252.19 209.21z"/><path d="M292 268L358.37 293.21A71 71 0 0 1 300.41 338.5z"/><path d="M292 268L355.83 299.09A71 71 0 0 1 306.73 337.46z"/><path d="M292 268L353.61 303.29A71 71 0 0 1 311.34 336.32z"/><path d="M292 268L351.37 306.94A71 71 0 0 1 315.42 335.03z"/><path d="M292 268L349.09 310.21A71 71 0 0 1 319.15 333.6z"/><path d="M292 268L346.75 313.21A71 71 0 0 1 322.62 332.06z"/><path d="M292 268L344.36 315.96A71 71 0 0 1 325.87 330.4z"/><path d="M292 268L341.91 318.5A71 71 0 0 1 328.92 328.64z"/><path d="M292 268L339.41 320.85A71 71 0 0 1 331.81 326.79z"/><path d="M292 268L308.94 199.05A71 71 0 0 1 335.91 212.2z"/><path d="M292 268L312.56 200.04A71 71 0 0 1 332.89 209.96z"/><path d="M292 268L315.21 200.9A71 71 0 0 1 330.58 208.4z"/><path d="M292 268L317.57 201.76A71 71 0 0 1 328.45 207.07z"/><path d="M292 268L319.74 202.64A71 71 0 0 1 326.42 205.9z"/><path d="M292 268L275.06 336.95A71 71 0 0 1 248.09 323.8z"/><path d="M292 268L271.44 335.96A71 71 0 0 1 251.11 326.04z"/><path d="M292 268L268.79 335.1A71 71 0 0 1 253.42 327.6z"/><path d="M292 268L266.43 334.24A71 71 0 0 1 255.55 328.93z"/><path d="M292 268L264.26 333.36A71 71 0 0 1 257.58 330.1z"/></g>
 <circle cx="292" cy="268" r="71.5" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="1.5"/>
 <circle cx="293.5" cy="271" r="6.5" fill="#000" opacity=".35"/><circle cx="292" cy="268" r="6" fill="url(#d-cap)"/><circle cx="290.4" cy="266.2" r="1.7" fill="#fff" opacity=".8"/>
 </svg>
-            <div id="about"><strong id="title">Low Water</strong><small id="side">Side A, 33⅓</small></div>
+            <div id="about"><div><strong id="title">Low Water</strong><small id="side">Side A, 33⅓</small></div></div>
             <header><h2><a href="record.html">Record player</a></h2><p>a scene of the engine</p></header>
         </section>
         <section class="ground dark tile">
@@ -168,8 +172,8 @@
     import { update } from '../../dist/ui/ui.js';
 
     // The engine only turns the disc here. Without it the tune plays all the same, beside a picture that stands.
-    let engine = { lead() {}, refresh() {} };
-    import('../../dist/wingbeat.js').then((all) => { engine = all; }, () => {});
+    let engine = { lead() {} };
+    import('../../dist/wingbeat.js').then((all) => { engine = all; faces.forEach((one, i) => { if (i) fade(i, i === printed, 0); }); }, () => {});
 
     const [song, disc, wave, like, volume] = ['song', 'disc', 'wave', 'like', 'volume'].map(id => document.getElementById(id));
     const less = matchMedia('(prefers-reduced-motion: reduce)');
@@ -225,15 +229,45 @@
         return { url: URL.createObjectURL(new Blob([file.buffer], { type: 'audio/wav' })), peaks: loud.map(v => Math.round(100 * v / Math.max(...loud))).join(' ') };
     }
 
+    // ---------- every tune has its own label: they lie on each other, and the one on top fades in, or away from the one that is meant ----------
+    const faces = [disc.querySelector('#face')];
+    TUNES.forEach(({ label, sun, sea }, i) => {
+        if (i) {
+            faces[i - 1].after(faces[i] = faces[0].cloneNode(true));
+            faces[i].removeAttribute('id');
+            Object.assign(faces[i].dataset, { move: 'keys', lead: `face-${i}`, keys: '0 alpha:0; 100' });
+        }
+        for (const [name, colour] of Object.entries({ label, sun, sea })) faces[i].style.setProperty(`--d-${name}`, colour);
+    });
+    let printed = 0;
+    const fade = (i, on, time) => engine.lead(disc, { [`face-${i}`]: +on }, { time });
+    function print(next) {
+        faces.forEach((one, i) => {
+            if (i) one.style.display = i === next ? '' : 'none'; // for the picture without the engine, which shows all of them in motion
+            if (i && i < printed && next < printed) fade(i, i === next, 0); // under the one that goes
+        });
+        const top = Math.max(next, printed);
+        if (top && next !== printed) fade(top, top === next, .3);
+        printed = next;
+    }
+
     // ---------- the pill chooses the tune, the heart belongs to it, the dial is the volume ----------
+    const about = document.querySelector('#about');
     let now;
     async function choose(tune) {
         now = tune;
-        document.querySelector('#title').textContent = tune.name;
-        document.querySelector('#about').animate({ opacity: [0, 1] }, 200);
-        document.querySelector('#side').textContent = tune.side;
-        for (const name of ['label', 'sun', 'sea']) disc.style.setProperty(`--d-${name}`, tune[name]);
-        engine.refresh(disc);
+        const [title, side] = about.firstElementChild.children;
+        if (title.textContent !== tune.name && !less.matches) {
+            const old = about.firstElementChild.cloneNode(true);
+            old.ariaHidden = true;
+            for (const part of old.children) part.removeAttribute('id');
+            about.append(old);
+            old.animate({ opacity: [1, 0] }, 180).onfinish = () => { old.remove(); };
+            about.firstElementChild.animate({ opacity: [0, 1] }, 180);
+        }
+        title.textContent = tune.name;
+        side.textContent = tune.side;
+        print(TUNES.indexOf(tune));
         like.checked = !!tune.liked;
         update(like.parentNode); // a change of the page, so no beat and no marks
         const { url, peaks } = await (tune.made ??= press(tune));
