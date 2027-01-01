@@ -220,4 +220,9 @@ tests({
         await t.run("(document.querySelector('input').checked=true,it.update(),1)"); await t.sleep(200);
         if (!await t.run(FULL)) t.fail('it.update() speaks to the element that has gone');
     },
+    async 'data-ui is added to a button that leaves the page in the same moment: the player of its sound stays'(t) {
+        await t.open('<audio id="song" controls></audio><button type="button" id="b" data-for="#song" aria-pressed="false" aria-label="Play"></button>'); await t.sleep(100);
+        await t.run("import('/wingbeat/ui/play.js').then(()=>{b.dataset.ui='play';b.remove();return 1})"); await t.sleep(300);
+        if (!await t.run('song.controls')) t.fail('a button that nobody sees has taken the controls away');
+    },
 });

@@ -191,7 +191,7 @@ const page = new MutationObserver((list) => {
         // A framework that writes the whole class takes ours along.
         if (name === 'class') { if (live.get(target)?.element && !target.matches('.is-ui')) mend(target, () => { target.classList.add('is-ui'); }); }
         else if (name === 'open') opened.set(target, count += 1);
-        else if (name && live.get(target)?.name !== target.dataset.ui) { release(target); search(target); }
+        else if (name && live.get(target)?.name !== target.dataset.ui) { release(target); if (document.contains(target)) search(target); }
         for (const node of addedNodes) if (node.matches && document.contains(node)) {
             search(node);
             // A control that comes later than its box, or comes back.
