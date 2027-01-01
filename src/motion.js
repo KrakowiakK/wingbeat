@@ -775,7 +775,7 @@ function settings(el, svg, rest, routes, { box, late = 0, part, parts } = {}) {
     const p = { kind, every: 0, delay: 0 }; // first what everyone has: with fields in the same order the painter is faster
     for (const name of knows) if (!name.endsWith('*') && number(name) !== undefined) p[name] = number(name);
     Object.assign(p, { part, parts, el: custom[kind] && el, every: tame(number('every')) || PERIOD[kind] || 6, delay: (tame(number('delay')) || 0) + (kind === 'cue' || kind === 'burst' ? late : -late) });
-    if (dataset.lead !== undefined && (custom[kind] || names.includes('lead'))) {
+    if (dataset.lead !== undefined && !custom[kind] === names.includes('lead')) { // for a motion of the page a plain number is its own data, as before 0.4.0
         const [, name, loop] = dataset.lead.match(/^\s*(\S+)(\s+loop)?\s*$/) || bad('lead', 'the name of a number, optionally followed by loop');
         Object.assign(p, { lead: name, ends: !loop, every: 1 }); // a period is 1, so data-delay and data-each count in the number too
     }

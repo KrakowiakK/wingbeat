@@ -980,7 +980,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             const heard = new Set(); // the numbers that lead something here: a frame counts no others, although they are all kept for later
             for (const n of data.nodes) {
                 n.move ||= MOVES[n.kind]?.(n);
-                if (n.lead) {
+                if (typeof n.lead === 'string') { // not a number that a motion of the page calls so
                     heard.add(n.led = number(s, n.lead));
                     if (!s.heard?.has(n.led)) land(n.led); // it may have lost its last listener on the way
                 }

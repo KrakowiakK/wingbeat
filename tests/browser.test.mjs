@@ -2894,6 +2894,15 @@ const TESTS = {
             quiet(b);
         }
     },
+    async 'a motion of the page that has a number of its own called data-lead gets it, and its time goes on'(b) {
+        await start(b, dark('<g data-move="mine" data-lead="5"><rect y="40" width="20" height="20" fill="#fd0"/></g><g data-move="mine" data-lead="dial"><rect y="80" width="20" height="20" fill="#0a5"/></g>'));
+        await b.run("import('/motion/motion.js').then(m=>{window.api=m;window.got={};m.addMove('mine',p=>t=>{got[p.el.dataset.lead]=[p.lead,t];return {}})})"); await staged(b); await sleep(300);
+        await b.run("(api.lead(document.querySelector('svg'),{dial:.7},{time:0}),1)"); await sleep(200);
+        const { 5: number, dial } = await b.run('got');
+        if (number[0] !== 5 || !(number[1] > .2)) fail(`a number of its own: lead ${number[0]}, at ${number[1]} s`);
+        if (dial[1] !== .7) fail(`a name: ${dial}`);
+        quiet(b);
+    },
     async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
         const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
         const bad = [];
