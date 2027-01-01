@@ -249,6 +249,7 @@ function seatFor(scene) {
  * goes twice as far. The frames of the page do keep to the screen, so the page beats time for the painters that say they are busy.
  */
 let baton = 0;
+let trust = 0; // half of the time in ms after which a worker is tried again; 0: none has ever answered here
 const conduct = () => {
     baton = 0;
     for (const c of crew) if (performance.now() - c?.busy < 1000) { c.tell({ do: 'strike' }); baton ||= requestAnimationFrame(conduct); }
@@ -260,6 +261,7 @@ function hire(i) {
     try { w = new Worker(urlOf('./painter.js'), { type: 'module' }); } catch { workerBroken = !crew.some(Boolean); return clerk(); } // files from another domain, CSP; or the browser gives no second one
     const one = crew[i] = { tell: (message, transfer = []) => w.postMessage({ ...message, sent: performance.now() }, transfer), fire: () => w.terminate() };
     w.onmessage = ({ data }) => {
+        trust ||= 2500;
         if (data.busy) { one.busy = performance.now(); baton ||= requestAnimationFrame(conduct); }
         else if ('level' in data) onLevel(data.level);
         else if (data.doubt) doubt();
@@ -275,6 +277,9 @@ function hire(i) {
         stopAll();
         for (const [ticket, { tell }] of asked) if (tell !== local_) onAnswer(ticket, null, 'the worker does not work');
         scan();
+        // They have worked here before, so a file did not arrive, as happens on the way: later we try again, also with the pictures that could do nothing
+        // without it.
+        if (trust) setTimeout(() => { workerBroken = false; for (const s of scenes.values()) if (s.failed) s.build(true); }, trust *= 2);
     };
     if (rolling) one.tell({ do: 'roll', on: true });
     return greet(one.tell);

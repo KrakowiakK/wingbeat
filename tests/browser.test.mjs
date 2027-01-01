@@ -2913,6 +2913,18 @@ const TESTS = {
         const moved = await b.run("(async()=>{const pick=()=>Promise.all([...document.querySelectorAll('svg')].map(async s=>(await api.stats(s))[0].tiles));return pick()})()");
         if (moved.length !== 2 || moved.some(n => !(n > 0))) fail(`after the death of the worker: ${moved}`);
     },
+    async 'the file of the painter does not arrive once, after the last worker has gone: the next pictures try again'(b) {
+        await start(b, dark(EFFECTS.water)); await load(b); await staged(b);
+        await b.run("(show(''),1)"); await sleep(6500);
+        for (const file of ['painter', 'water', 'pixels']) broken.add(`/motion/${file}.js`);
+        try {
+            await b.run(`(show(${JSON.stringify(dark(EFFECTS.water))}),api.scan(),1)`); await sleep(1200);
+            if (await b.run("document.querySelectorAll('.is-motion').length")) fail('it does not need the files here, so this test says nothing');
+        } finally { for (const file of ['painter', 'water', 'pixels']) broken.delete(`/motion/${file}.js`); }
+        await sleep(6000); await staged(b);
+        if (!(await b.run('api.stats()')).worker) fail('no worker any more');
+        if (!await pace(b)) fail('the picture stands still');
+    },
     async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
         const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
         const bad = [];
