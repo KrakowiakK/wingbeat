@@ -322,7 +322,9 @@ function paint(scene, dt = 0, exact = false, half = false) {
     look.y = chase(look.y, look.ty, ease);
     scene.scroll = chase(scene.scroll, scene.scrolled, ease);
     look.still = look.x === look.tx && look.y === look.ty && scene.scroll === scene.scrolled ? Infinity : 0;
-    for (const q of scene.leads.values()) spring(q, dt);
+    const step = dt && Math.max(dt, scene.head); // of what a command has started, see hurry
+    scene.head = 0;
+    for (const q of scene.leads.values()) spring(q, step);
     for (const n of nodes) {
         const { led } = n;
         const up = nodes[n.parent];
@@ -333,7 +335,7 @@ function paint(scene, dt = 0, exact = false, half = false) {
         n.force = blow(n, t);
         let p = {};
         if (n.when) p = { alpha: n.when.includes(scene.state) ? 1 : 0, still: Infinity };
-        else if (n.cue) p = advance(n, dt);
+        else if (n.cue) p = advance(n, step);
         else if (n.move) p = n.move(n.kind === 'scroll' ? scene.scroll : n.now, look, scene.scroll);
         if (led) p.still = led.still ? Infinity : 0;
         n.gain = (up?.gain || 0) + (n.banked || 0) + (p.time || 0);
@@ -616,9 +618,10 @@ export function cardless() {
  * shown(id, job, bytes): the first frame of this build is on the canvas, and the finished scene takes this much memory;
  * problem(id, description, lost): the pixel painter did not start; with lost = true the card merely took its WebGL context away, with lost = 'memory'
  * this one scene ran out of memory, with lost = 'again' it waits here for one build from scratch, and with lost = 'scene' it failed altogether;
- * answer(ticket, result, error): the answer to the message with the number ticket.
+ * answer(ticket, result, error): the answer to the message with the number ticket;
+ * busy(): it is painting, said twice a second as long as it does, see conduct() in motion.js.
  */
-export function createPainter({ report = () => {}, doubt = () => {}, problem = () => {}, shown = () => {}, answer = () => {} } = {}) {
+export function createPainter({ report = () => {}, doubt = () => {}, problem = () => {}, shown = () => {}, answer = () => {}, busy } = {}) {
     const scenes = new Map();
     const backs = new Map(); // id -> a finished background that waits for its scene
     let level = -1;
@@ -627,16 +630,19 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     let raf = 0;
     let nap = 0; // the alarm clock of a sleeping painter
     let dozed = 0; // when it fell asleep
-    let last = 0;
+    let last = 0; // the tick up to which time has been counted; a nap moves it
+    let seen = 0; // the tick of the last picture
     let drawn = 0;
     let spent = 0; // the average time of painting one frame, in ms
     let heavy = false;
+    let brisk = 0; // until when a motion counts as short, see hurry
     let fine = true; // before we leave the full level, the extra density of 2.5 can be given up once: the page will send the scenes at 2, see density in motion.js
     // The rhythm of the screen: the median of the gaps between ticks. A single tick is sometimes early or late and says nothing about the screen.
     let beat = 1000 / 60;
     let tick = 0;
     const gaps = [];
     let cap = 0; // the browser limits the frames: it gives one every this many ms
+    let [told, struck, even] = [-1e9, -1e9, false]; // when it said busy(), when the page last beat time, and whether it does so evenly
     let hush = false; // the page is measuring the screen alone: ticks go on, but for a moment nobody paints
     const pace = { since: 0, frames: 0, busy: 0, late: false, bad: 0, last: 0, born: performance.now() };
     /** The clock stands still: whatever changes has to be painted at once. While the page scrolls, only scenes not led by the scrolling stand still. */
@@ -674,21 +680,36 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             else if (!cap && level >= 0 && now - pace.born > 2000) doubt();
         }
         tick = now;
-        heavy = spent > (heavy ? 1.8 : 2.5); // two thresholds, so that a borderline scene does not jump between rhythms
+        // On a fast screen a scene that goes on for ever saves the battery. What answers a person is over before that counts, and there only what would
+        // not fit between two ticks goes at half the speed. Two thresholds, so that a borderline scene does not jump between rhythms.
+        heavy = spent > (heavy ? .72 : 1) * (now < brisk ? .6 * beat : 2.5);
         const wanted = level >= 0 ? STEPS[level] : heavy ? 60 : 1000;
         return Math.max(1, Math.floor(1000 / wanted / beat + .1));
     }
-    function frame(now) {
+    /**
+     * The page beats time, because Safari does not, see conduct() in motion.js. We follow as long as it is even: a page that is held up, or that gets
+     * only 30 frames to save the battery, would slow us down.
+     */
+    function strike() {
+        const now = performance.now();
+        if (now - struck < 500) even = now - struck < SPARSE; // the first beat after a rest counts as the last ones did
+        struck = now;
+        if (even && raf) { cancel(raf); frame(now, true); }
+    }
+    function frame(now, beaten) {
         raf = 0;
         const all = active();
         if (!all.length) return;
         raf = next(frame);
+        if (busy && now - told > 500) { told = now; busy(); }
+        if (even && (beaten ? now - seen < 7 : now - struck < SPARSE)) return; // right after a picture of our own; the next beat is on its way
         watch(now);
         // A fast screen: light scenes go at full frequency, heavier ones every second (fourth) tick, never below 60.
         const step = every(now);
-        if (step > 1 && now - last < (step - .5) * beat) return;
-        const dt = last ? Math.max(0, Math.min(.1, (now - last) / 1000)) : 1 / 60; // the time of a tick may be older than the message that ended the nap
-        last = now;
+        if (step > 1 && now - seen < (step - .5) * beat) return;
+        // The time of a tick may be older than the message that ended the nap. Next to nothing and not 0, which would mean that the clock stands still.
+        const dt = last ? Math.max(1e-99, Math.min(.1, (now - last) / 1000)) : beat / 1000;
+        last = seen = now;
         pace.frames += 1;
         if (hush) return;
         const began = performance.now();
@@ -701,7 +722,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             painted = true;
         }
         const took = performance.now() - began;
-        if (painted) { drawn += 1; spent += (took - spent) * .1; }
+        if (painted) { drawn += 1; spent += Math.min(took - spent, 4) * .1; } // one frame that the computer has held up says nothing about the scene
         pace.busy += took;
         if (late) { pace.frames -= 1; pace.late = true; }
         // For a while nothing will change anywhere: we sleep instead of waking the CPU and the browser at every tick.
@@ -743,6 +764,11 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     const aim = (s, to) => { if (stops(s) && to !== s.scrolled) s.scroll = to; s.scrolled = to; };
     /** Nobody sees the numbers of the scene on their way, so the next frame shows them where they were going. */
     const settle = (s) => { for (const q of s.leads.values()) land(q); };
+    /**
+     * A command sets something in motion. Just woken, we may get the next frame so soon that it would show nothing yet: it takes a whole step, as in a
+     * painter that was awake.
+     */
+    const hurry = (s) => { brisk = performance.now() + 1000; if (!tick) s.head = beat / 1000; };
     const number = (s, name) => s.leads.get(name) || s.leads.set(name, { to: 0 }).get(name);
     /**
      * New targets of the numbers; without a time (the scene is built again) a number on its way goes on. At once, and before the next frame, because a
@@ -752,6 +778,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     const steer = (s, to, time) => {
         for (const name in to) {
             const q = number(s, name);
+            if (!(q.time > .1)) hurry(s); // from rest, or under a finger; what the page leads for minutes is neither
             q.to = to[name];
             q.time = time ?? q.time;
             if (!(q.time && awake(s) && 'still' in q)) land(q);
@@ -839,7 +866,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             if (canvas) {
                 // Also in place of an old one (from transparent to opaque): the motion then goes on from the same moment.
                 free(s);
-                s = { look: { x: 0, y: 0, tx: 0, ty: 0 }, time: stops() ? data.still || 0 : 0, until: 0, on: true, band: [0, 1], scroll: 0, late: [], leads: new Map(), ...data.past, ...s, id, canvas, rest: false, data: null, screen: null, glue: null, ctx: null };
+                s = { look: { x: 0, y: 0, tx: 0, ty: 0 }, time: stops() ? data.still || 0 : 0, until: 0, on: true, head: 0, band: [0, 1], scroll: 0, late: [], leads: new Map(), ...data.past, ...s, id, canvas, rest: false, data: null, screen: null, glue: null, ctx: null };
                 scenes.set(id, s);
                 // The browser lost the canvas (the card failed) and gave back an empty one: a scene that stands still or sleeps would not fill it by
                 // itself.
@@ -957,6 +984,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             const s = scenes.get(id);
             if (!s) return;
             s.cues[name] = !back;
+            hurry(s);
             // Taken over from another painter and not built yet.
             if (s.nodes && !s.data) { s.late.push(signal); return; }
             const jump = signal.jump || level >= STEPS.length;
@@ -1041,6 +1069,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     // A message with a number is a question: the result of the command returns with the same number. Each one wakes the painter and makes it repaint
     // its scene, so no command has to remember about that.
     return (message) => {
+        if (message.do === 'strike') { strike(); return; } // no news, so nobody wakes up
         wake();
         const s = scenes.get(message.id);
         if (s) s.stirred = true;
@@ -1074,6 +1103,7 @@ if (typeof document === 'undefined') {
         problem: (id, text, lost) => postMessage({ id, problem: text, lost }),
         shown: (id, job, bytes) => postMessage({ id, shown: job, bytes }),
         answer: (ticket, value, error) => postMessage({ ticket, value, error }),
+        busy: /AppleWebKit(?!.*Chrome)/.test(navigator.userAgent) && (() => postMessage({ busy: true })),
     });
     onmessage = ({ data }) => run(data);
 }

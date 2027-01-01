@@ -127,13 +127,13 @@ test('the sizes stay within their budgets', () => {
     const within = (what, size, most) => assert.ok(size <= most, `${what}: ${size} B gzip, at most ${most}`);
     // The add-on: every file as large as it is now, rounded up to 50 B, so that growth is a decision. The sheet is one for the whole set.
     const ADDON = {
-        'ui.js': 2700, 'ui.css': 4550, 'icon.js': 1800, 'copy.js': 2450, 'copy-scene.js': 2450, 'dial.js': 3500, 'dial-move.js': 1650, 'heart.js': 1700,
+        'ui.js': 2700, 'ui.css': 4550, 'icon.js': 1800, 'copy.js': 2450, 'copy-scene.js': 2450, 'dial.js': 3550, 'dial-move.js': 1650, 'heart.js': 1700,
         'lens.js': 550, 'lens-box.js': 3600, 'lens-paint.js': 7700, 'pill.js': 1950, 'play.js': 750, 'wave.js': 2050,
     };
     assert.deepEqual([...list('dist/ui/', '.js'), ...list('dist/ui/', '.css')].map(path => path.slice(8)).sort(), Object.keys(ADDON).sort(), 'every file of the add-on has a limit');
     for (const [file, most] of Object.entries(ADDON)) within(file, gzip(`ui/${file}`), most);
     // The core is downloaded by every page. In 0.3.0 these four files had 68,145 B; both sockets of 0.4.0, data-lead and addEffect, get 1,000.
     // Repairs of 0.3.0 are counted apart: whoever makes one adds its bytes here and says them in the commit.
-    const repairs = 744; // the text: 29, the density of small pictures: 122, the region of a mask: 210, removed pictures and stats: 153, the first picture and seek: 11, names every object has: 22, the first frame after a nap: 1, a guide in another picture: 6, memory: 190
+    const repairs = 1111; // the text: 29, the density of small pictures: 122, the region of a mask: 210, removed pictures and stats: 153, the first picture and seek: 11, names every object has: 22, the first frame after a nap: 1, a guide in another picture: 6, memory: 190, the rhythm of short motions, Safari's clock and the first picture after a rest: 367
     within('the core', gzip('motion.js', 'painter.js', 'pixels.js', 'wingbeat.js'), 68145 + 1000 + repairs);
 });

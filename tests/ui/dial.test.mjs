@@ -164,6 +164,19 @@ tests({
         if (await value(t) !== '100') t.fail(`a full circle: ${await value(t)}`);
         await t.lift(point(t, 20));
     },
+    async 'under a finger the digits roll from number to number, and stand when it stands'(t) {
+        await open(t, dial(20));
+        await t.press(point(t, -135 + 2.7 * 20)); await t.sleep(600);
+        await t.run("(()=>{window.ones=[];const tell=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...more){for(const n in m.to)if(/ones$/.test(n))ones.push(m.to[n]*10);return tell.call(this,m,...more)}})()");
+        for (let v = 20; v < 29; v += .1) { await t.move(point(t, -135 + 2.7 * v)); await t.sleep(12); } // so slowly that each number is seen
+        await t.move(point(t, -135 + 2.7 * 29));
+        await t.sleep(600);
+        const ones = await t.run('ones');
+        const between = ones.filter(v => Math.abs(v - Math.round(v)) > .1).length;
+        if (between < 9) t.fail(`between two numbers: ${between} of ${ones.length}, ${ones.map(v => v.toFixed(2)).join(' ')}`);
+        if (ones.at(-1) !== 9) t.fail(`at the end: ${ones.at(-1)}`);
+        await t.lift(point(t, -135 + 2.7 * 29));
+    },
     async 'a value that a script sets during a drag does not fight the finger'(t) {
         await open(t, dial(40));
         await turn(t, -27, 30, 300, { hold: true });

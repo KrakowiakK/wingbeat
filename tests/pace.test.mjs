@@ -19,8 +19,11 @@ const webgl = (paint, gpu) => {
     const calls = { getSyncParameter: at => +(clock >= at), fenceSync: () => (free = Math.max(free, clock) + gpu), clear: paint };
     return new Proxy(calls, { get: (_, key) => calls[key] || (key === key.toUpperCase() ? 1 : () => 9999) });
 };
-/** The painter of a single scene in which every frame calls paint. gpu: WebGL pastes the frames, and each keeps the card busy for this many ms. */
-const hire = (paint, calls = {}, dots = 1, gpu = 0) => new Promise((done) => {
+/**
+ * The painter of a single scene in which every frame calls paint. gpu: WebGL pastes the frames, and each keeps the card busy for this many ms; node:
+ * what moves.
+ */
+const hire = (paint, calls = {}, dots = 1, gpu = 0, node = spin) => new Promise((done) => {
     clock = 0;
     callback = null;
     // Nobody watches yet, so the painter does not wait with its answer for ticks that this clock has not begun.
@@ -28,7 +31,7 @@ const hire = (paint, calls = {}, dots = 1, gpu = 0) => new Promise((done) => {
     p({ do: 'away', on: true });
     const ctx = { setTransform() {}, drawImage() {}, clearRect: paint };
     const canvas = { width: 10, height: 10, addEventListener() {}, getContext: () => (gpu ? webgl(paint, gpu) : ctx) };
-    p({ do: 'scene', id: 1, canvas, data: { glued: gpu > 0, sheet: { width: 9, height: 9, close() {} }, w: 10, h: 10, nodes: [spin], pieces: [{ node: 0, flip: -1, anchor: -1, wave: -1, x: 0, y: 0, w: 90, h: 90 }], view: IDENTITY, dots, scrolled: 0 } });
+    p({ do: 'scene', id: 1, canvas, data: { glued: gpu > 0, sheet: { width: 9, height: 9, close() {} }, w: 10, h: 10, nodes: [node], pieces: [{ node: 0, flip: -1, anchor: -1, wave: -1, x: 0, y: 0, w: 90, h: 90 }], view: IDENTITY, dots, scrolled: 0 } });
 });
 
 /**
@@ -69,6 +72,82 @@ for (const [slow, fps] of [[0, 60], [3, 30], [4, 20]]) {
     const got = await run({ hz: 60, cost: 5, slow });
     check(`level ${slow}: ${fps} frames`, Math.abs(got.fps - fps) < 1.5, got);
 }
+
+/**
+ * A motion led by a number, after another one, from which the painter knows the screen, and a rest. Gives how many ticks each of its pictures stood on
+ * the screen. time: how long the way is; up to .1 a finger leads it in every tick, for 2 s. cost(k): what the k-th picture takes, in ms.
+ */
+async function follow({ hz, cost, time }) {
+    let paints = [];
+    const painter = await hire(() => { paints.push(clock); clock += cost(paints.length); }, {}, 1, 0, { ...spin, lead: 'n', by: 9e3 });
+    const beat = 1000 / hz;
+    const lead = (n, time) => painter({ do: 'lead', id: 1, to: { n }, time });
+    const ticks = (from, to, work) => {
+        for (let k = Math.ceil(from / beat); k * beat < to; k += 1) {
+            clock = Math.max(clock, k * beat);
+            work?.(k * beat);
+            const f = callback;
+            callback = null;
+            f?.(k * beat);
+        }
+    };
+    lead(1, .3); ticks(0, 1500);
+    paints = [];
+    if (time > .1) { lead(0, time); ticks(1500, 1500 + time * 1000); } else ticks(1500, 3500, at => lead(at / 2000, time));
+    return paints.slice(1).map((t, i) => Math.round((t - paints[i]) / beat));
+}
+const stood = (name, ok, ticks) => { if (!ok) bad += 1; console.log(`${ok ? '✓' : '✗'} ${name}: the pictures stand for ${ticks.join('')} ticks`); };
+for (const hz of [60, 120, 144]) {
+    const even = ticks => ticks.length > hz / 2 && ticks.every(n => n === 1);
+    for (const [who, time] of [['a finger', 0], ['a finger that it follows within 30 ms', .03], ['a soft way of 0.6 s', .6]]) {
+        const got = await follow({ hz, cost: () => 3.5, time });
+        stood(`${hz} Hz, ${who}, painting takes 3.5 ms: every tick`, even(got), got);
+    }
+    const held = await follow({ hz, cost: k => (k === 12 ? 40 : .6), time: .6 });
+    stood(`${hz} Hz, a light scene, one picture held up for 40 ms: every tick again at once`, held.filter(n => n > 1).length === 1, held);
+}
+for (const [cost, time] of [[7, 0], [7, .6], [11, 0], [11, .6]]) {
+    const got = await follow({ hz: 120, cost: () => cost, time });
+    stood(`120 Hz, ${time ? 'a soft way' : 'a finger'}, painting takes ${cost} ms: evenly every second tick`, got.slice(16).every(n => n === 2), got);
+}
+
+/**
+ * Safari: the frames of a worker come from a timer, here every 17.3 ms, and those of the page every 1000 / hz ms, a little late now and then. The page
+ * beats time as conduct() in motion.js does, but not from ms to ms held. Gives how many new pictures each frame of the screen had.
+ */
+async function safari({ hz = 60, held = [0, 0], beats = true }) {
+    const paints = [];
+    let called = false;
+    const painter = await hire(() => { paints.push(clock); clock += 1; }, { busy: () => { called = true; } });
+    let seed = 3;
+    const random = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; };
+    let [own, page, n] = [17.3, 1000 / hz, 1];
+    const late = () => { const t = n * 1000 / hz + 2 * random(); return t > held[0] && t < held[1] ? held[1] : t; };
+    for (page = late(); Math.min(own, page) < 6000;) {
+        if (own <= page) {
+            clock = Math.max(clock, own);
+            const f = callback;
+            callback = null;
+            f?.(clock);
+            own = clock + 17.3;
+        } else {
+            clock = Math.max(clock, page);
+            if (called && beats) painter({ do: 'strike' });
+            while (n * 1000 / hz <= page) n += 1;
+            page = late();
+        }
+    }
+    const shown = [];
+    for (let k = 120; k < 350; k += 1) shown.push(paints.filter(t => t > k * 1000 / 60 + 9 && t <= (k + 1) * 1000 / 60 + 9).length);
+    return shown;
+}
+const pictures = (name, ok, shown) => { if (!ok) bad += 1; console.log(`${ok ? '✓' : '✗'} ${name}: ${shown.join('')}`); };
+const tied = await safari({});
+pictures('Safari, the page beats time: one new picture in every frame of the screen', tied.every(n => n === 1), tied);
+const stuck = await safari({ held: [3000, 3400] });
+pictures('Safari, the page is held up for 0.4 s: the motion goes on', stuck.filter(n => n !== 1).length < 9 && !/000/.test(stuck.join('')) && stuck.slice(-60).every(n => n === 1), stuck);
+const saver = await safari({ hz: 30 });
+pictures('Safari, the page gets 30 frames to save the battery: the painter keeps its 58', saver.filter(n => n === 1).length > 200, saver);
 
 /**
  * When the painter steps down. gap(time, whether it has just painted) says after how many ms the next tick will come. page: a mock page answers a

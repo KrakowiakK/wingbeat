@@ -236,6 +236,16 @@ function seatFor(scene) {
     }
     return scene.small ? CREW - 1 : [...scenes.values()].indexOf(scene) % CREW;
 }
+/**
+ * In Safari the frames of a worker come from a timer that knows nothing of the screen: a few times a second a picture is never shown, and the next one
+ * goes twice as far. The frames of the page do keep to the screen, so the page beats time for the painters that say they are busy.
+ */
+let baton = 0;
+const conduct = () => {
+    const busy = crew.filter(c => performance.now() - c?.busy < 1000);
+    for (const c of busy) c.tell({ do: 'strike' });
+    baton = busy.length && requestAnimationFrame(conduct);
+};
 function hire(i) {
     if (crew[i]) return crew[i].tell;
     // import.meta.resolve goes through the import map, so we get the address of the file with its hash.
@@ -243,7 +253,8 @@ function hire(i) {
     try { w = new Worker(urlOf('./painter.js'), { type: 'module' }); } catch { workerBroken = true; return mainPainter(); } // files from another domain, CSP
     const one = crew[i] = { tell: (message, transfer = []) => w.postMessage(message, transfer), fire: () => w.terminate() };
     w.onmessage = ({ data }) => {
-        if ('level' in data) onLevel(data.level);
+        if (data.busy) { one.busy = performance.now(); baton ||= requestAnimationFrame(conduct); }
+        else if ('level' in data) onLevel(data.level);
         else if (data.doubt) doubt();
         else if (data.problem) onProblem(data.id, data.problem, data.lost);
         else if (data.shown) onShown(data.id, data.shown, data.bytes);

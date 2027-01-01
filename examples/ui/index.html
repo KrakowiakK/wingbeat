@@ -254,19 +254,19 @@
     loud();
     song.addEventListener('timeupdate', () => { const t = Math.floor(song.currentTime); document.querySelector('#time').value = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; });
 
-    // ---------- the disc: a speed with some weight, and the angle that comes of it, as on the page of the record player ----------
-    let [speed, turned, last] = [0, 0, 0]; // 1 = 33⅓; in turns; the time of the last frame, 0 = it stands
+    // ---------- the disc: as long as the tune plays, the page leads it on, and it follows softly within a second ----------
+    // That alone gives it the weight of a record that gathers speed and runs out. And it does not stumble when the page is late: the painter has never
+    // caught up with it, so there is always some way left to go.
+    let [frame, last, turned] = [0, 0, 0]; // the last one in turns; it only grows, because the way from .9 to .1 would lead backwards
     function turn(time) {
-        const step = Math.max(0, Math.min(.05, (time - last) / 1000));
+        const step = Math.max(0, Math.min(.2, (time - last) / 1000)); // a frame may carry the time of the click, or one just before it
         last = time;
-        const to = song.paused || song.ended ? 0 : 1;
-        speed += (to - speed) * (1 - Math.exp(-3.5 * step));
-        if (Math.abs(to - speed) < .004) speed = to;
-        turned = (turned + speed * step / 1.8) % 1;
-        if (!less.matches && !document.documentElement.matches('.motion-paused')) engine.lead(disc, { disc: turned }, { time: 0 });
-        if (speed || to) requestAnimationFrame(turn); else last = 0;
+        frame = song.paused || song.ended ? 0 : requestAnimationFrame(turn);
+        if (less.matches || document.documentElement.matches('.motion-paused')) return;
+        turned += step / 1.8; // seconds for a turn, at 33⅓ a minute
+        engine.lead(disc, { disc: turned }, { time: 1 });
     }
-    song.addEventListener('play', () => { if (!last) { last = performance.now(); requestAnimationFrame(turn); } });
+    song.addEventListener('play', () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(turn); } });
 
     const night = document.querySelector('#night');
     const show = (on) => { night.setAttribute('aria-pressed', on); document.documentElement.style.colorScheme = on ? 'dark' : 'light'; };
