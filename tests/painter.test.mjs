@@ -1318,6 +1318,25 @@ const TESTS = {
         const under = await film(12.5, { 0: go(1, .6), 3: go(.5, 0) });
         if (under[3] !== 150 || under.at(-1) !== 150) fail(`under a finger it stands at ${under}`);
     },
+    async 'after a rest the first picture already shows the motion, however soon it comes'() {
+        for (const [what, act] of [['a number', s => s.tell('lead', { to: { n: 1 }, time: .4 })], ['a signal', s => s.tell('play', { name: 'go' })]]) for (const wait of [0, 1, 9, 16]) {
+            clean();
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [what === 'a number' ? led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }) : node('cue', { cue: 'go', every: .4, keys: keys([0], [1, { x: 300 }]) })]));
+            const at = () => spot(s.px, 400, red).x - 10;
+            run(30); // it sleeps
+            act(s);
+            // Chrome gives a worker that has just asked for a frame the last tick of the screen at once: its time is older than the command.
+            clock += wait;
+            const [[id, { f }]] = ticks;
+            ticks.delete(id);
+            f(clock - 16);
+            const first = at();
+            if (first < 2) fail(`${what}, ${wait} ms after the command: the first picture shows nothing yet`);
+            if (first > 13) fail(`${what}, ${wait} ms after the command: it begins with a jump of ${first}`);
+            let [was, step] = [first, first];
+            for (let i = 0; i < 4; i += 1) { run(1, i ? 1000 / 60 : .67); const now = at(); if (now - was < step * .6) fail(`${what}, ${wait} ms after the command: after ${step} px only ${now - was}`); [was, step] = [now, now - was]; }
+        }
+    },
     async 'a number: every motion knows its ends, and with loop it goes round'() {
         const pose = (kind, n, rest, loop) => { const one = led('n', kind, rest, loop); const at = one.ends ? Math.max(0, Math.min(1, n)) : (n - Math.floor(n)) % 1; return MOVES[kind](one)(at, {}); };
         const strip = { keys: keys([0], [1, { y: -100 }]) };
