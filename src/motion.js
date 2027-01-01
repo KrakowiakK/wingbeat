@@ -2053,8 +2053,9 @@ class Scene {
         this.grade = width * height > SMALL ? 0 : svg.querySelector('text') ? 2 : 1;
         const dots = this.dots = density(level, this.grade);
         const zoom = rect.width / (width + ml + mr); // the scale from the ancestors' transforms
-        const left = (rect.left - frame.left) / zoom - bed.clientLeft + bed.scrollLeft + ml;
-        const top = (rect.top - frame.top) / zoom - bed.clientTop + bed.scrollTop + mt;
+        const spot = (own, all) => [(own.left - all.left) / zoom - bed.clientLeft + bed.scrollLeft + ml, (own.top - all.top) / zoom - bed.clientTop + bed.scrollTop + mt];
+        const stood = spot(rect, frame);
+        const [left, top] = stood;
         // All layers lie on whole screen pixels. We round both ends, not the start and the size: the browser does the same with an SVG, and with
         // fractions any other way left the last row or column uncovered. Layout is computed in 1/64 of a pixel, and the value read already has an
         // error that sent an exact half now up, now down. The size from the styles has only six digits, so we take the one from the rectangle, unless
@@ -2320,6 +2321,8 @@ class Scene {
             const { e, f } = new DOMMatrix(styleOf(this.canvas, 'transform')); // this much the page itself is moving the layer (a card sliding in): not a mistake
             const off = [(now.left - is.left) / zoom + e + ml + px + area.x / dots, (now.top - is.top) / zoom + f + mt + py + area.y / dots];
             if (is.width && Math.abs(now.height / (height + mt + mb) - zoom) < .01 && Math.hypot(...off) > .05) for (const el of [this.canvas, this.image]) if (el) ['left', 'top'].forEach((side, i) => { el.style[side] = `${parseFloat(el.style[side]) + off[i]}px`; });
+            // The picture has moved since its place was measured, and the layers with it: when it comes back, the next build may not take that for the same.
+            if (Math.hypot(...spot(now, bed.getBoundingClientRect()).map((v, i) => v - stood[i])) > .05) this.size = '';
             if (tied && is.width) for (const el of [this.canvas, this.image]) if (el) moor(el);
             this.tie = tied && this.apart();
             this.askew = askew(this.canvas);

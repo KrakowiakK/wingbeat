@@ -2877,6 +2877,15 @@ const TESTS = {
         if (left !== '1,0') fail(`scenes, layers: ${left}`);
         quiet(b);
     },
+    async 'a neighbour that disappears in the middle of a build and comes back: the layers lie on the picture'(b) {
+        const small = '<svg data-motion viewBox="0 0 150 100" style="width:150px;height:100px"><rect width="150" height="100" fill="#0a1020"/><circle data-move="float" data-by="2" cx="75" cy="50" r="20" fill="#fd0"/></svg>';
+        await start(b, `<div style="display:flex;gap:10px"><div id="next" style="width:150px;height:100px"></div>${small}</div>`); await load(b); await staged(b); await sleep(200);
+        const bad = await b.run(`(async()=>{const rest=ms=>new Promise(r=>setTimeout(r,ms)),next=document.querySelector('#next').style,svg=document.querySelector('svg'),bad=[];
+            const off=()=>document.querySelector('.motion-layer').getBoundingClientRect().left-svg.getBoundingClientRect().left;const own=off();
+            for(let n=0;n<14;n++){api.refresh(svg);for(let i=0;i<n;i++)await new Promise(r=>{const c=new MessageChannel();c.port1.onmessage=r;c.port2.postMessage(0)});next.display='none';await rest(60);next.display='';await rest(600);if(Math.abs(off()-own)>1)bad.push(n+': '+(off()-own))}return bad.join()})()`);
+        if (bad) fail(`the layers lie beside the picture: ${bad}`);
+        quiet(b);
+    },
     async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
         const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
         const bad = [];
