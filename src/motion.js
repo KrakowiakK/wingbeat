@@ -2340,8 +2340,11 @@ class Scene {
         }
     }
 
-    /** The answer says at which second the picture stands: whoever builds it anew, also without this scene and its painter, begins there. */
-    freeze(time) { ask(this.tell, { do: 'seek', id: this.id, time }).then((at) => { if (holds.get(this.svg) === null) holds.set(this.svg, at); }, () => {}); }
+    /**
+     * The answer says at which second the picture stands: whoever builds it anew, also without this scene and its painter, begins there. Only the answer to
+     * the last question counts.
+     */
+    freeze(time) { const mine = this.frozen = {}; ask(this.tell, { do: 'seek', id: this.id, time }).then((at) => { if (mine === this.frozen && holds.get(this.svg) === null) holds.set(this.svg, at); }, () => {}); }
 
     /** Only the SVG remains, still, until someone calls refresh(). */
     fail() { this.clear(); this.svg.classList.remove('is-waiting'); this.svg.classList.add('is-shown'); this.failed = true; }

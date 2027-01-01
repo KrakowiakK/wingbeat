@@ -2850,6 +2850,17 @@ const TESTS = {
         await sleep(600); await staged(b);
         await expect(b, 'the second build', [90, 90, YELLOW], [375, 225, NIGHT]);
     },
+    async 'seek several times in a row: a picture that is built again stands at the last of them'(b) {
+        await start(b, dark('<rect y="40" width="20" height="20" fill="#fd0" data-move="keys" data-every="100" data-keys="0 linear; 100 x:4000"/>')); await load(b); await staged(b);
+        for (const [asked, second] of [['1,2,null', 2], ['null,5,null', 5], ['4,null,3', 3]]) {
+            await b.run(`([${asked}].forEach(t=>api.seek(document.querySelector('svg'),t)),api.stats().then(()=>1))`); await sleep(100);
+            for (const what of ['at once', 'built again']) {
+                await expect(b, `seek ${asked}, ${what}`, [second * 60 + 15, 75, YELLOW], [second * 60 - 15, 75, NIGHT]);
+                await b.run("(api.refresh(),1)"); await sleep(300); await b.run('api.stats()'); await sleep(100);
+            }
+        }
+        quiet(b);
+    },
     async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
         const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
         const bad = [];
