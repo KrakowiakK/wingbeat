@@ -2364,6 +2364,20 @@ const TESTS = {
         run(60);
         if (s.drawn - rest > 1) fail('it does not fall asleep');
     },
+    async 'lens: moved, it repaints little more than what it changes: its shadow falls to one side only'() {
+        for (const light of [-35, 60, 150, 270]) {
+            const s = await show(scene(1000, 1000, hills, [{ fx: 'lens', zone: [280, 280, 720, 720], round: 220, light, node: 0 }], [led('x', 'keys', { keys: keys([0, { x: -100 }], [1, { x: 100 }]) })], { leads: { x: .5 } }));
+            run(2);
+            const [was, before] = [s.px, s.canvas.area];
+            s.tell('lead', { to: { x: .52 }, time: 0 });
+            run();
+            const now = s.px;
+            let [x0, y0, x1, y1] = [1e9, 1e9, 0, 0];
+            for (let i = 0; i < now.length; i += 1) if (now[i] !== was[i]) { const [x, y] = [i % 1000, Math.floor(i / 1000)]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+            const changed = (x1 - x0) * (y1 - y0);
+            if (!(changed > 1e5) || s.canvas.area - before > changed * 1.35) fail(`light from ${light}: ${s.canvas.area - before} px handed over, ${changed} changed`);
+        }
+    },
     async 'lens: moved very slowly it glides and does not flicker'() {
         const board = (x, y) => ((x >> 3) + (y >> 3) & 1 ? [250, 250, 250] : [10, 10, 10]); // the hardest picture: fine and with full contrast
         const shots = [];
