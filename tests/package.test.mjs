@@ -139,7 +139,7 @@ test('the sizes stay within their budgets', () => {
     // count with 45, the life of a scene 162, what an effect reaches, windows, masks and sharp corners 394, and 3 for putting these together. For even
     // motions: the rhythm of short ones, Safari's clock and the first picture after a rest 367; a number that goes on with the hand between two events,
     // a number and a signal that turn round or stop softly, and heavy pictures in Safari 320. Messages that say when they were sent, and pictures of up
-    // to 14 ms on the beat of Safari's page 29.
-    const repairs = 744 + 760 + 367 + 320 + 29;
+    // to 14 ms on the beat of Safari's page 29; a hand that is not left behind, because the number goes where it will be when the picture is seen 66.
+    const repairs = 744 + 760 + 367 + 320 + 29 + 66;
     within('the core', gzip('motion.js', 'painter.js', 'pixels.js', 'wingbeat.js'), 68145 + 1000 + repairs);
 });

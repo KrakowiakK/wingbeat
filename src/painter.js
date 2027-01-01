@@ -305,17 +305,18 @@ function advance(n, dt) {
  * furthest target there has been, so the number cannot pass it, nor one that it is heading for. From the first frame in which w alone is enough, both
  * rates are the same again.
  * A hand (a time below .05 s) sets a new target every few ms, in a beat that is not the one of the screen. So there the target does not stand between
- * two events, but moves on with the speed of the hand: to where the hand was 7 ms ago, and no more than 10 ms beyond the last event, which is
- * enough for 60 events a second on a screen of 120 Hz. All in all the number is 7 ms behind the hand and goes as evenly as it does. aim: that
- * place; mark: where the hand was at the last event; hand: its speed; age: seconds since that event; gap: between the last two.
+ * two events, but moves on as fast as the hand: to where it will be when the picture is seen, see steer. That is a guess, and a hand that stops dead has
+ * been overtaken by it, so it goes no more than 8 ms beyond the last event, and without news it comes back: after 25 ms the target is that event.
+ * aim: the target of the last frame; hand: the speed; age: seconds since the last event.
  */
 const spring = (q, dt) => {
     const w = 6.6 / q.time;
-    const goal = q.time < .05 && q.gap && q.age < 2 * q.gap ? q.mark + q.hand * Math.min(q.gap, .01, Math.max(0, q.age) - .007) : q.to;
+    const held = q.hand && q.age < .025;
+    const goal = held ? q.to + q.hand * Math.min(.008, q.age, .025 - q.age) : q.to;
     const drift = (goal - q.aim) / dt;
     const { far } = q; // how much is left, kept beside the place, because in a huge number the last steps would be lost in rounding
     const speed = q.speed - drift; // as the target sees it
-    if (!(Math.abs(far) + Math.abs(speed / w) + Math.abs(goal - q.to) > 1e-4)) { land(q); return; }
+    if (!(held || Math.abs(far) + Math.abs(speed / w) > 1e-4)) { land(q); return; }
     const lean = speed + w * far; // of the same sign as the speed: away from the target, or so fast that it would run past it
     const brake = lean * speed > 0 ? Math.max(w, q.brake, far && -speed / far) : w;
     const less = (w - brake) * dt;
@@ -711,20 +712,26 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
      * The page beats time, because Safari does not, see conduct() in motion.js. We follow as long as it is even: a page that is held up, or that gets
      * only 30 frames to save the battery, would slow us down. And only with pictures that leave some of the beat free: after a longer one the next beat
      * is waiting already, and Safari, which shows a picture only when a worker has nothing to do, would hardly show any.
+     * Whatever is painted between two beats is seen at the second one. So under a hand we do not paint at once, but so late that the picture is ready 7 ms
+     * before that one: by then the hand has told where it went meanwhile. With 6 ms a loaded computer gave one picture in fifty to the page too late. The
+     * clock of the motion is the beat all the same.
      */
     function strike(now) {
         const gap = now - struck;
         if (gap < 500) even = long < Math.min(13, gap - 2) + even && gap < SPARSE; // the first beat after a rest counts as the last ones did
         struck = now;
-        if (even && raf) { cancel(raf); frame(now, true); }
+        const wait = now + Math.min(gap, 2 * beat - gap) - 7 - long - performance.now();
+        if (even) if (wait > 0 && now < brisk) setTimeout(frame, wait, now, true); else frame(now, true);
     }
     function frame(now, beaten) {
+        if (!raf) return;
+        cancel(raf);
         raf = 0;
         const all = active();
         if (!all.length) return;
         raf = next(frame);
         if (busy && now - told > 500) { told = now; busy(); }
-        if (even && (beaten ? performance.now() - seen < 7 : now - struck < SPARSE)) return; // right after a picture of our own; the next beat is on its way
+        if (even && tick + long > 3 && (beaten ? performance.now() - seen < 7 : now - struck < SPARSE)) return; // right after a picture of our own; the next beat is on its way. Only a light one after a rest does not wait for it
         watch(now);
         // A fast screen: light scenes go at full frequency, heavier ones every second (fourth) tick, never below 60.
         const step = every(now);
@@ -802,13 +809,16 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         for (const name in to) {
             const q = number(s, name);
             if (!(q.time > .1)) hurry(s); // from rest, or under a finger; what the page leads for minutes is neither
-            const age = Math.max(-.05, (last - performance.now()) / 1000); // its frames are counted from the last one, which is not long ago, or there was none yet
-            const gap = q.age - age;
-            // Two that are so near, as when an element answers one event twice, say nothing about the speed of a hand, and nor do two with a pause
-            // between, or with a scene that has just begun to count: then gap is 0, and the target stands.
-            if (!(gap >= 0 && gap < .006)) Object.assign(q, { age, gap: gap > 0 && gap < .04 ? gap : 0, hand: (to[name] - q.mark) / gap, mark: to[name] });
-            Object.assign(q, { to: to[name], time: time ?? q.time });
-            if (!(q.time < .05 && q.gap)) q.far = q.at - (q.aim = q.to);
+            // Its frames are counted from the last one, which is not long ago, or there was none yet. A picture is seen about a beat after its time. We do
+            // not go all the way there, because the further a guess reaches, the more it trembles: the number stays as far behind the hand as 20 ms
+            // in the browsers whose workers keep to the screen, and 15 in Safari, where the last events come after the beat, see strike.
+            const age = Math.max(-.05, ((last || sent) - sent + beat / 2 - (busy ? 4.5 : 9)) / 1000);
+            // The speed is a mean, the older the lighter, because the events come in whole pixels and a little late, and two of them may be one that an
+            // element has answered twice. After a pause it begins anew.
+            const gap = Math.max(1e-4, q.age - age);
+            const rate = (to[name] - q.to) / gap;
+            Object.assign(q, { to: to[name], time: time ?? q.time, age, hand: time < .05 && gap < .05 && rate + (q.hand - rate) * Math.exp(-150 * gap) });
+            if (!q.hand) q.far = q.at - (q.aim = q.to);
             if (!(q.time && awake(s) && s.heard?.has(q))) land(q);
         }
     };

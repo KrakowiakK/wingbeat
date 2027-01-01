@@ -1553,31 +1553,46 @@ const TESTS = {
         for (const hz of [60, 240]) { clean(); const [s, now] = await make(); lead(s, 1, .3); run(hz / 10, 1000 / hz); lead(s, 0, .8); ways.push(Array.from({ length: 12 }, () => { run(hz / 20, 1000 / hz); return now(); })); }
         if (ways[0].some((x, i) => Math.abs(x - ways[1][i]) > .02)) fail(`it depends on the frame rate: ${ways.map(way => way.map(x => x.toFixed(3))).join(' and ')}`);
     },
-    async 'a number under a hand goes as evenly as the hand, whatever the beat of the events, not 8 ms behind it, and stops where it stops'() {
+    async 'a number under a hand goes as evenly as the hand, whatever the beat of the events, hardly behind it, and stops where it stops'() {
         const make = async () => { clean(); const n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }); const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 370, y: 20, w: 9, h: 9, fill: WHITE, node: 1 }], [n, node('spin')], { leads: { n: 0 } })); run(40, 1000 / 120); return [s, () => n.led.at]; };
-        /** hand(t): where it is t ms after it took hold. Gives the place in every tick for 1.2 s. rate: events a second, first: when the first comes, times: how often each is told, because a page may answer one event twice. */
-        const film = async ({ hz, rate, first = 2, hand, until = 1200, after, times = 1 }) => {
+        /** hand(t): where it is t ms after it took hold. Gives the place in every tick for 1.2 s. rate: events a second, first: when the first comes, times: how often each is told, because a page may answer one event twice; wait: the painter is busy and reads all of them only before its next frame. */
+        const film = async ({ hz, rate, first = 2, hand, until = 1200, after, times = 1, wait = false }) => {
             const [s, at] = await make();
+            if (wait) s.tell('roll', { on: false, sent: clock + 777 }); // one message that comes at once tells how the two clocks differ
             const from = clock;
             let e = from + first;
             return Array.from({ length: 1.2 * hz }, (_, k) => {
                 const tick = from + (k + 1) * 1000 / hz;
-                for (; e < Math.min(tick, from + until); e += 1000 / rate) { clock = e; for (let i = times; i; i -= 1) s.tell('lead', { to: { n: hand(e - from) }, time: .03 }); }
+                for (; e < Math.min(tick, from + until); e += 1000 / rate) { clock = wait ? tick - .01 : e; for (let i = times; i; i -= 1) s.tell('lead', { to: { n: hand(e - from) }, time: .03, ...wait && { sent: e + 777 } }); }
                 if (after && tick > from + until) { clock = Math.max(clock, from + until); after(s); after = null; }
                 run(1, tick - clock);
                 return at();
             });
         };
         const soft = u => (u <= 0 ? 0 : u >= 1 ? 1 : u ** 3 * (10 - 15 * u + 6 * u * u));
-        for (const hz of [60, 120]) for (const [rate, times] of [[60, 2], [90, 1], [125, 1], [125, 2], [500, 1], [1000, 1]]) for (const first of [1, 5]) {
-            const what = `${hz} Hz, ${rate} events a second, each told ${times} times`;
-            const shown = await film({ hz, rate, first, times, hand: t => soft((t - 100) / 800) });
-            // The hand itself, seen with a constant delay: what the number differs from it is what trembles.
-            const off = late => Math.sqrt(shown.reduce((sum, x, k) => sum + (x - soft(((k + 1) * 1000 / hz - late - 100) / 800)) ** 2, 0) / shown.length);
-            const late = Array.from({ length: 80 }, (_, i) => i / 4).reduce((best, one) => (off(one) < off(best) ? one : best));
-            if (off(late) > .0011) fail(`${what}: ${(300 * off(late)).toFixed(2)} px beside the even way on 300 px: ${shown.slice(1).map((x, i) => (1000 * (x - shown[i])).toFixed(0))}`);
-            if (late > 8) fail(`${what}: ${late} ms behind the hand`);
+        for (const wait of [false, true]) for (const hz of [60, 120]) for (const [rate, times] of [[60, 2], [90, 1], [125, 1], [125, 2], [500, 1], [1000, 1]]) for (const first of [1, 5]) {
+            if (wait && rate < 125) continue;
+            const what = `${hz} Hz, ${rate} events a second, each told ${times} times${wait ? ', read late' : ''}`;
+            const shown = await film({ hz, rate, first, times, wait, hand: t => soft((t - 100) / 800) });
+            // The hand itself, seen with a constant delay. The number may bend a little beside that way, because it goes where the hand seems to go. What the
+            // eye would take for trembling is how much that changes from one frame to the next. In px, on 300 px, where the steps go up to 11 px.
+            const beside = late => shown.map((x, k) => 300 * (x - soft(((k + 1) * 1000 / hz - late - 100) / 800)));
+            const size = list => Math.sqrt(list.reduce((sum, x) => sum + x * x, 0) / list.length);
+            const late = Array.from({ length: 80 }, (_, i) => i / 4 - 5).reduce((best, one) => (size(beside(one)) < size(beside(best)) ? one : best));
+            const off = beside(late);
+            const jolt = size(off.slice(1).map((x, k) => x - off[k]));
+            // Less than 125 events a second leave gaps that are longer than the number may go on by itself.
+            const [most, bend, shake] = wait ? [10, 1.4, .9] : rate < 125 ? [8, .7, 1.2] : [5, .7, .4];
+            if (late > most) fail(`${what}: ${late} ms behind the hand`);
+            if (size(off) > bend || jolt > shake) fail(`${what}: ${size(off).toFixed(2)} px beside the even way on 300 px, ${jolt.toFixed(2)} px from frame to frame: ${shown.slice(1).map((x, i) => (1000 * (x - shown[i])).toFixed(0))}`);
             if (Math.max(...shown) > 1.003 || shown.at(-1) !== 1) fail(`${what}: at ${Math.max(...shown)} at most, and ${shown.at(-1)} at the end`);
+        }
+        // A hand that stops dead has been overtaken, by what it does in 8 ms at most, and hardly for longer than an event takes to come.
+        for (const hz of [60, 120]) for (const first of [1, 3, 5, 7]) {
+            const shown = await film({ hz, rate: 125, first, hand: t => Math.min(1, Math.max(0, t - 100) / 300), until: 420 }); // 1000 px a second
+            const beyond = shown.map(x => 300 * (x - 1));
+            if (Math.max(...beyond) > 8.1 || beyond.filter(x => x > 1.5).length > hz / 30) fail(`${hz} Hz, a dead stop: ${beyond.filter(x => x > .2).map(x => x.toFixed(1))} px beyond it`);
+            if (shown.at(-1) !== 1) fail(`${hz} Hz, after a dead stop it stands at ${shown.at(-1)}`);
         }
         // Events that come so near each other that they say nothing about a speed, and the first ones after the scene was off the screen: it arrives at the last one.
         for (const gaps of [[3], [3, 3], [2, 40, 3], [8, 3], [8, 8]]) for (const away of [false, true]) {
@@ -1585,7 +1600,7 @@ const TESTS = {
             if (away) { s.tell('show', { on: false }); run(9, 1000 / 60); clock += 20000; s.tell('show', { on: true }); }
             const places = [.1, .3, .5, .8];
             [0, ...gaps].forEach((gap, i) => { clock += gap; s.tell('lead', { to: { n: places[i] }, time: .03 }); if (gap > 20) run(1, 1000 / 60); });
-            for (let i = 0; i < 12; i += 1) { run(1, 1000 / 60); if (at() < -1e-3 || at() > places[gaps.length] + .16) fail(`after events ${gaps} ms from each other it is at ${at()} on its way`); } // as far as such a hand goes in 10 ms
+            for (let i = 0; i < 12; i += 1) { run(1, 1000 / 60); if (at() < -1e-3 || at() > places[gaps.length] + .33) fail(`after events ${gaps} ms from each other it is at ${at()} on its way`); } // as far as the fastest of them goes in 5 ms
             if (Math.abs(at() - places[gaps.length]) > 1e-3) fail(`after events ${gaps} ms from each other${away ? ', just back on the screen' : ''} it stands at ${at()} instead of ${places[gaps.length]}`);
         }
         // A hand that does anything, with a computer that is held up, a sleep and a scene off the screen: never further beyond its places than it goes in

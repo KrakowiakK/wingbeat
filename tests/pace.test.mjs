@@ -165,6 +165,47 @@ for (const hz of [60, 75, 90, 120]) for (const cost of [5, 10, 12, 13, 14, 18, 2
 }
 
 /**
+ * Safari and a hand that goes 1 px a ms and tells of it rate times a second. Gives by how many px the last picture that was ready is behind the hand, in
+ * every frame of the page.
+ */
+async function grip({ cost, rate }) {
+    const node = { ...spin, lead: 'n', by: 9e3 };
+    const [alarms, late] = [[], []];
+    let pictures = [];
+    let called = false;
+    const painter = await hire(() => { const at = node.led ? node.led.at * 4000 : 0; clock += cost; pictures.push([clock, at]); }, { busy: () => { called = true; } }, 1, 0, node);
+    const real = globalThis.setTimeout;
+    globalThis.setTimeout = (work, ms, ...more) => alarms.push({ at: clock + ms + .5, work: () => work(...more) }); // never quite on time
+    let [own, page, hand, n] = [17.3, 1000 / 60, 3, 1];
+    while (page < 3000) {
+        const alarm = alarms.sort((a, b) => a.at - b.at)[0];
+        const at = Math.min(own, page, hand, alarm?.at ?? Infinity);
+        clock = Math.max(clock, at);
+        if (at === alarm?.at) alarms.shift().work();
+        else if (at === hand) { painter({ do: 'lead', id: 1, to: { n: hand / 4000 }, time: .03, sent: hand }); hand += 1000 / rate; }
+        else if (at === page) {
+            const ready = pictures.filter(([end]) => end < page);
+            if (page > 1000) late.push(page - ready.at(-1)[1]);
+            pictures = pictures.slice(Math.max(0, ready.length - 1));
+            if (called) painter({ do: 'strike', sent: page });
+            page = (n += 1) * 1000 / 60;
+        } else { const f = callback; callback = null; f?.(clock); own = clock + 17.3; }
+    }
+    globalThis.setTimeout = real;
+    return late;
+}
+// The picture of a beat is seen at the next one, so whoever paints at once is a whole beat behind the hand, and the time of the events on top.
+for (const cost of [1, 5, 9, 13]) for (const rate of [60, 125, 500]) {
+    const late = await grip({ cost, rate });
+    const [least, most] = [Math.min(...late), Math.max(...late)];
+    const mean = late.reduce((sum, x) => sum + x) / late.length;
+    // The longer a picture takes, the sooner it has to begin. Then the last of 60 events a second may be so old that the number does not go on for as long.
+    const ok = mean < (cost > 5 && rate < 125 ? 24 : 15) && most - least < 4;
+    if (!ok) bad += 1;
+    console.log(`${ok ? '✓' : '✗'} Safari, a hand with ${rate} events a second, painting takes ${cost} ms: ${mean.toFixed(1)} ms behind it on the screen, from ${least.toFixed(1)} to ${most.toFixed(1)}`);
+}
+
+/**
  * When the painter steps down. gap(time, whether it has just painted) says after how many ms the next tick will come. page: a mock page answers a
  * doubt and a drop from full mode, like gauge() in motion.js: it silences the painters and watches whether the ticks are still rare. again: when it
  * asks for the second time.

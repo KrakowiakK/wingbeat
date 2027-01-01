@@ -53,10 +53,10 @@ That is all. `ui.js` finds every `data-ui` on the page, also in what is added la
 <!-- numbers:elements -->
 | `data-ui` | With the page | Near the screen | At the first use | Together |
 |---|---:|---:|---:|---:|
-| [`copy`](#copy) | 11.6 kB | 55.6 kB | 16.3 kB | 83.5 kB |
-| [`dial`](#dial) | 12.6 kB | 55.6 kB | – | 68.2 kB |
-| [`lens`](#lens) | 10.9 kB | 80.2 kB | – | 91.0 kB |
-| [`heart`](#heart) | 10.7 kB | 53.0 kB | 2.6 kB | 66.4 kB |
+| [`copy`](#copy) | 11.6 kB | 55.6 kB | 16.3 kB | 83.6 kB |
+| [`dial`](#dial) | 12.6 kB | 55.7 kB | – | 68.3 kB |
+| [`lens`](#lens) | 10.9 kB | 80.2 kB | – | 91.1 kB |
+| [`heart`](#heart) | 10.7 kB | 53.1 kB | 2.6 kB | 66.4 kB |
 | [`pill`](#pill) | 9.5 kB | – | – | 9.5 kB |
 | [`play`](#play) | 8.4 kB | – | – | 8.4 kB |
 | [`wave`](#wave) | 10.2 kB | – | – | 10.2 kB |

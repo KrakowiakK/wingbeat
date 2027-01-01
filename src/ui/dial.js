@@ -15,7 +15,7 @@
  * when it is ready. The ring, the scale and the mark are led by the painter, the digits by the counter in dial-move.js, where the finger is too.
  */
 const BASE = 139.5; // the line the digits stand on
-const SOFT = .03; // seconds: for the engine this is a hand, and between two events the ring goes on with its speed, see spring in painter.js
+const SOFT = .03; // seconds: for the engine this is a hand, and the ring goes on with its speed until the picture is seen, see spring in painter.js
 /** What a screen reader hears, and a note that it is ours, which a copy of the page has too: another text is the author's, and stays. */
 const SAID = ['aria-valuetext', 'data-wing-said'];
 const { fonts } = document; // held here, because Safari throws the listeners away together with an object that no script has
