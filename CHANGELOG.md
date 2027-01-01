@@ -49,6 +49,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - On a screen of 120 Hz a motion that answers a person (a signal, `lead()`) is painted in every frame, also when one picture takes more than 2.5 ms. Only motion that goes on for ever still saves the battery.
 - Memory: a scene without an opaque background no longer keeps a second copy of its pieces and the empty room between them (20 dials on a dense screen: 61 MB of bitmaps instead of 112), the bitmap of the moving parts is only as wide as they are, `data-draw` puts its tables away once they are used, and a worker that has had no picture for five seconds goes.
 
+### Known
+
+- Chrome, a page with many scenes: after about five such pages opened one after another in the same tab, the browser can refuse the memory for the next scenes, and it says so in the console. Those pictures stay whole and stand still until the page is loaded again. 0.3.0 does the same. Most likely the pages kept for the Back button still hold their memory; loading one page again and again never showed it.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added
