@@ -2838,6 +2838,18 @@ const TESTS = {
             if (await b.run('report.length')) fail('the news of the failure has not come');
         }
     },
+    async 'a failure of an earlier build that is heard of only after the next one has gone to the painter does not stop that one'(b) {
+        broken.add('/gone/late.js');
+        await start(b, '');
+        await b.run("(()=>{const W=Worker;window.sent=0;window.late=[];window.Worker=class extends W{postMessage(m,t){super.postMessage(m,t);if(m.do==='scene'&&(sent+=1)===2)late.splice(0).forEach(f=>f())}set onmessage(f){super.onmessage=e=>{if(e.data.problem&&sent<2)late.push(()=>f(e));else f(e)}}}})()");
+        await load(b);
+        await b.run(`(api.addEffect('gone',{file:location.origin+'/gone/late.js'}),show(${JSON.stringify(dark(`${FLOAT}<rect data-move="gone" x="200" y="100" width="100" height="100" fill="#e00"/>`))}),api.scan(),1)`);
+        for (let i = 0; i < 60 && !await b.run('late.length'); i += 1) await sleep(50);
+        await b.run("(()=>{const svg=document.querySelector('svg');svg.lastElementChild.remove();api.refresh(svg)})()");
+        for (let i = 0; i < 60 && await b.run('sent<2'); i += 1) await sleep(50);
+        await sleep(600); await staged(b);
+        await expect(b, 'the second build', [90, 90, YELLOW], [375, 225, NIGHT]);
+    },
     async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
         const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
         const bad = [];

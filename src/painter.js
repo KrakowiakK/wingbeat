@@ -635,7 +635,7 @@ export function cardless() {
  * doubt(): at the light level the ticks come so rarely that we are about to step down, and that may be a limit of the browser rather than weak
  * hardware.
  * shown(id, job, bytes): the first frame of this build is on the canvas, and the finished scene takes this much memory;
- * problem(id, description, lost): the pixel painter did not start; with lost = true the card merely took its WebGL context away, with lost = 'memory'
+ * problem(id, description, lost, job): the pixel painter did not start; with lost = true the card merely took its WebGL context away, with lost = 'memory'
  * this one scene ran out of memory, with lost = 'again' it waits here for one build from scratch, and with lost = 'scene' it failed altogether;
  * answer(ticket, result, error): the answer to the message with the number ticket;
  * busy(): it is painting, said twice a second as long as it does, see conduct() in motion.js.
@@ -836,7 +836,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             const again = s.data.engine && !s.healed && error instanceof WebAssembly.RuntimeError;
             // A build already under way still took the old kernel: it is dropped, and the page is about to send the next one anyway.
             if (again) { s.data.engine.forget(); Object.assign(s, { healed: true, data: null, job: s.job + 1 }); } else commands.drop(s);
-            problem(s.id, String(error.stack || error), again ? 'again' : 'scene');
+            problem(s.id, String(error.stack || error), again ? 'again' : 'scene', s.data?.job);
             return false;
         }
     };
@@ -931,7 +931,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                     const files = data.files = await Promise.all(data.extras.map(url => import(url)));
                     for (const name of ['unfold', 'reshape']) data[name] = files.find(file => file[name])?.[name];
                 } catch (error) {
-                    if (!stale()) problem(id, String(error), 'scene');
+                    if (!stale()) problem(id, String(error), 'scene', data.job);
                     return;
                 }
                 if (stale()) return;
@@ -953,7 +953,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
                 } catch (error) {
                     // An effect from outside may be faulty itself, so that says nothing about the other scenes; after a repair only this one can be to
                     // blame too.
-                    if (!stale()) problem(id, String(error), error instanceof RangeError || data.pieces.some(p => p.fx && !families[p.fx]) ? 'memory' : s.healed && 'scene');
+                    if (!stale()) problem(id, String(error), error instanceof RangeError || data.pieces.some(p => p.fx && !families[p.fx]) ? 'memory' : s.healed && 'scene', data.job);
                     return;
                 }
             } else {
@@ -1121,7 +1121,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         if (s) s.stirred = true;
         const work = async () => commands[message.do](message);
         return message.ticket ? work().then(value => answer(message.ticket, value), error => answer(message.ticket, null, String(error)))
-            : message.do === 'scene' ? work().catch(error => problem(message.id, String(error), 'scene')) : commands[message.do](message); // whatever else goes wrong in a build, the page does not wait for it
+            : message.do === 'scene' ? work().catch(error => problem(message.id, String(error), 'scene', message.data.job)) : commands[message.do](message); // whatever else goes wrong in a build, the page does not wait for it
     };
 }
 
@@ -1148,7 +1148,7 @@ if (typeof document === 'undefined') {
     const run = createPainter({
         report: level => postMessage({ level }),
         doubt: () => postMessage({ doubt: true }),
-        problem: (id, text, lost) => postMessage({ id, problem: text, lost }),
+        problem: (id, text, lost, job) => postMessage({ id, problem: text, lost, job }),
         shown: (id, job, bytes) => postMessage({ id, shown: job, bytes }),
         answer: (ticket, value, error) => postMessage({ ticket, value, error }),
         busy: /AppleWebKit(?!.*Chrome)/.test(navigator.userAgent) && (() => postMessage({ busy: true })),

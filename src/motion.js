@@ -196,11 +196,12 @@ const onShown = (id, job, bytes) => byId(id)?.reveal(job, bytes);
 // The pixel painter did not start (e.g. a CSP without wasm-unsafe-eval): this page stays with the plain canvas. When memory ran out, only this scene
 // does. When the card merely took the WebGL context away, the next scenes do without it, and this one goes on from the same moment: the painter does
 // not forget it.
-const onProblem = (id, text, lost) => {
+const onProblem = (id, text, lost, job) => {
     console.warn('wingbeat:', text);
     const s = byId(id);
-    // When the next picture is already being built, what was wrong with the previous one says nothing about it: it only starts once more.
-    if (lost === 'scene' && !(s?.job > s?.since)) { s?.fail(); return; }
+    // When the next picture is already being built, or on its way to the painter, what was wrong with the previous one says nothing about it: it only
+    // starts once more, because the painter may have let go of the scene.
+    if (lost === 'scene' && !(s?.job > job)) { s?.fail(); return; }
     if (lost === 'again') { s?.build(true); return; }
     if (lost === 'memory') { if (s) s.plain = true; } else if (lost === true) card = glue = false; else if (!lost) pixelsUrl = null;
     if (s) { s.clear(lost === true); s.build(true); }
@@ -262,7 +263,7 @@ function hire(i) {
         if (data.busy) { one.busy = performance.now(); baton ||= requestAnimationFrame(conduct); }
         else if ('level' in data) onLevel(data.level);
         else if (data.doubt) doubt();
-        else if (data.problem) onProblem(data.id, data.problem, data.lost);
+        else if (data.problem) onProblem(data.id, data.problem, data.lost, data.job);
         else if (data.shown) onShown(data.id, data.shown, data.bytes);
         else onAnswer(data.ticket, data.value, data.error);
     };
