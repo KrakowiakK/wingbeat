@@ -1597,18 +1597,32 @@ const TESTS = {
             const late = Array.from({ length: 80 }, (_, i) => i / 4 - 5).reduce((best, one) => (size(beside(one)) < size(beside(best)) ? one : best));
             const off = beside(late);
             const jolt = size(off.slice(1).map((x, k) => x - off[k]));
-            // Less than 125 events a second leave gaps that are longer than the number may go on by itself.
-            const [most, bend, shake] = wait ? [10, 1.4, .9] : rate < 125 ? [8, .7, 1.2] : [5, .7, .4];
+            // Less than 125 events a second leave longer gaps, over which the number goes on by itself.
+            const [most, bend, shake] = wait ? [10, 1.4, .9] : rate < 125 ? [5, .8, .5] : [5, .7, .4];
             if (late > most) fail(`${what}: ${late} ms behind the hand`);
             if (size(off) > bend || jolt > shake) fail(`${what}: ${size(off).toFixed(2)} px beside the even way on 300 px, ${jolt.toFixed(2)} px from frame to frame: ${shown.slice(1).map((x, i) => (1000 * (x - shown[i])).toFixed(0))}`);
             if (Math.max(...shown) > 1.003 || shown.at(-1) !== 1) fail(`${what}: at ${Math.max(...shown)} at most, and ${shown.at(-1)} at the end`);
         }
-        // A hand that stops dead has been overtaken, by what it does in 8 ms at most, and hardly for longer than an event takes to come.
-        for (const hz of [60, 120]) for (const first of [1, 3, 5, 7]) {
-            const shown = await film({ hz, rate: 125, first, hand: t => Math.min(1, Math.max(0, t - 100) / 300), until: 420 }); // 1000 px a second
+        // A hand that stops dead has been overtaken, by what it does between two events at most, 8 ms or 17, and hardly for longer than an event takes to come.
+        for (const hz of [60, 120]) for (const [rate, most] of [[125, 8.1], [60, 15]]) for (const first of [1, 3, 5, 7]) {
+            const shown = await film({ hz, rate, first, hand: t => Math.min(1, Math.max(0, t - 100) / 300), until: 420 }); // 1000 px a second
             const beyond = shown.map(x => 300 * (x - 1));
-            if (Math.max(...beyond) > 8.1 || beyond.filter(x => x > 1.5).length > hz / 30) fail(`${hz} Hz, a dead stop: ${beyond.filter(x => x > .2).map(x => x.toFixed(1))} px beyond it`);
+            if (Math.max(...beyond) > most || beyond.filter(x => x > 1.5).length > hz * (rate < 125 ? 2 : 1) / 30) fail(`${hz} Hz, ${rate} events a second, a dead stop: ${beyond.filter(x => x > .2).map(x => x.toFixed(1))} px beyond it`);
             if (shown.at(-1) !== 1) fail(`${hz} Hz, after a dead stop it stands at ${shown.at(-1)}`);
+        }
+        // One event for every picture, as phones give them, a little before it or a little after it: then one picture has no news, and the next has two.
+        {
+            const [s, at] = await make();
+            const from = clock;
+            const tick = k => from + (k + 1) * 1000 / 60;
+            const events = Array.from({ length: 61 }, (_, k) => tick(k) + (k % 3 === 1 ? 1.5 : -1));
+            const shown = Array.from({ length: 60 }, (_, k) => {
+                for (; events[0] < tick(k); events.shift()) { [clock] = events; s.tell('lead', { to: { n: (clock - from) / 1200 }, time: .03 }); }
+                run(1, tick(k) - clock);
+                return at() * 1200;
+            }).slice(10);
+            const steps = shown.slice(1).map((x, i) => x - shown[i]);
+            if (Math.min(...steps) < 12 || Math.max(...steps) > 22) fail(`an event now before the picture and now after it, steps in ms of the hand: ${steps.map(x => x.toFixed(0))}`);
         }
         // Events that come so near each other that they say nothing about a speed, and the first ones after the scene was off the screen: it arrives at the last one.
         for (const gaps of [[3], [3, 3], [2, 40, 3], [8, 3], [8, 8]]) for (const away of [false, true]) {
@@ -1620,7 +1634,7 @@ const TESTS = {
             if (Math.abs(at() - places[gaps.length]) > 1e-3) fail(`after events ${gaps} ms from each other${away ? ', just back on the screen' : ''} it stands at ${at()} instead of ${places[gaps.length]}`);
         }
         // A hand that does anything, with a computer that is held up, a sleep and a scene off the screen: never further beyond its places than it goes in
-        // 30 ms, which is what its speed takes the number on before it turns, and in the end where it was last.
+        // 50 ms, which is what its speed takes the number on before it turns, and in the end where it was last.
         const { rnd, real, pick } = dice(5);
         for (let k = 0; k < 200; k += 1) {
             const [s, at] = await make();
@@ -1634,7 +1648,7 @@ const TESTS = {
                 s.tell('lead', { to: { n: place }, time: rnd() < .05 ? real(.05, .4) : .03 });
                 if (rnd() < .02) { s.tell('show', { on: false }); clock += real(0, 9000); s.tell('show', { on: true }); }
                 if (rnd() < .05) clock += real(0, 400); else if (rnd() < .6) run(1, real(0, 17));
-                if (at() < low - .03 * most - 1e-3 || at() > high + .03 * most + 1e-3) fail(`hand ${k}, event ${i}: at ${at()}, and it was between ${low} and ${high}, at most ${most} a second`);
+                if (at() < low - .05 * most - 1e-3 || at() > high + .05 * most + 1e-3) fail(`hand ${k}, event ${i}: at ${at()}, and it was between ${low} and ${high}, at most ${most} a second`);
             }
             run(60);
             if (Math.abs(at() - place) > 1e-3) fail(`hand ${k} stopped at ${place}, and the number at ${at()}`);

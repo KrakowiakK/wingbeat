@@ -306,13 +306,15 @@ function advance(n, dt) {
  * rates are the same again.
  * A hand (a time below .05 s) sets a new target every few ms, in a beat that is not the one of the screen. So there the target does not stand between
  * two events, but moves on as fast as the hand: to where it will be when the picture is seen, see steer. That is a guess, and a hand that stops dead has
- * been overtaken by it, so it goes no more than 8 ms beyond the last event, and without news it comes back: after 25 ms the target is that event.
- * aim: the target of the last frame; hand: the speed; age: seconds since the last event.
+ * been overtaken by it, so it goes no further beyond the last event than to where the next one is due, 8 to 17 ms. Less would make one picture stand and
+ * the next one jump whenever an event comes just after the picture and not just before it. Without news it comes back, after 25 to 43 ms, to that event.
+ * aim: the target of the last frame; hand: the speed; gap: seconds between two events; age: seconds since the last one.
  */
 const spring = (q, dt) => {
     const w = 6.6 / q.time;
-    const held = q.hand && q.age < .025;
-    const goal = held ? q.to + q.hand * Math.min(.008, q.age, .025 - q.age) : q.to;
+    const reach = Math.min(.017, Math.max(.008, q.gap));
+    const held = q.hand && q.age < 2 * reach + .009;
+    const goal = held ? q.to + q.hand * Math.min(reach, q.age, 2 * reach + .009 - q.age) : q.to;
     const drift = (goal - q.aim) / dt;
     const { far } = q; // how much is left, kept beside the place, because in a huge number the last steps would be lost in rounding
     const speed = q.speed - drift; // as the target sees it
@@ -821,7 +823,8 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             // way too: the hand does not come from the end of that one.
             const gap = Math.max(1e-4, q.age - age);
             const rate = (to[name] - q.to) / gap;
-            Object.assign(q, { to: to[name], time, age, hand: time < .05 && q.time < .05 && gap < .05 && rate + (q.hand - rate) * Math.exp(-150 * gap) });
+            const old = Math.exp(-150 * gap);
+            Object.assign(q, { to: to[name], time, age, gap: gap + (q.hand && (q.gap - gap) * old), hand: time < .05 && q.time < .05 && gap < .05 && rate + (q.hand - rate) * old });
             if (!q.hand) q.far = q.at - (q.aim = q.to);
             if (!(q.time && awake(s) && s.heard?.has(q))) land(q);
         }
