@@ -255,4 +255,11 @@ tests({
         await t.click('input'); await t.sleep(400); await t.click('input'); await t.sleep(80);
         if (await t.run(BEATS) !== 1) t.fail('a like of a person does not beat any more');
     },
+    async 'in a line of text it lies as high as a Copy button'(t) {
+        await t.open(`<p>A line <button type="button" data-ui="copy" data-text="x"><span>Copy</span></button>
+            <label data-ui="heart"><input type="checkbox" aria-label="Like"></label>
+            <label data-ui="heart"><input type="checkbox"><span>Like</span></label></p>`);
+        const middles = await t.run("[...document.querySelectorAll('[data-ui]')].map(e => e.getBoundingClientRect()).map(r => r.top + r.height / 2)");
+        if (middles.some(m => Math.abs(m - middles[0]) > 3)) t.fail(`the middles lie at ${middles}`);
+    },
 });
