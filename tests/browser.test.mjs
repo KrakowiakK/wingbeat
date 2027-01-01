@@ -18,6 +18,7 @@ const hits = []; // what the browsers asked for; the tests run side by side, so 
 const FACES = (name, base = '') => [['font', 'U+0-FF'], ['font-ext', 'U+100-2FF']].map(([file, range]) => `@font-face{font-family:${name};font-weight:300 900;src:url(${base}/${file}.woff2) format("woff2");unicode-range:${range}}`).join('');
 const engine = file => (process.env.MOTION ? pathToFileURL(`${process.env.MOTION}/${file}`) : new URL(`../src/${file}`, import.meta.url));
 const answer = async (q, r) => {
+    if (!URL.canParse(q.url, 'http://x')) { r.writeHead(400).end(); return; }
     let { pathname: path, searchParams } = new URL(q.url, 'http://x');
     hits.push(path);
     const policy = policies.get(path.split('/')[1]);
@@ -36,7 +37,7 @@ const answer = async (q, r) => {
     if (path.endsWith('.bin')) path = path.replace('.bin', '.woff2'); // a font under another extension
     const [, stamped] = path.match(/^\/[\w-]+\/motion\/(\w+)-stamp\.js$/) || [];
     const file = stamped ? engine(`${stamped}.js`) : path.startsWith('/motion/') ? engine(path.slice(8)) : new URL(path.endsWith('.woff2') ? `./${path.split('/').pop()}` : './page.html', import.meta.url);
-    try { r.writeHead(200, { 'content-type': TYPES[file.pathname.split('.').pop()] || 'text/plain' }); r.end(await readFile(file)); } catch { r.writeHead(404).end(); }
+    try { const body = await readFile(file); r.writeHead(200, { 'content-type': TYPES[file.pathname.split('.').pop()] || 'text/plain' }).end(body); } catch { r.writeHead(404).end(); }
 };
 const [server, stranger] = [createServer(answer), createServer(answer)]; // the second one is another domain to the browser
 for (const one of [server, stranger]) await new Promise((r) => { one.listen(0, '127.0.0.1', r); });

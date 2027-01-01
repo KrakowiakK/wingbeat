@@ -16,7 +16,8 @@ const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=
 export function serve(port = 0, extra = () => null, headers = {}) {
     const server = createServer(async (question, answer) => {
         for (const [name, value] of Object.entries(headers)) answer.setHeader(name, value);
-        let path = decodeURIComponent(new URL(question.url, 'http://localhost').pathname);
+        let path;
+        try { path = decodeURIComponent(new URL(question.url, 'http://localhost').pathname); } catch { answer.writeHead(400, { 'content-type': TYPES.txt }).end('not an address'); return; } // for example /%
         const made = await extra(path);
         if (made?.path) { path = made.path; for (const [name, value] of Object.entries(made.headers ?? {})) answer.setHeader(name, value); } else if (made) { answer.writeHead(200, { 'content-type': TYPES.html, 'cache-control': 'no-store', ...made.headers }).end(made.body); return; }
         let file = new URL(`.${path.replace(/^\/wingbeat\//, '/dist/')}`, ROOT);
