@@ -205,7 +205,7 @@ export default (box, options, { signal, once, engine, calm }) => {
     // The font of the page may come later, with digits of another width.
     fonts.addEventListener('loadingdone', () => { if (width() !== wide) look = ''; update(); }, { signal });
     return {
-        update,
+        update() { if (!held?.()) update(); }, // after a finger the value is read anyway
         release() { watch.disconnect(); clearTimeout(later); digits?.stop(); speak(''); },
         near(on) { close = on; if (on && !svg) return seen ? wake() : build(); },
         colours: () => wing?.refresh(svg),

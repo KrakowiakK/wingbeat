@@ -648,6 +648,15 @@ tests({
             if (apart(plain, scene) > 80) t.fail(`${number} ${unit}: the scene is ${apart(plain, scene)} levels apart from the plain drawing`);
         }
     },
+    async 'a script sets another value while a finger rests on the ring: ring and number stay, and no event tells of it'(t) {
+        await open(t, dial(50), { head: `<script>${NOTE}</script>` });
+        await t.press(point(t, 0)); await t.sleep(300);
+        await t.run(set(5)); await t.sleep(1300); // the plain drawing under the scene is right a second later
+        if (await shown(t) !== '50%') t.fail(`held at 50 it shows ${await shown(t)}`);
+        await t.lift(point(t, 0)); await t.sleep(1600);
+        if (await shown(t) !== '5%' || await value(t) !== '5') t.fail(`let go it shows ${await shown(t)}, and the control holds ${await value(t)}`);
+        if ((await t.run('log')).length) t.fail(`events: ${await t.run('log')}`);
+    },
 }, { width: 500, height: 420 });
 
 /** Goes on turning with the button down. */

@@ -86,7 +86,7 @@ const RAW = 'onpointerrawupdate' in globalThis ? 'pointerrawupdate' : 'pointermo
  * be read, and it would be behind the finger.
  */
 export function turning(own, control, signal, scale, show) {
-    let hold; // { id of the pointer, was, last, turn, part, till, came: when the value last changed, pace: for the digits }
+    let hold; // { id of the pointer, was, turned: whether the finger has changed the value, last, turn, part, till, came: when it last did, pace: for the digits }
     const hear = (type, work) => { own.addEventListener(type, (e) => { if (e.target.matches('.wing-grip')) work(e); }, { signal }); };
     const tell = type => control.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
     /** The mark goes to the finger, and the value to the nearest step. */
@@ -94,6 +94,7 @@ export function turning(own, control, signal, scale, show) {
         const { left, top, width, height } = own.getBoundingClientRect();
         const [from, by, low, high] = scale();
         const angle = mod(Math.atan2(e.clientX - left - width / 2, top + height / 2 - e.clientY) * 180 / Math.PI - from, 360);
+        if (!first && angle === hold.last) return; // Safari says it again when something else on the page has moved
         // Over the gap and past the ends the angle is counted on, so that nothing jumps from full to empty.
         if (first) hold.turn = angle > by / 2 + 180 ? angle - 360 : angle; else hold.turn += mod(angle - hold.last + 180, 360) - 180;
         hold.turn -= 360 * Math.trunc(hold.turn / (by + 360));
@@ -106,14 +107,15 @@ export function turning(own, control, signal, scale, show) {
         if (control.value !== was) {
             hold.pace = Math.min(.09, Math.max(0, (e.timeStamp - hold.came - 40) * .0014));
             hold.came = e.timeStamp;
+            hold.turned = true;
             tell('input');
         }
         show();
     };
     const end = () => {
-        const { was } = hold;
+        const { was, turned } = hold;
         hold = undefined;
-        if (control.value !== was) tell('change');
+        if (turned && control.value !== was) tell('change'); // otherwise a script has set it, and the page knows
         show(.2);
     };
     hear('pointerdown', (e) => {
