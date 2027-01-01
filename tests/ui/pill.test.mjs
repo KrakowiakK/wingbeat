@@ -214,4 +214,15 @@ tests({
             if (off) t.fail(`${kind || 'without texts'}, ${on ? 'wide' : 'narrow'} again: ${off} pixels differ`);
         }
     },
+    async 'in a dialog that opens with a scale, on a page with zoom: the marker and the texts lie on their items'(t) {
+        const OFF = "(()=>{const all=[...document.querySelectorAll('.wing-own>div>a')],items=[...document.querySelectorAll('nav>a')],rect=el=>el.getBoundingClientRect(),off=(a,b)=>Math.max(...['left','top','right','bottom'].map(side=>Math.abs(rect(a)[side]-rect(b)[side])));return [off(document.querySelector('.wing-own>div>i'),document.querySelector('[aria-current]')),...all.map((a,i)=>off(a,items[i]))].map(v=>Math.round(10*v)/10)})()";
+        for (const css of ['@keyframes in{from{scale:.5}}#in{animation:in .3s}', 'body{zoom:1.25}', '#in{scale:1.5;transform-origin:0 0}']) {
+            await t.open(`<div id="in">${nav()}</div>${ROUTER}`, { css }); await t.sleep(700);
+            for (const i of [1, 3]) {
+                if (i > 1) { await t.click(`nav>a:nth-child(${i})`); await t.sleep(700); }
+                const off = await t.run(OFF);
+                if (Math.max(...off) > 1) t.fail(`${css}, item ${i}: the marker and the copies lie ${off} px beside`);
+            }
+        }
+    },
 });

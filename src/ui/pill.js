@@ -75,19 +75,22 @@ export default (box, options, { signal, calm }) => {
     const place = () => {
         const chosen = items.find(el => el.matches(CHOSEN) || el.querySelector(CHOSEN));
         const zero = own.getBoundingClientRect();
-        const sharp = v => Math.round(v * devicePixelRatio) / devicePixelRatio; // where the browser draws the edge of a box
-        const bare = [zero.left - shift[0], zero.top - shift[1]]; // where our node lies without the shift of the last time
+        // In a dialog that opens with a scale, or on a page with zoom, a px of the window is not one of ours.
+        const larger = zero.width / parseFloat(getComputedStyle(own).width);
+        const zoom = Math.abs(larger - 1) > .001 ? larger : 1;
+        const sharp = v => (zoom === 1 ? Math.round(v * devicePixelRatio) / devicePixelRatio : v); // where the browser draws the edge of a box
+        const bare = [zero.left - shift[0] * zoom, zero.top - shift[1] * zoom]; // where our node lies without the shift of the last time
         const [left, top] = bare.map(sharp);
         shift = [left - bare[0], top - bare[1]];
         const spots = items.map(el => el.getBoundingClientRect());
         own.style.margin = `${shift[1]}px 0 0 ${shift[0]}px`;
-        items.forEach((el, i) => { const { style } = row.children[i + 1]; style.left = `${spots[i].left - left}px`; style.top = `${spots[i].top - top}px`; });
+        items.forEach((el, i) => { const { style } = row.children[i + 1]; style.left = `${(spots[i].left - left) / zoom}px`; style.top = `${(spots[i].top - top) / zoom}px`; });
         const r = spots[items.indexOf(chosen)];
         const seen = r ? '1' : '0';
         if (own.style.opacity && own.style.opacity !== seen && !calm()) own.animate({ opacity: [getComputedStyle(own).opacity, seen] }, 150);
         own.style.opacity = seen;
         if (!r) { item = null; return; }
-        const spot = [sharp(r.left) - left, sharp(r.top) - top, sharp(r.right) - left, sharp(r.bottom) - top];
+        const spot = [sharp(r.left) - left, sharp(r.top) - top, sharp(r.right) - left, sharp(r.bottom) - top].map(v => v / zoom);
         const soft = item && item !== chosen && !calm();
         const [across, down] = [0, 1].map(i => Math.sign(Math.round(spot[i] - edges[i].at)));
         edges.forEach((edge, i) => {
@@ -101,7 +104,7 @@ export default (box, options, { signal, calm }) => {
         });
         if (item !== chosen && box.scrollWidth > box.clientWidth) { // the neighbours show a little too
             const view = box.getBoundingClientRect();
-            box.scrollBy({ left: Math.min(0, r.left - view.left - 40) + Math.max(0, r.right - view.right + 40), behavior: soft ? 'smooth' : 'auto' });
+            box.scrollBy({ left: (Math.min(0, r.left - view.left - 40) + Math.max(0, r.right - view.right + 40)) / zoom, behavior: soft ? 'smooth' : 'auto' });
         }
         item = chosen;
         if (soft && !last) { last = performance.now(); first = true; requestAnimationFrame(step); } else if (!last) paint();
