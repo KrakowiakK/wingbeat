@@ -41,7 +41,7 @@ export default (box, options, { signal, calm }) => {
         const at = more => edges.map((edge, i) => edge.at + (i > 1 ? more : -more));
         for (const [el, more] of [[shadow, 0], [cap, way]]) { const [x, y, right, bottom] = at(more); Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${right - x}px`, height: `${bottom - y}px` }); }
         const [x, y, right, bottom] = at(1 - way);
-        row.style.clipPath = `inset(${y}px calc(100% - ${right}px) calc(100% - ${bottom}px) ${x}px round calc(var(--ui-round) + ${1 - way}px))`;
+        row.style.clipPath = `inset(${y}px calc(100% - ${right}px) calc(100% - ${bottom}px) ${x}px round ${way ? 'var(--ui-round)' : 0})`; // at rest the box has the corners, a pixel within the cut
         own.classList.toggle('is-going', !!last);
     };
     /**
