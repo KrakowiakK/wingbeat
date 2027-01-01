@@ -89,15 +89,16 @@ const KEYS = {
     ArrowLeft: [37, '\uE012'], ArrowUp: [38, '\uE013'], ArrowRight: [39, '\uE014'], ArrowDown: [40, '\uE015'],
 };
 /**
- * A film out of screenshots, for browsers that do not hand over their frames: far fewer than were shown, a few to a dozen a second. A screenshot of
+ * A film out of screenshots, for browsers that do not hand over their frames: fewer than were shown, a few to sixty a second. A screenshot of
  * Firefox now and then waits 10 s for something, and the canvases painted by workers are then missing from it, though not from the screen: it is
- * left out. There is always at least one frame, if need be the one after the work.
+ * left out. It happens far less often with 60 pictures a second than with one after the other, which made 500. There is always at least one frame, if
+ * need be the one after the work.
  */
 const shots = shot => async (work) => {
     const [frames, times] = [[], []];
     let going = true;
     const done = work().finally(() => { going = false; });
-    while (going || !frames.length) { const began = Date.now(); const frame = await shot(); if (Date.now() - began < 8000) { times.push(began); frames.push(frame); } }
+    while (going || !frames.length) { const began = Date.now(); const frame = await shot(); if (Date.now() - began < 8000) { times.push(began); frames.push(frame); } await sleep(Math.max(0, began + 16 - Date.now())); }
     await done;
     return Object.assign(frames, { times });
 };

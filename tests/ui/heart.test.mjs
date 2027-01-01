@@ -27,13 +27,22 @@ const ends = (t, what, test) => t.until(what, async () => test((await t.shot('',
 const FULL = 260; // px of a full heart, a little less than it has
 const most = (frames, what) => Math.max(...frames.map(f => f[what]));
 /** Once it has been full, it stays full: nobody sees it filled, empty and filled again. */
-const once = (t, frames) => { const from = frames.findIndex(f => f.heart > FULL); if (from < 0 || frames.slice(from).some(f => f.heart < FULL * .75)) t.fail(`filled, and then empty again: ${frames.map(f => Math.round(f.heart)).join(' ')}`); };
+const once = (t, frames) => { const from = frames.findIndex(f => f.heart > FULL); if (from < 0 || frames.slice(from).some(f => f.heart < FULL * .75)) t.fail(`${from < 0 ? 'never full' : 'filled, and then empty again'}: ${frames.map(f => Math.round(f.heart)).join(' ')}`); };
+/**
+ * A film from an empty heart to a full one, with marks or without. Firefox sometimes stands still for ten seconds while it is photographed, and then the
+ * film is over too early or has missed the marks: such a one says nothing and is taken again, three times at most.
+ */
+const whole = async (t, name, work, { tail = 900, marks = true, before = () => {} } = {}) => {
+    for (let more = t.kind === 'firefox' ? 3 : 0; ; more -= 1) {
+        await before();
+        const frames = await film(t, name, work, tail);
+        if (!more || (frames.at(-1).heart > FULL && (!marks || most(frames, 'beyond') >= 8))) return frames;
+    }
+};
 
 tests({
     async 'a like of a person: it fills on the way, beats, and marks fly beyond the button'(t) {
-        await t.open(HEART, PLACE);
-        await awake(t);
-        const frames = await film(t, 'heart-like', () => t.click(box));
+        const frames = await whole(t, 'heart-like', () => t.click(box), { async before() { await t.open(HEART, PLACE); await awake(t); } });
         once(t, frames);
         if (t.kind.startsWith('chrome') && !frames.some(f => f.heart > 60 && f.heart < 200)) t.fail('it did not fill, it was full at once');
         if (most(frames, 'beyond') < 8) t.fail(`${most(frames, 'beyond')} px of marks beyond the button`);
@@ -69,14 +78,16 @@ tests({
         if (t.kind.startsWith('chrome') && leap > 110) t.fail(`${Math.round(leap)} px changed in one frame`);
     },
     async 'a button whose aria-pressed the page changes'(t) {
-        await t.open('<button type="button" data-ui="heart" aria-pressed="false" aria-label="Like"></button>', PLACE);
-        await t.run("document.querySelector('button').addEventListener('click',e=>setTimeout(b=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true'),150,e.currentTarget))");
-        await awake(t);
-        const frames = await film(t, 'heart-button', () => t.click(box), 1100);
+        const begin = async () => {
+            await t.open('<button type="button" data-ui="heart" aria-pressed="false" aria-label="Like"></button>', PLACE);
+            await t.run("document.querySelector('button').addEventListener('click',e=>setTimeout(b=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true'),150,e.currentTarget))");
+            await awake(t);
+        };
+        const frames = await whole(t, 'heart-button', () => t.click(box), { tail: 1100, before: begin });
         once(t, frames);
         if (most(frames, 'beyond') < 8) t.fail('no marks for the like of a person');
         await t.sleep(1000);
-        const page = await film(t, 'heart-button-page', async () => { for (const on of [false, true]) { await t.run(`document.querySelector('button').setAttribute('aria-pressed','${on}')`); await t.sleep(400); } }, 500);
+        const page = await whole(t, 'heart-button-page', async () => { for (const on of [false, true]) { await t.run(`document.querySelector('button').setAttribute('aria-pressed','${on}')`); await t.sleep(400); } }, { tail: 500, marks: false });
         if (most(page, 'beyond') || page.at(-1).heart < FULL) t.fail('the page changed the attribute: no marks, but full');
     },
     async 'the plain drawing and the scene look the same, so nothing jumps when they change places'(t) {
