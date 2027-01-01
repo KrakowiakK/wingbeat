@@ -57,6 +57,7 @@
 }
 
 .is-ui[data-ui="dial"] > input::-moz-range-track,
+.is-ui[data-ui="dial"] > input::-moz-range-progress,
 .is-ui[data-ui="dial"] > input::-moz-range-thumb {
     opacity: 0;
 }

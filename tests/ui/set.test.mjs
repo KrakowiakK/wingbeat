@@ -229,4 +229,17 @@ tests({
         }
         if (await t.run("document.querySelectorAll('#about > div').length") !== 1) t.fail('an old title has stayed');
     },
+    async 'a page that draws every slider of its own: no track and no thumb of it shows in the wave and the dial'(t) {
+        const body = `<div data-ui="wave"><input type="range" step="any" value="40" aria-label="Position"></div>${MADE.dial(1)}`;
+        const bare = async (css) => { await t.open(body, { css, engine: false }); await t.sleep(200); t.logs(); return t.shot(); };
+        const was = await bare('');
+        const track = 'height:4px;background:red;border:2px solid red;box-shadow:0 0 0 3px red';
+        const thumb = 'width:30px;height:30px;margin-top:-13px;background:red;border:3px solid red';
+        const now = await bare(['webkit-slider-runnable-track', 'moz-range-track', 'moz-range-progress'].map(part => `input[type=range]::-${part}{${track}}`).join('') + ['webkit-slider', 'moz-range'].map(part => `input[type=range]::-${part}-thumb{${thumb}}`).join(''));
+        if (now.differs(was)) t.fail(`${now.differs(was)} pixels are different`);
+        // Nor does it change how wide the thumb is, and so which value lies under a press: with 12 px of 1052 it is 95.5, with 36 px 96.6.
+        await t.click(t.at('[data-ui=wave] input', .95));
+        const value = await t.run("+document.querySelector('[data-ui=wave] input').value");
+        if (Math.abs(value - 95.6) > .4) t.fail(`a press at 95% gives ${value}`);
+    },
 }, { width: 1100, height: 900 });
