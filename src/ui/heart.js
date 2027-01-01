@@ -50,9 +50,9 @@ export default (box, options, page) => {
     /** The scene keeps its place from the click until the last mark is gone, counted anew from every change. The beat, the longest of all, takes 750 ms. */
     const work = () => { clearTimeout(ends); it.busy = true; ends = setTimeout(() => { it.busy = false; }, 900); };
 
-    async function change() {
+    async function change(e) {
         const now = performance.now();
-        const person = now - mine < 1000;
+        const person = now - mine < 1000 && (control === box || e?.type === 'change'); // a button answers later; a checkbox says it itself
         // A finger presses and lets go before there is a scene: a moment later the marks can fly.
         if (person && liked() !== shown) await it.wait(120);
         const on = liked();

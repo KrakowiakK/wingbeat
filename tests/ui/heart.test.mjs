@@ -245,4 +245,14 @@ tests({
         const order = await t.run("(()=>{const b=document.querySelectorAll('[data-ui]')[1];return b.querySelector('.wing-icon').getBoundingClientRect().left>b.querySelector('span').getBoundingClientRect().left})()");
         if (!order) t.fail('from right to left the heart comes first, on the right');
     },
+    async 'taken back by a person, and the form is reset a moment later: the heart is full again without a beat'(t) {
+        await t.open('<form><label data-ui="heart" data-plain><input type="checkbox" checked aria-label="Like"></label></form>');
+        const BEATS = "document.querySelector('.wing-own>svg').getAnimations().filter(one=>one.effect.getKeyframes().some(key=>'scale' in key&&key.scale!=='none')).length";
+        await t.click('input'); await t.sleep(400);
+        await t.run("(document.querySelector('form').reset(),1)"); await t.sleep(80);
+        if (!await t.run("document.querySelector('.wing-own>svg').matches('.is-on')")) t.fail('it is not full again');
+        if (await t.run(BEATS)) t.fail('it beats as if a person had liked it');
+        await t.click('input'); await t.sleep(400); await t.click('input'); await t.sleep(80);
+        if (await t.run(BEATS) !== 1) t.fail('a like of a person does not beat any more');
+    },
 });
