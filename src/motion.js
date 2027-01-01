@@ -2001,11 +2001,14 @@ class Scene {
 
     /**
      * Something has changed around the picture: in a moment we look where it is now. One that is no longer on the page is let go, but not at once,
-     * because a page may take it out only to put it elsewhere, and there it goes on.
+     * because a page may take it out only to put it elsewhere, and there it goes on. That time is counted from the moment it left, whatever else changes.
      */
     later() {
+        const out = !this.svg.isConnected;
+        if (out && this.out) return;
+        this.out = out;
         clearTimeout(this.timer);
-        this.timer = setTimeout(() => { if (this.svg.isConnected) this.build(); else this.stop(); }, this.tell ? 160 : 0);
+        this.timer = setTimeout(() => { this.out = false; if (this.svg.isConnected) this.build(); else this.stop(); }, this.tell ? 160 : 0);
     }
 
     build(force = false) {

@@ -2869,6 +2869,14 @@ const TESTS = {
         await expect(b, 'the picture', [375, 300, GREEN], [20, 430, NIGHT], [90, 90, YELLOW]);
         quiet(b);
     },
+    async 'a picture taken off the page is let go also while the page keeps changing beside it'(b) {
+        await start(b, `<div id="log">${dark(FLOAT).replace('<svg', '<p>0</p><svg')}</div>${dark(FLOAT)}`); await load(b); await staged(b, 2);
+        await b.run("(setInterval(()=>{const p=document.createElement('p');p.textContent=Date.now();document.querySelector('#log p').replaceWith(p)},50),document.querySelector('#log .box svg').remove(),1)");
+        for (let i = 0; i < 20 && await b.run('api.stats().then(s=>s.scenes)') > 1; i += 1) await sleep(100);
+        const left = await b.run("api.stats().then(s=>[s.scenes,document.querySelectorAll('#log .motion-layer').length].join())");
+        if (left !== '1,0') fail(`scenes, layers: ${left}`);
+        quiet(b);
+    },
     async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
         const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
         const bad = [];
