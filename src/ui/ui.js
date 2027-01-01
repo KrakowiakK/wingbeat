@@ -208,6 +208,8 @@ function start() {
     for (const query of [LESS, ...MEDIA]) query.addEventListener('change', recolour);
     // A form that was reset has its old values back only after the event. Its controls may lie outside it.
     document.addEventListener('reset', ({ target }) => { setTimeout(() => { for (const box of live.keys()) if ([...box.querySelectorAll('input')].some(el => el.form === target)) renew(box); }); });
+    // Safari on a phone shows :active, the pressed look, only on a page that listens to touches.
+    document.addEventListener('touchstart', () => {}, { passive: true });
     // Not at once, because a bundler or a slow page may bring the styles after the script.
     setTimeout(() => { if (live.size && !getComputedStyle(root).getPropertyValue('--ui-size')) console.warn('wingbeat ui: ui.css is missing from <head>'); }, 3000);
 }

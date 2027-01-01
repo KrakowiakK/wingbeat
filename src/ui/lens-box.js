@@ -18,6 +18,11 @@
  */
 const OPTICS = ['by', 'zoom', 'rim', 'split', 'blur', 'shine', 'shadow', 'light', 'colors']; // what goes on to the glass as it is written
 const REST = .8; // the number that lifts the glass: 0 = it is not there yet, REST = it lies on the picture, 1 = somebody holds it
+/**
+ * Seconds the glass takes to come under the pointer. The events of a mouse and the frames of a screen have beats of their own: put there at once, the
+ * glass stood still in one frame and went twice as far in the next. This evens it out, and costs about five thousandths of a second.
+ */
+const SOFT = .03;
 const RAW = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove'; // in Chrome the second one is a frame late
 let glass;
 /**
@@ -176,10 +181,10 @@ export default (box, options, { signal, engine }) => {
     for (const el of [box, photo]) size.observe(el);
     on(photo, 'load', () => { ready = true; fit(); }); // another file: of srcset, of <picture>, or of a script
 
-    /** Under the pointer at once, unless the glass is still on its way to it. Beyond the frame it goes a third of the way, and then less and less. */
+    /** Under the pointer, see SOFT, unless the glass is still on its way to it. Beyond the frame it goes a third of the way, and then less and less. */
     const pull = (e) => {
         const to = unit(e.clientX, e.clientY).map((v, i) => (held !== null && stuck(ranges[i]) ? home[i] : v + away[i]));
-        go(inside(to).map((v, i) => { const more = to[i] - v; return v + more * r / (3 * r + 2 * Math.abs(more)); }), Math.max(0, calm - e.timeStamp) / 1000);
+        go(inside(to).map((v, i) => { const more = to[i] - v; return v + more * r / (3 * r + 2 * Math.abs(more)); }), Math.max(SOFT, (calm - e.timeStamp) / 1000));
     };
     /** Whether a press takes hold of the glass. One that follows a mouse is under it everywhere, and is held only to set the ranges. */
     const holds = ({ target }) => (carried ? !grip.hidden && ranges[0] && (target === grip || photo.contains(target)) && !target.closest('a') : target === grip);

@@ -202,6 +202,10 @@ tests({
         await t.run("(early.querySelector('button').click(),1)"); await t.until('the other announcement', 'said.length===2');
         if (await t.run(home) !== 'early') t.fail(`then in ${await t.run(home)}`);
     },
+    async 'the page listens to touches, without holding them up, otherwise Safari on a phone shows no pressed look'(t) {
+        await t.open(DIAL, { head: "<script>window.touches=[];{const add=document.addEventListener;document.addEventListener=function(type,work,how){if(type==='touchstart')touches.push(how?.passive);return add.call(this,type,work,how)}}</script>" });
+        if (`${await t.run('touches')}` !== 'true') t.fail(`listeners: ${await t.run('touches.length')}, passive: ${await t.run('touches')}`);
+    },
     async 'nothing inside a node of ours is taken for an element'(t) {
         await t.open(HEART);
         await t.run(`(()=>{const own=document.createElement('div');own.className='wing-own';own.innerHTML=${JSON.stringify(HEART)};document.body.append(own);own.append(document.querySelector('label').cloneNode(true));const inner=document.createElement('b');inner.dataset.ui='dail';own.append(inner)})()`);

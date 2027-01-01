@@ -1332,6 +1332,25 @@ const TESTS = {
         const under = await film(12.5, { 0: go(1, .6), 3: go(.5, 0) });
         if (under[3] !== 150 || under.at(-1) !== 150) fail(`under a finger it stands at ${under}`);
     },
+    async 'after a rest the first picture already shows the motion, however soon it comes'() {
+        for (const [what, act] of [['a number', s => s.tell('lead', { to: { n: 1 }, time: .4 })], ['a signal', s => s.tell('play', { name: 'go' })]]) for (const wait of [0, 1, 9, 16]) {
+            clean();
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [what === 'a number' ? led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }) : node('cue', { cue: 'go', every: .4, keys: keys([0], [1, { x: 300 }]) })]));
+            const at = () => spot(s.px, 400, red).x - 10;
+            run(30); // it sleeps
+            act(s);
+            // Chrome gives a worker that has just asked for a frame the last tick of the screen at once: its time is older than the command.
+            clock += wait;
+            const [[id, { f }]] = ticks;
+            ticks.delete(id);
+            f(clock - 16);
+            const first = at();
+            if (first < 2) fail(`${what}, ${wait} ms after the command: the first picture shows nothing yet`);
+            if (first > 13) fail(`${what}, ${wait} ms after the command: it begins with a jump of ${first}`);
+            let [was, step] = [first, first];
+            for (let i = 0; i < 4; i += 1) { run(1, i ? 1000 / 60 : .67); const now = at(); if (now - was < step * .6) fail(`${what}, ${wait} ms after the command: after ${step} px only ${now - was}`); [was, step] = [now, now - was]; }
+        }
+    },
     async 'a number: every motion knows its ends, and with loop it goes round'() {
         const pose = (kind, n, rest, loop) => { const one = led('n', kind, rest, loop); const at = one.ends ? Math.max(0, Math.min(1, n)) : (n - Math.floor(n)) % 1; return MOVES[kind](one)(at, {}); };
         const strip = { keys: keys([0], [1, { y: -100 }]) };
@@ -1471,7 +1490,7 @@ const TESTS = {
     },
     async 'a number that is interrupted never passes what was asked for, also when the new way is slower, and neither its place nor its speed jumps'() {
         const at = s => spot(s.px, 400, red).x - 10;
-        const make = async () => { const n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }); const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [n], { leads: { n: 0 } })); run(3); return [s, () => n.led.at]; };
+        const make = async () => { const n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }); const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 370, y: 20, w: 9, h: 9, fill: WHITE, node: 1 }], [n, node('spin')], { leads: { n: 0 } })); run(3); return [s, () => n.led.at]; }; // something turns in the corner, so the painter is awake and a command gets no whole first step
         const lead = (s, n, time) => s.tell('lead', { to: { n }, time });
         // .6 in a tenth of a second, and after one frame slowly back: it may go on, but never past .6.
         const [quick] = await make();
@@ -2526,6 +2545,20 @@ const TESTS = {
         const rest = s.drawn;
         run(60);
         if (s.drawn - rest > 1) fail('it does not fall asleep');
+    },
+    async 'lens: moved, it repaints little more than what it changes: its shadow falls to one side only'() {
+        for (const light of [-35, 60, 150, 270]) {
+            const s = await show(scene(1000, 1000, hills, [{ fx: 'lens', zone: [280, 280, 720, 720], round: 220, light, node: 0 }], [led('x', 'keys', { keys: keys([0, { x: -100 }], [1, { x: 100 }]) })], { leads: { x: .5 } }));
+            run(2);
+            const [was, before] = [s.px, s.canvas.area];
+            s.tell('lead', { to: { x: .52 }, time: 0 });
+            run();
+            const now = s.px;
+            let [x0, y0, x1, y1] = [1e9, 1e9, 0, 0];
+            for (let i = 0; i < now.length; i += 1) if (now[i] !== was[i]) { const [x, y] = [i % 1000, Math.floor(i / 1000)]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+            const changed = (x1 - x0) * (y1 - y0);
+            if (!(changed > 1e5) || s.canvas.area - before > changed * 1.35) fail(`light from ${light}: ${s.canvas.area - before} px handed over, ${changed} changed`);
+        }
     },
     async 'lens: moved very slowly it glides and does not flicker'() {
         const board = (x, y) => ((x >> 3) + (y >> 3) & 1 ? [250, 250, 250] : [10, 10, 10]); // the hardest picture: fine and with full contrast

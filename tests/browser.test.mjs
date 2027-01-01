@@ -2562,7 +2562,7 @@ const TESTS = {
         if (!b.logs.some(l => l.includes('nothing moves'))) fail(`a picture without motion: ${b.logs.join(' | ')}`);
     },
     async 'seek and lead go straight to the painter, and the first picture shows as soon as the painter says it is on the screen'(b) {
-        await b.before("window.asked=0;{const ask=requestAnimationFrame;window.requestAnimationFrame=f=>{asked+=1;return ask(f)}}");
+        await b.before("window.asked=0;{const ask=requestAnimationFrame;window.requestAnimationFrame=f=>{asked+=f.name!=='conduct';return ask(f)}}"); // the beat for the workers of Safari is no work for a command
         const icon = '<div style="position:relative"><svg data-motion viewBox="0 0 90 90" style="width:90px;height:90px"><rect y="40" width="10" height="10" fill="#fd0" data-lead="at" data-move="keys" data-keys="0 linear; 100 x:80"/></svg></div>';
         await start(b, icon); await load(b); await staged(b); await sleep(400);
         const same = await b.run(`(async()=>{
@@ -3775,6 +3775,20 @@ const TESTS = {
         if (both.length < 2 || seen.filter(([x, y]) => x < 0 && y < 0).length < 2) fail(`positions: ${JSON.stringify(seen)}`);
         const most = Math.max(...both.map(([x, y]) => Math.abs(x - y)));
         if (most > 26) fail(`the sleeping scene is ${most.toFixed(0)} px away from the one that does not sleep: ${JSON.stringify(seen)}`); // a frame is 6 px
+    },
+    async 'Safari: the page beats time for a painter that paints, and not at rest; the others need no beat'(b) {
+        const during = async (ms) => { await b.run('(beats=0,1)'); await sleep(ms); return b.run('beats'); };
+        await start(b, sprites(false));
+        await b.run("(()=>{window.beats=0;const tell=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...more){beats+=m.do==='strike';return tell.call(this,m,...more)}})()");
+        await load(b); await staged(b); await sleep(1200);
+        const moving = await during(1000);
+        await b.run('(api.pause(true),1)'); await sleep(1500);
+        const resting = await during(500);
+        await b.run('(api.pause(false),1)'); await sleep(1000);
+        const again = await during(1000);
+        const beats = `${moving} beats, ${resting} at rest, ${again} afterwards`;
+        if (resting || (b.kind === 'webkit' ? Math.min(moving, again) < 10 : moving + again)) fail(beats);
+        quiet(b);
     },
     async 'a page that forbids inline styles (CSP) gets its styles back, and nothing is reported'(b) {
         await start(b, '');

@@ -50,6 +50,30 @@ tests({
         if (frames.at(-1).beyond) t.fail('a mark stayed');
         await t.rests();
     },
+    async 'the colour rises evenly, and the beat has no corners'(t) {
+        await t.open(HEART, { ...PLACE, engine: false });
+        await t.sleep(300);
+        await t.click(box);
+        // The plain drawing has the pen and the beat of the scene, and its clock can be stopped: no speed of a computer plays a part.
+        const [pen, scale] = await t.run(`(() => {
+            window.all = document.querySelector('.wing-icon').getAnimations({ subtree: true });
+            for (const one of all) one.pause();
+            const corners = all.flatMap(one => one.effect.getKeyframes()).filter(key => key.scale && key.computedOffset < 1 && key.easing === 'linear');
+            return [all.find(one => one.effect.getKeyframes().some(key => key.strokeDashoffset)).effect.getTiming().duration, corners.length];
+        })()`);
+        if (scale) t.fail(`${scale} parts of the beat begin and end at full speed`);
+        const areas = [];
+        for (let i = 0; i <= 20; i += 1) {
+            await t.run(`all.forEach(one => { one.currentTime = one.effect.getKeyframes().some(key => key.strokeDashoffset) ? ${pen * .999 * i / 20} : 0; })`);
+            areas.push(seen(await t.shot('', { of: box, spare: 20 })).heart);
+        }
+        const steps = areas.slice(1).map((v, i) => v - areas[i]);
+        // A swell: it grows to the greatest step and falls after it. Whatever goes the other way is a knock.
+        const top = steps.indexOf(Math.max(...steps));
+        const knocks = steps.slice(1).reduce((sum, v, i) => sum + Math.max(0, i < top ? steps[i] - v : v - steps[i]), 0);
+        if (knocks > FULL * .05) t.fail(`${Math.round(knocks)} px of knocks in the steps of the colour: ${steps.map(Math.round).join(' ')}`);
+        t.logs(); // Firefox says that the engine is missing
+    },
     async 'taken back, or set by the page: no marks and no beat'(t) {
         await t.open(LIKED, PLACE);
         await awake(t);

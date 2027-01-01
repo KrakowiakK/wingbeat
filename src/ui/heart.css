@@ -21,10 +21,12 @@
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+    transition: box-shadow .15s;
 }
 
+/* As many shadows as above, one after another of the same kind, otherwise they jump. */
 [data-ui="heart"]:active {
-    box-shadow: 0 1px 1px rgb(0 0 0 / calc(.2 * var(--ui-lift))), inset 0 1px 2px rgb(0 0 0 / calc(.08 * var(--ui-lift)));
+    box-shadow: 0 1px 1px rgb(0 0 0 / calc(.2 * var(--ui-lift))), 0 0 4px -4px transparent, inset 0 1px 2px rgb(0 0 0 / calc(.08 * var(--ui-lift)));
 }
 
 [data-ui="heart"]:has(> :not(input, .wing-own)) {
@@ -71,7 +73,7 @@
 .wing-pen {
     fill: none;
     stroke: #fff;
-    stroke-width: 6.6;
+    stroke-width: 32;
     stroke-linecap: round;
     stroke-linejoin: round;
 }

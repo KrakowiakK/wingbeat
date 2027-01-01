@@ -45,6 +45,16 @@ const apart = (a, b) => {
     }
     return Math.round(most);
 };
+/** Notes down every number that the page sends to the painter: [its name, the seconds it may take]. */
+const LEADS = "<script>window.leads=[];{const{postMessage:send}=Worker.prototype;Worker.prototype.postMessage=function(m,...more){if(m?.do==='lead')for(const name in m.to)leads.push([name,m.time]);return send.call(this,m,...more)}}</script>";
+/**
+ * The events of a mouse and the frames of a screen do not go in step: what is put under the pointer at once stands still in one frame and goes twice as
+ * far in the next. So it has to take a moment, and not so long that it would fall behind.
+ */
+const softly = async (t, name) => {
+    const times = (await t.run('leads')).filter(([which]) => which === name).map(([, time]) => time);
+    if (times.length < 8 || times.some(time => time < .02 || time > .05)) t.fail(`${name} under the pointer, in seconds: ${times.join(' ')}`);
+};
 const open = async (t, html, how) => { await t.open(html, how); await t.ready(); await t.sleep(250); };
 /** The number that the page itself shows, put together from left to right: a text, or the digits of the plain drawing (they are read under a scene too, a second later). */
 const shown = t => t.run("[...document.querySelectorAll('.wing-own > svg:not([data-motion]) text')].filter(e=>e.textContent).sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(e=>e.textContent).join('')");
@@ -140,6 +150,14 @@ tests({
         if (off(await at(t), 81) > 1) t.fail('after the finger it stands at the value');
         await t.rests();
     },
+    async 'under the finger the mark goes evenly, whatever the beat of the events is'(t) {
+        await open(t, dial(40), { head: LEADS });
+        await t.press(point(t, -27)); await t.sleep(400); // the press itself goes there more slowly
+        await t.run('(leads.length=0,1)');
+        for (let i = 0; i < 20; i += 1) { await t.move(point(t, -25 + i * 3)); await t.sleep(8); }
+        await softly(t, 'value');
+        await t.lift(point(t, 32));
+    },
     async 'a press goes there softly, and a press without a turn changes nothing twice'(t) {
         await open(t, dial(10));
         await t.run(NOTE);
@@ -163,6 +181,19 @@ tests({
         await turn(t, 342, 380, 300, { hold: true });
         if (await value(t) !== '100') t.fail(`a full circle: ${await value(t)}`);
         await t.lift(point(t, 20));
+    },
+    async 'under a finger the digits roll from number to number, and stand when it stands'(t) {
+        await open(t, dial(20));
+        await t.press(point(t, -135 + 2.7 * 20)); await t.sleep(600);
+        await t.run("(()=>{window.ones=[];const tell=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...more){for(const n in m.to)if(/ones$/.test(n))ones.push(m.to[n]*10);return tell.call(this,m,...more)}})()");
+        for (let v = 20; v < 29; v += .1) { await t.move(point(t, -135 + 2.7 * v)); await t.sleep(12); } // so slowly that each number is seen
+        await t.move(point(t, -135 + 2.7 * 29));
+        await t.sleep(600);
+        const ones = await t.run('ones');
+        const between = ones.filter(v => Math.abs(v - Math.round(v)) > .1).length;
+        if (between < 9) t.fail(`between two numbers: ${between} of ${ones.length}, ${ones.map(v => v.toFixed(2)).join(' ')}`);
+        if (ones.at(-1) !== 9) t.fail(`at the end: ${ones.at(-1)}`);
+        await t.lift(point(t, -135 + 2.7 * 29));
     },
     async 'a value that a script sets during a drag does not fight the finger'(t) {
         await open(t, dial(40));

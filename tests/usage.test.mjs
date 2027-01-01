@@ -85,6 +85,7 @@ TESTS['the lists of examples lead to all of them'] = async (b) => {
         const files = [...readdirSync(new URL(`../examples/${dir}`, import.meta.url)).filter(f => f.endsWith('.html') && f !== 'index.html'), ...more].sort().join();
         if (links !== files) fail(`${links} instead of ${files}`);
     }
+    await b.go(page('/left.html', html('', ''))); // the page of the set is still loading its pictures, and what breaks off would be said in the next test
 };
 TESTS['the example with signals: a click, a state, the button that stops everything'] = async (b) => {
     await check(b, `${root}examples/signals.html`, { api: '/dist/wingbeat.js' });

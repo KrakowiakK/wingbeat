@@ -1,4 +1,5 @@
 // The Copy button in a browser: node tests/ui/copy.test.mjs [browser] [part of a name]. The tools are described in kit.mjs.
+import { motion } from '../../src/ui/copy-scene.js';
 import { tests } from './kit.mjs';
 
 const button = (attributes = '', label = '<span>Copy code</span>') => `<button type="button" data-ui="copy" ${attributes}>${label}</button>`;
@@ -46,7 +47,26 @@ async function course(t, id) {
 }
 const between = (t, what, value, from, to) => { if (!(value >= from && value <= to)) t.fail(`${what}: ${value}, not ${from} to ${to}`); };
 
+/** The poses of the mark in the scene: [number from 0 to 100, the twelve coordinates of its line and two more]. */
+function poses() {
+    const text = motion({}, {}, null, [], new AbortController().signal).scene('<svg>', '');
+    const lines = new Map([...text.matchAll(/id="-(a\d+)" d="([^"]+)"/g)].map(([, id, d]) => [id, d.match(/-?[\d.]+/g).map(Number)]));
+    return text.match(/data-lead="mark" data-keys="([^"]+)"/)[1].split(';').map(key => key.trim().split(/ shape:#-/)).map(([at, id]) => [+at, lines.get(id)]);
+}
+
 tests({
+    async 'the line of the mark goes on evenly while its number does, without a stop between two states'(t) {
+        const keys = poses();
+        const pose = (at) => {
+            const i = Math.max(1, keys.findIndex(([end]) => end >= at));
+            const [[from, a], [to, b]] = [keys[i - 1], keys[i]];
+            return a.map((v, k) => v + (b[k] - v) * (at - from) / (to - from));
+        };
+        // The cross .. the tick, in thirty equal steps of the number; how far the joint or an end of the line goes in each.
+        const steps = Array.from({ length: 30 }, (_, i) => [pose(i * 3), pose(i * 3 + 3)]).map(([a, b]) => Math.max(...[0, 6, 12].map(k => Math.hypot(a[k] - b[k], a[k + 1] - b[k + 1]))));
+        const typical = [...steps].sort((a, b) => a - b)[15];
+        if (Math.max(...steps) > typical * 2 || Math.min(...steps) < typical * .1) t.fail(`uneven: ${steps.map(v => v.toFixed(2)).join(' ')}`);
+    },
     async 'it copies and says so'(t) {
         await t.open(COPY, { head: HEAD });
         await t.click('[data-ui]');

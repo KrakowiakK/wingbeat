@@ -49,6 +49,21 @@ tests({
         await press(t);
         await t.until('it to begin again', `!${SONG}.muted&&${SONG}.currentTime<3&&!${SONG}.paused`, 4000);
     },
+    async 'the page is held up: the disc turns on, here and on the page of the whole set'(t) {
+        for (const [page, of] of [[PAGE, '#deck'], ['/examples/ui/index.html', '#disc']]) {
+            await t.go(page); await t.ready(of);
+            await t.until('the song', "!document.querySelector('[data-ui=\"play\"]').disabled");
+            await t.run(`(document.querySelector('${of}').scrollIntoView({block:'center'}),${SONG}.volume=0,1)`);
+            await t.run("(()=>{window.soft=[];const tell=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...more){if('disc' in Object(m.to))soft.push(m.time>0);return tell.call(this,m,...more)}})()");
+            await t.sleep(300);
+            await press(t); await t.until('the music', `!${SONG}.paused`); await t.sleep(2500);
+            if (!await t.run('soft.length>9&&soft.every(Boolean)')) t.fail(`${page}: the painter has no way left to go`); // the frames below may be those of the arm
+            // Work of the page that takes half a second. What is led frame by frame stands still as long, and then it jumps.
+            const more = await t.engine("stats().then(a=>{for(const end=performance.now()+500;performance.now()<end;);return engine.stats().then(b=>b.drawn-a.drawn)})");
+            if (more < 10) t.fail(`${page}: ${more} frames in half a second`);
+            await press(t);
+        }
+    },
     async 'reduced motion: the music plays, the disc stands'(t) {
         if (t.kind === 'firefox') return; // no media() there
         await t.media({ calm: true });

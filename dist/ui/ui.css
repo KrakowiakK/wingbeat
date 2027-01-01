@@ -403,9 +403,10 @@ box-shadow: 0 1px 2px rgb(0 0 0 / calc(.14 * var(--ui-lift))), 0 6px 14px -6px r
 cursor: pointer;
 touch-action: manipulation;
 -webkit-tap-highlight-color: transparent;
+transition: box-shadow .15s;
 }
 [data-ui="heart"]:active {
-box-shadow: 0 1px 1px rgb(0 0 0 / calc(.2 * var(--ui-lift))), inset 0 1px 2px rgb(0 0 0 / calc(.08 * var(--ui-lift)));
+box-shadow: 0 1px 1px rgb(0 0 0 / calc(.2 * var(--ui-lift))), 0 0 4px -4px transparent, inset 0 1px 2px rgb(0 0 0 / calc(.08 * var(--ui-lift)));
 }
 [data-ui="heart"]:has(> :not(input, .wing-own)) {
 padding: .5em 1.1em .5em .8em;
@@ -443,7 +444,7 @@ stroke: var(--ui-ink);
 .wing-pen {
 fill: none;
 stroke: #fff;
-stroke-width: 6.6;
+stroke-width: 32;
 stroke-linecap: round;
 stroke-linejoin: round;
 }
@@ -596,11 +597,25 @@ position: absolute;
 clip-path: inset(50%);
 }
 [data-ui="pill"]:not(.is-ui) :is([aria-current]:not([aria-current="false"]), [aria-selected="true"], label:has(:checked)),
-[data-ui="pill"] > .wing-own > i {
+[data-ui="pill"] > .wing-own > div > i {
 border-radius: var(--ui-round);
 color: var(--wing-on-cap);
 background: linear-gradient(165deg, var(--wing-light), transparent 60%) var(--wing-cap);
 box-shadow: inset 0 1px var(--wing-light), 0 1px 2px var(--wing-shade), 0 5px 10px -5px var(--wing-shade);
+}
+[data-ui="pill"] > .wing-own > div > i {
+box-shadow: inset 0 1px var(--wing-light);
+}
+[data-ui="pill"] > .wing-own.is-going > div > i {
+border-radius: calc(var(--ui-round) + 1px);
+box-shadow: inset 0 2px var(--wing-light);
+}
+[data-ui="pill"] > .wing-own > i::before {
+content: "";
+position: absolute;
+inset: 1px;
+border-radius: max(0px, calc(var(--ui-round) - 1px));
+box-shadow: 0 1px 2px 1px var(--wing-shade), 0 5px 10px -4px var(--wing-shade);
 }
 [data-ui="pill"] > .wing-own {
 inset: 4px;
@@ -640,7 +655,7 @@ font-size: 0;
 vertical-align: middle;
 cursor: pointer;
 touch-action: manipulation;
-transition: translate .07s, box-shadow .07s;
+transition: translate .07s, box-shadow .07s, opacity .2s;
 -webkit-tap-highlight-color: transparent;
 }
 [data-ui="play"]:active {
@@ -653,6 +668,7 @@ cursor: default;
 }
 [data-ui="play"][data-for]:not(.is-ui) {
 visibility: hidden;
+opacity: 0;
 }
 [data-ui="play"]::before,
 [data-ui="play"]::after {
@@ -686,11 +702,6 @@ clip-path: polygon(56.8% 32.2%, 57.6% 30.3%, 59.5% 29.5%, 65.5% 29.5%, 67.4% 30.
 border: 1px solid;
 forced-color-adjust: none;
 }
-}
-@property --wing-at {
-syntax: "<number>";
-inherits: true;
-initial-value: 0;
 }
 [data-ui="wave"] {
 --wing-thumb: 12px;
@@ -735,7 +746,7 @@ position: relative;
 justify-self: stretch;
 block-size: 100%;
 margin-inline: calc(var(--wing-thumb) / 2);
-transition: --wing-at 0s cubic-bezier(.25, .8, .3, 1);
+transition: opacity .2s;
 }
 [data-ui="wave"] svg {
 position: absolute;
