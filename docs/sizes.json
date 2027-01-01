@@ -110,8 +110,8 @@
       "gzip": 1187
     },
     "ui/ui.css": {
-      "bytes": 20233,
-      "gzip": 4750
+      "bytes": 20283,
+      "gzip": 4756
     },
     "ui/ui.js": {
       "bytes": 6695,
@@ -258,7 +258,7 @@
         "shape.js",
         "morph.js"
       ],
-      "gzip": 83166
+      "gzip": 83172
     },
     {
       "name": "dial",
@@ -276,7 +276,7 @@
         "draw.js"
       ],
       "use": [],
-      "gzip": 68514
+      "gzip": 68520
     },
     {
       "name": "lens",
@@ -295,7 +295,7 @@
         "ui/lens-paint.js"
       ],
       "use": [],
-      "gzip": 90005
+      "gzip": 90011
     },
     {
       "name": "heart",
@@ -314,7 +314,7 @@
       "use": [
         "draw.js"
       ],
-      "gzip": 66387
+      "gzip": 66393
     },
     {
       "name": "pill",
@@ -325,7 +325,7 @@
       ],
       "near": [],
       "use": [],
-      "gzip": 10090
+      "gzip": 10096
     },
     {
       "name": "play",
@@ -336,7 +336,7 @@
       ],
       "near": [],
       "use": [],
-      "gzip": 8814
+      "gzip": 8820
     },
     {
       "name": "wave",
@@ -347,7 +347,7 @@
       ],
       "near": [],
       "use": [],
-      "gzip": 10660
+      "gzip": 10666
     }
   ]
 }

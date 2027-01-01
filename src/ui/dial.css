@@ -14,6 +14,12 @@
     isolation: isolate;
 }
 
+/* As tall as wide also in a corner of the page (position: absolute), where Safari forgets the aspect-ratio of a box with fit-content. */
+[data-ui="dial"]::after {
+    content: "";
+    padding-block-start: 100%;
+}
+
 /* The border can be seen only in forced colours. */
 [data-ui="dial"]::before {
     content: "";

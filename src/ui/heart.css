@@ -5,12 +5,14 @@
     vertical-align: middle;
 }
 
-/* The body: a soft round button under one lamp, or a pill when there is a text beside the heart. */
+/*
+ * The body: a soft round button under one lamp, or a pill when there is a text beside the heart. Not a grid: when the page puts that into a corner
+ * (position: absolute), Safari draws the heart far below the button.
+ */
 [data-ui="heart"] {
     --wing-light: light-dark(#fff, rgb(255 255 255 / .12));
-    display: inline-grid;
-    grid-auto-flow: column;
-    place-content: center;
+    display: inline-flex;
+    justify-content: center;
     align-items: center;
     column-gap: .5em;
     box-sizing: border-box;
@@ -62,6 +64,7 @@
 /* The marks fly beyond the button. contain: a heart at the edge of the page gives it no scrollbar for that. */
 [data-ui="heart"] > .wing-icon {
     contain: layout;
+    flex: none;
     order: -1;
     inline-size: calc(var(--ui-size) * 6 / 11);
     aspect-ratio: 1;

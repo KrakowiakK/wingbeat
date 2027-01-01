@@ -253,6 +253,14 @@ tests({
         const [own, copy] = await item(true);
         if (!own || own !== copy) t.fail(`back again the item is ${own} px wide and its copy ${copy}`);
     },
+    async 'put by the page into a corner, absolute or fixed: what is drawn stays in its box'(t) {
+        await t.open(songs + set(1) + '<label data-ui="heart" id="worded"><input type="checkbox"><span>Like it</span></label>', { css: LAYOUT }); await t.sleep(300);
+        const far = await t.run(`(async()=>{const out=[];for(const box of document.querySelectorAll('[data-ui]')){
+            const look=()=>{const b=box.getBoundingClientRect();return [[b.width,b.height],...[...box.querySelectorAll('*')].filter(el=>el.getClientRects().length).map(el=>{const r=el.getBoundingClientRect();return [r.x-b.x,r.y-b.y]})]};
+            const was=look();for(const position of ['absolute','fixed']){Object.assign(box.style,{position,inset:'10px auto auto 10px'});await new Promise(done=>setTimeout(done,60));
+            const most=Math.max(...look().map((v,i)=>Math.hypot(v[0]-was[i][0],v[1]-was[i][1])));if(most>1.5)out.push(box.id+' '+position+' '+Math.round(most)+' px');box.style.position=box.style.inset='';}}return out})()`);
+        if (far.length) t.fail(`out of its place: ${far.join(', ')}`);
+    },
     async 'switched off, every one of them looks like it, also the items of a pill and their copies under the marker'(t) {
         const tabs = '<div data-ui="pill" id="tabs" role="tablist"><button type="button" role="tab" aria-selected="true">Day</button><button type="button" role="tab" aria-selected="false">Week</button></div>';
         await t.open(songs + NAMES.filter(name => name !== 'lens').map(name => MADE[name](1)).join('') + tabs, { css: LAYOUT }); await t.sleep(300);
