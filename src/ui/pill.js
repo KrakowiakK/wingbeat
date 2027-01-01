@@ -32,6 +32,7 @@ export default (box, options, { signal, calm }) => {
     const edges = [0, 0, 0, 0].map(at => ({ at, speed: 0, turn: 0, to: at, pull: AHEAD })); // left, top, right, bottom; turn: how fast the speed changes
     let shift = [0, 0]; // what puts our node on a whole pixel of the screen
     let items = [];
+    let pairs = []; // every part of them with its copy
     let item = null; // under the marker
     let last = 0; // the time of the last frame, 0 = at rest
     let first = false; // the next frame is the first one of a motion
@@ -105,12 +106,18 @@ export default (box, options, { signal, calm }) => {
         item = chosen;
         if (soft && !last) { last = performance.now(); first = true; requestAnimationFrame(step); } else if (!last) paint();
     };
+    /** The copies look like their items. All is read before anything is written, otherwise every copy would lay the page out again. */
+    const dress = () => {
+        const looks = pairs.map(([part]) => { const css = getComputedStyle(part); return LOOK.map(name => css.getPropertyValue(name)); });
+        pairs.forEach(([, { style }], i) => { LOOK.forEach((name, k) => { style.setProperty(name, looks[i][k]); }); });
+    };
     const make = () => {
         items = [...box.querySelectorAll(ITEM)].filter(el => !own.contains(el));
+        pairs = [];
         const all = items.map((el) => {
             const copy = el.cloneNode(true);
             const [from, to] = [el, copy].map(node => [node, ...node.querySelectorAll('*')].filter(part => !part.ownerSVGElement));
-            from.forEach((part, i) => { const css = getComputedStyle(part); for (const name of LOOK) to[i].style.setProperty(name, css.getPropertyValue(name)); });
+            pairs.push(...from.map((part, i) => [part, to[i]]));
             // A copy is a picture: no control, no element of the set, no scene of the engine, and nothing that these have put into the item.
             for (const part of copy.querySelectorAll('input, .wing-own, .motion-layer')) part.remove();
             for (const part of [copy, ...copy.querySelectorAll('*')]) {
@@ -119,11 +126,12 @@ export default (box, options, { signal, calm }) => {
             }
             return copy;
         });
+        dress();
         row.replaceChildren(cap, ...all);
-        for (const el of [box, ...items]) size.observe(el);
+        for (const el of [box, ...items]) size.observe(el, { box: 'border-box' });
         place();
     };
-    const size = new ResizeObserver(() => { place(); });
+    const size = new ResizeObserver(() => { dress(); place(); });
     const change = new MutationObserver((list) => {
         const seen = list.filter(({ target }) => !own.contains(target));
         if (seen.some(({ type, attributeName: name }) => type !== 'attributes' || name === 'class')) make(); else if (seen.length) place();

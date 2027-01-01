@@ -202,4 +202,16 @@ tests({
         await t.media({});
         if (off > .6) t.fail(`it is still ${off} px away`);
     },
+    async 'laid out in another way: under the marker everything is as if the page had begun like this'(t) {
+        const css = 'div{container-type:inline-size;width:600px}nav{margin:20px}@container (width<400px){nav>a>span{display:none}nav.small>a>span{display:block;font-size:11px}nav.small>a{flex-direction:column;gap:0;padding:0 4px}}';
+        const wide = on => t.run(`(document.querySelector('div').style.width='${on ? 600 : 360}px',new Promise(done=>setTimeout(done,200,1)))`);
+        for (const kind of ['', 'small']) for (const on of [false, true]) {
+            await t.open(`<div style="width:${on ? 600 : 360}px">${nav(links(), `class="${kind}"`)}</div>`, { css }); await t.sleep(200);
+            const should = await t.shot('', { of: 'nav' });
+            await t.open(`<div style="width:${on ? 360 : 600}px">${nav(links(), `class="${kind}"`)}</div>`, { css }); await t.sleep(200);
+            await wide(on);
+            const off = (await t.shot(`pill-anew-${kind}-${on}`, { of: 'nav', zoom: 2 })).differs(should);
+            if (off) t.fail(`${kind || 'without texts'}, ${on ? 'wide' : 'narrow'} again: ${off} pixels differ`);
+        }
+    },
 });
