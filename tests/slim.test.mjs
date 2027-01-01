@@ -95,6 +95,10 @@ test('the engine keeps its kernels and loses its comments', () => {
     assert.equal(kernels, 10);
 });
 
-test('styles lose only whole lines', () => {
-    assert.equal(slimCss('/* a description\n   goes on */\n.a .b > :not(.c) {\n    margin: 0 calc(1px + 2px); /* stays */\n}\n'), '.a .b > :not(.c) {\nmargin: 0 calc(1px + 2px); /* stays */\n}\n');
+test('styles lose whole lines and the edges of lines, and nothing inside one', () => {
+    assert.equal(slimCss('/* a description\n   goes on */\n.a .b > :not(.c) {\n    margin: 0 calc(1px + 2px); /* stays */\n}\n'), '.a .b > :not(.c){margin:0 calc(1px + 2px); /* stays */\n}');
+    assert.equal(slimCss('@media (min-width: 9px) and (hover) {\n    .a :hover,\n    a:focus + .b {\n        --x: ;\n        content: "{ ; } a: b";\n        transition: top 1s,\n            left 1s;\n    }\n}\n'),
+        '@media (min-width: 9px) and (hover){.a :hover,a:focus + .b{--x: ;content:"{ ; } a: b";transition:top 1s,left 1s}}');
+    assert.equal(slimCss('.a::before {\n    content: "one {\\\n;\\\n}";\n}\n'), '.a::before {\ncontent: "one {\\\n;\\\n}";\n}\n', 'a string over several lines');
+    assert.equal(slimCss('.a\\ {\n    top: 0;\n}\n'), '.a\\ {\ntop: 0;\n}\n', 'a name that ends with a space');
 });

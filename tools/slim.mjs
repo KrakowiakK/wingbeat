@@ -95,5 +95,12 @@ function slimParts(code) {
 
 export const slim = code => slimParts(code) ?? code;
 
-/** In CSS spaces can mean something, so only whole lines go: comments, empty lines and indents. */
-export const slimCss = code => code.replace(/(?<![^\n])[ \t]*(?:(?:\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/[ \t]*)?\n|(?=\S))/g, '');
+/**
+ * In CSS spaces can mean something, so only whole lines go (comments, empty ones), and at the edges of a line what never means anything: the indent, the
+ * line end after { } ; and a comma, the semicolon before }, the space before { and after the name of a property. None of this can be a part of a string
+ * or of a name, except after a \, and then the edges stay too.
+ */
+export const slimCss = (code) => {
+    const lines = code.replace(/(?<![^\n])[ \t]*(?:(?:\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/[ \t]*)?\n|(?=\S))/g, '');
+    return /\\[\s{};,]/.test(lines) ? lines : lines.replace(/;(?=\n\})| (?=\{\n)|(?<=^[\w-]+:) (?=[^\s;])|(?<=[{};,])\n/gm, '');
+};
