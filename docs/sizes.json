@@ -30,16 +30,16 @@
       "gzip": 416
     },
     "motion.js": {
-      "bytes": 105085,
-      "gzip": 38145
+      "bytes": 106602,
+      "gzip": 38675
     },
     "painter.js": {
-      "bytes": 31706,
-      "gzip": 12722
+      "bytes": 32024,
+      "gzip": 12842
     },
     "pixels.js": {
-      "bytes": 47247,
-      "gzip": 18808
+      "bytes": 47479,
+      "gzip": 18918
     },
     "relief.js": {
       "bytes": 11943,
@@ -136,7 +136,7 @@
         "painter.js",
         "pixels.js"
       ],
-      "gzip": 70433
+      "gzip": 71193
     },
     {
       "name": "… and `data-draw`",
@@ -148,7 +148,7 @@
         "pixels.js",
         "draw.js"
       ],
-      "gzip": 73067
+      "gzip": 73827
     },
     {
       "name": "… and `shape:`",
@@ -161,7 +161,7 @@
         "shape.js",
         "morph.js"
       ],
-      "gzip": 86779
+      "gzip": 87539
     },
     {
       "name": "… and `water`",
@@ -173,7 +173,7 @@
         "pixels.js",
         "water.js"
       ],
-      "gzip": 73888
+      "gzip": 74648
     },
     {
       "name": "… and `mesh`",
@@ -186,7 +186,7 @@
         "fields.js",
         "effects.js"
       ],
-      "gzip": 79548
+      "gzip": 80308
     },
     {
       "name": "… and the `lens`",
@@ -199,7 +199,7 @@
         "ui/lens.js",
         "ui/lens-paint.js"
       ],
-      "gzip": 78628
+      "gzip": 79388
     },
     {
       "name": "Everything",
@@ -221,7 +221,7 @@
         "water.js",
         "wingbeat.js"
       ],
-      "gzip": 124583
+      "gzip": 125343
     },
     {
       "name": "Motions, when every picture has `data-motion=\"canvas\"`",
@@ -231,7 +231,7 @@
         "motion.js",
         "painter.js"
       ],
-      "gzip": 51625
+      "gzip": 52275
     }
   ],
   "elements": [
@@ -254,7 +254,7 @@
         "shape.js",
         "morph.js"
       ],
-      "gzip": 81772
+      "gzip": 82422
     },
     {
       "name": "dial",
@@ -272,7 +272,7 @@
         "draw.js"
       ],
       "use": [],
-      "gzip": 66554
+      "gzip": 67204
     },
     {
       "name": "lens",
@@ -291,7 +291,7 @@
         "ui/lens-paint.js"
       ],
       "use": [],
-      "gzip": 89398
+      "gzip": 90158
     },
     {
       "name": "heart",
@@ -310,7 +310,7 @@
       "use": [
         "draw.js"
       ],
-      "gzip": 64875
+      "gzip": 65525
     },
     {
       "name": "pill",
