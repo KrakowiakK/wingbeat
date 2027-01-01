@@ -814,10 +814,11 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
             // in the browsers whose workers keep to the screen, and 15 in Safari, where the last events come after the beat, see strike.
             const age = Math.max(-.05, ((last || sent) - sent + beat / 2 - (busy ? 4.5 : 9)) / 1000);
             // The speed is a mean, the older the lighter, because the events come in whole pixels and a little late, and two of them may be one that an
-            // element has answered twice. After a pause it begins anew.
+            // element has answered twice. After a pause it begins anew, and after a soft
+            // way too: the hand does not come from the end of that one.
             const gap = Math.max(1e-4, q.age - age);
             const rate = (to[name] - q.to) / gap;
-            Object.assign(q, { to: to[name], time: time ?? q.time, age, hand: time < .05 && gap < .05 && rate + (q.hand - rate) * Math.exp(-150 * gap) });
+            Object.assign(q, { to: to[name], time: time ?? q.time, age, hand: time < .05 && q.time < .05 && gap < .05 && rate + (q.hand - rate) * Math.exp(-150 * gap) });
             if (!q.hand) q.far = q.at - (q.aim = q.to);
             if (!(q.time && awake(s) && s.heard?.has(q))) land(q);
         }

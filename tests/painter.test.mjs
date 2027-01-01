@@ -1680,6 +1680,16 @@ const TESTS = {
         try { await s.build(scene(60, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [node('spin')], { pixels: null })); } catch { /* nobody listens to this one on a page */ } finally { globalThis.createImageBitmap = real; }
         if (s.events.length !== 1 || s.events[0].lost !== 'scene' || !/no memory/.test(s.events[0].text)) fail(`the page got ${JSON.stringify(s.events)}`);
     },
+    async 'a hand that takes hold of a number on its soft way is not taken for one that came from its end'() {
+        for (const loop of [false, true]) for (const wait of [5, 16, 40]) {
+            clean();
+            const n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) }, loop);
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [n], { leads: { n: .2 } })); run(3);
+            s.tell('lead', { to: { n: .9 }, time: .3 }); run(1, wait);
+            s.tell('lead', { to: { n: .1 }, time: .03 });
+            for (let i = 0; i < 20; i += 1) { run(1); if (n.led.at < .1 - 1e-3) fail(`${wait} ms after the soft one it is led to .1, and stands at ${n.led.at}`); }
+        }
+    },
     async 'the first motion of a page begins as softly as the others, also on a fast screen that the painter does not know yet'() {
         for (const hz of [60, 120, 144]) {
             clean();
