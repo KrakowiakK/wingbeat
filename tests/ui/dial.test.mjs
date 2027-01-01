@@ -679,6 +679,14 @@ tests({
         const [corner, top] = [[2, 2, 26, 26], [110, 0, 30, 12]].map(([x0, y0, w, h]) => { let n = 0; for (let y = y0; y < y0 + h; y += 1) for (let x = x0; x < x0 + w; x += 1) n += ring.at(x, y).some((v, i) => Math.abs(v - without.at(x, y)[i]) > 40); return n; });
         if (corner > 20 || top < 30) t.fail(`pixels of the ring in the corner: ${corner}, at the top: ${top}`);
     },
+    async 'the caption of a small dial can still be read, and stays between the ends of the ring'(t) {
+        for (const wide of [120, 160, 220]) {
+            await t.open(dial(40, { caption: '<small>Humidity</small>' }), { css: `[data-ui]{width:${wide}px}` });
+            const [size, width, at] = await t.run("(()=>{const el=document.querySelector('small'),r=el.getBoundingClientRect(),b=el.parentNode.getBoundingClientRect();return [parseFloat(getComputedStyle(el).fontSize),el.scrollWidth,(r.left+r.right)/2-b.left]})()");
+            if (size < 12) t.fail(`${wide} px: the caption has ${size} px`);
+            if (Math.abs(at - wide / 2) > 1 || width > .55 * wide) t.fail(`${wide} px: the caption is ${width} px wide, its middle at ${at}`);
+        }
+    },
 }, { width: 500, height: 420 });
 
 /** Goes on turning with the button down. */

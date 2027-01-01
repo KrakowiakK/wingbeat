@@ -77,7 +77,7 @@
     inset-block-start: 63%;
     max-inline-size: 38%;
     color: var(--ui-dim);
-    font-size: clamp(.6875rem, 5.5cqi, 1rem);
+    font-size: clamp(.75rem, 5.5cqi, 1rem);
     line-height: 1.15;
     text-align: center;
     text-wrap: balance;
