@@ -454,4 +454,11 @@ tests({
         const before = await t.painted(); await t.sleep(400);
         if (await t.painted() === before) t.fail('the scene of the author stands still');
     },
+    async 'the two ranges change places: the first one is the one across again'(t) {
+        await begin(t, '', '', ranges('value="20"', 'value="80"'));
+        await t.run("(document.querySelector('figure').insertBefore(document.querySelector('#y'),document.querySelector('#x')),1)");
+        await t.sleep(300); await t.ready(); await t.sleep(900);
+        const [x, y] = await t.run(PLACE);
+        if (!near([x, y], [52.8 + 2.944 * 80, 52.8 + 1.344 * 20], 2)) t.fail(`the first says 80, the second 20, and the glass lies at ${x} ${y}`);
+    },
 });

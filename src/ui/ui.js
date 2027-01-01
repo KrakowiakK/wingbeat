@@ -199,7 +199,7 @@ const page = new MutationObserver((list) => {
             // A control that comes later than its box, or comes back.
             const home = node.parentElement?.closest('[data-ui]');
             const it = live.get(home);
-            if (!node.closest('.wing-own') && (broken.has(home) || (it?.held && parts(home).some(part => !it.held.includes(part))))) mend(home, () => { make(home, it?.options); });
+            if (!node.closest('.wing-own') && (broken.has(home) || (it?.held && parts(home).some((part, i) => part !== it.held[i])))) mend(home, () => { make(home, it?.options); });
         }
     }
 });
