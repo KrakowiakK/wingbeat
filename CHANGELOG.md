@@ -20,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A scene takes the place of the plain SVG about 30 ms sooner (a small icon, from `scan()`: 33 ms instead of 66), because the painter itself says when its first picture is on the screen.
 - `seek` goes straight to the painter. It no longer takes four frames of the page and a measurement of the layout with every call.
 - An effect behind a `clip-path` or a mask looks as it does without the window. Until now `water`, `fog`, `aurora` and `mesh` were laid out on the part inside the window alone, so there the pattern changes. The canvas is as large as the whole effect now, also behind a small window.
-- The engine is 2.5 kB larger to download (gzip).
+- The engine is 1.6 kB larger to download (gzip).
 
 ### Fixed
 
