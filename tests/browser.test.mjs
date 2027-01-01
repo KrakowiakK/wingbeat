@@ -2861,6 +2861,14 @@ const TESTS = {
         }
         quiet(b);
     },
+    async 'a page that throws out only the still background of a picture gets it back'(b) {
+        await start(b, dark('<circle data-move="float" cx="60" cy="60" r="20" fill="#fd0"/><rect x="200" y="150" width="100" height="100" fill="#0a5"/>')); await load(b); await staged(b); await sleep(200);
+        if (!await b.run("document.querySelectorAll('img.motion-layer').length")) fail('there is no such layer here');
+        await b.run("(document.querySelector('img.motion-layer').remove(),1)"); await sleep(600);
+        if (await b.run("document.querySelectorAll('svg.is-motion+img+canvas').length") !== 1) fail('the layers do not lie in their order');
+        await expect(b, 'the picture', [375, 300, GREEN], [20, 430, NIGHT], [90, 90, YELLOW]);
+        quiet(b);
+    },
     async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
         const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
         const bad = [];

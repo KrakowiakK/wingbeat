@@ -1966,8 +1966,9 @@ class Scene {
     /** They lie in the same parent, also when the page has moved the picture, or has thrown out all that it did not know and left only its own SVG. */
     follow() {
         const { svg } = this;
-        if (!this.canvas || this.canvas.parentNode === svg.parentNode) return;
-        for (const el of [this.canvas, this.image]) if (el) svg.after(el);
+        const all = [this.canvas, this.image].filter(Boolean);
+        if (all.every(el => el.parentNode === svg.parentNode)) return;
+        for (const el of all) svg.after(el);
         if (this.ready) svg.classList.add('is-motion');
     }
 
