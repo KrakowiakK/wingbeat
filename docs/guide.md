@@ -121,16 +121,17 @@ There is no build step and nothing to configure. The engine finds every `<svg da
   import { lead } from '/wingbeat/wingbeat.js';
   const [svg, input] = document.querySelectorAll('svg, input');
   lead(svg, { volume: input.value });
-  input.addEventListener('input', () => lead(svg, { volume: input.value }, { time: 0 })); // under a finger: at once
+  input.addEventListener('input', () => lead(svg, { volume: input.value }, { time: .03 })); // under a finger
 </script>
 ```
 
 - **It works with** `float`, `sway`, `spin`, `pulse`, `glow`, `orbit`, `path`, `keys`, `particles`, `wave`, `frames` and motions of your own, which get the number instead of the seconds. `data-every` then means nothing, and `data-delay` and `data-each` count in the number: with `data-each=".1"` every next child starts 0.1 later, so the fifth one is at its end at 1.4.
 - **It stops at 0 and 1**, whatever number you give. With `loop` it goes round instead, the same for every motion: 1, 2 and −1 look like 0, and −.25 like .75. (`wave` and `particles` are not where they started after one round, so with `loop` they jump there.) A strip with ten digits and the first one again under them turns from 9 to 0 and on with `data-lead="units loop" data-keys="0; 100 y:-400"` and `lead(svg, { units: n / 10 })`, where `n` keeps growing. A needle: `data-move="spin" data-by="270"`, or a clock hand with `loop`.
-- **Softly:** the picture reaches the number in 0.3 s, or `{ time: 1 }`. When the number changes on the way, the motion goes on from where it is, with its speed. Turned back, it may still go on a little, but never past the furthest number you have asked for, also when the new time is longer. `{ time: 0 }` is for what a finger holds. A time that is negative, endless or not a number means at once too, and the longest one is an hour. One number has one speed at a time; what should come later, like the tail of a drop, gets a second number.
+- **Softly:** the picture reaches the number in 0.3 s, or `{ time: 1 }`. When the number changes on the way, the motion goes on from where it is, with its speed. Turned back, it may still go on a little, but never past the furthest number you have asked for, also when the new time is longer. `{ time: 0 }` is at once; so is a time that is negative, endless or not a number, and the longest one is an hour. One number has one speed at a time; what should come later, like the tail of a drop, gets a second number.
+- **Under a finger or a mouse:** `{ time: .03 }`. Events do not come in step with the screen, so a number put where the last one was stands in one frame and goes twice as far in the next. Below 0.05 s it does not wait between two events but goes on with the speed of the hand, and moves as evenly as the hand does. For a drag of your own listen to `pointerrawupdate` where it exists and to `pointermove` elsewhere: in Chrome the second comes when the painter has already begun its frame, so the picture would be a frame later.
+- **Something that turns for as long as the page says so,** such as a record: `loop`, a number that only grows, a little in every frame of the page, and `{ time: 1 }`. It gathers speed and runs out by itself, and it does not stumble when the page is late.
 - **A number is never lost:** you may set it before the scene is built, and the first frame already has it. When paused, off screen, in a hidden tab, stopped with `seek` or with reduced motion the picture goes to the number at once, so nobody comes back to a motion halfway.
 - **Over a real control:** put an `<input type="range">` with `opacity: 0` over the picture, so the keys and screen readers work: `examples/numbers.html` in the repository. A dial with rolling digits over such an input is ready-made: [`dial`](ui.md#dial) of Wingbeat UI.
-- **Level with the finger.** In Chrome `pointermove` comes just after the painter has begun its frame, so the picture is one frame behind an HTML element moved in the same event. On `pointerrawupdate` it is not.
 
 ### Drawing itself: `data-draw`
 
@@ -202,7 +203,7 @@ Icons that answer a click, a loop, a chart and a landscape that turns into a tow
     lead(svg, { x: .7, y: .5 });
     svg.addEventListener('onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove', (e) => {
         const box = svg.getBoundingClientRect();
-        lead(svg, { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height }, { time: 0 });
+        lead(svg, { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height }, { time: .03 });
     });
 </script>
 ```
@@ -249,8 +250,8 @@ import { play, lead, pause, seek, refresh, scan, addMove, addEffect, ground, pos
 | Function | What it does |
 |---|---|
 | `play(svg, 'hop')` | starts every `cue` and `burst` with this name from the beginning; if they were just going back, they go on from where they are. Called again during the motion (fast clicking) it does not jump: a `cue` moves to its new beginning within 0.12 s |
-| `play(svg, 'hop', { back: true })` | takes them back from where they are, without a delay, for example when the cursor leaves |
-| `lead(svg, { volume: .4 })`, `lead(svg, { x: .1, y: .7 }, { time: 0 })` | sets the numbers that lead motions: softly, in 0.3 s or in `time` seconds, or at once, see [`data-lead`](#led-by-a-number-data-lead) |
+| `play(svg, 'hop', { back: true })` | takes them back from where they are, without a delay, for example when the cursor leaves. One that is still on its way first loses its speed: the turn takes 0.06 s |
+| `lead(svg, { volume: .4 })`, `lead(svg, { x: .1, y: .7 }, { time: .03 })` | sets the numbers that lead motions: softly, in 0.3 s or in `time` seconds. `.03` is for a finger, 0 is at once, see [`data-lead`](#led-by-a-number-data-lead) |
 | `pause()`, `pause(true)`, `pause(false)` | toggles, stops, resumes all motion on the page. When paused, `play` gives the final pose at once, and entrances are over, also those interrupted halfway |
 | `seek(svg, 4.2)`, `seek(svg)` | stops one picture at this second of its continuous motion, or at the current moment; `cue` and `scroll` stay where they were, also when the page is paused. The picture stands there also after `refresh` and after it comes back on screen, until `seek(svg, false)` lets it go on. `NaN` or `Infinity` changes nothing and gives a warning. For a screenshot: `pause(true); seek(svg, 12)` |
 | `refresh(svg)` | call it **after every change to the picture, its colours or attributes** (a dark theme, for example), also while the engine is still building the scene, and when the picture moved only because the style of its parent changed; by itself the engine notices only `data-state`, a change of size and new siblings |

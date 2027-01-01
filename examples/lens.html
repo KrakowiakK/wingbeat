@@ -61,11 +61,11 @@
         const evening = document.querySelector('#evening');
         const HOME = { x: .5, y: .66 }; // over the shore, where the boat passes
         lead(evening, HOME);
-        let since = null; // when the cursor came; the lens catches up with it in 0.3 s and from then on lies exactly under it
+        let since = null; // when the cursor came; the lens catches up with it in 0.3 s and from then on goes with it
         const hold = (e) => {
             since ??= e.timeStamp;
             const box = evening.getBoundingClientRect();
-            lead(evening, { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height }, { time: Math.max(0, .3 - (e.timeStamp - since) / 1000) });
+            lead(evening, { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height }, { time: Math.max(.03, .3 - (e.timeStamp - since) / 1000) });
         };
         evening.addEventListener('onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove', hold);
         evening.addEventListener('pointerdown', hold); // a finger does not move before it comes

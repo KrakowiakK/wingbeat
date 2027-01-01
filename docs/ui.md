@@ -46,7 +46,7 @@ That is all. `ui.js` finds every `data-ui` on the page, also in what is added la
 | [`play`](#play) | play and pause | `<button>` | CSS |
 | [`wave`](#wave) | a slider in the shape of a sound | `<input type="range">` | CSS |
 
-**Why three of them do without the engine.** We built the elements both ways and measured them in Chrome. With the engine the play sign took two to four times as much work as plain CSS, the marker the same on an ordinary screen and half as much again on a dense one, and forty waves took three times the memory of forty made of HTML. The dial is the opposite case: there the engine did a third to a quarter of the work of CSS. The heart was cheaper with it too, by a quarter to a half, and for `copy` the two were level.
+**Why three of them do without the engine.** We built the first versions both ways and measured them in Chrome. With the engine the play sign took two to four times as much work as plain CSS, forty waves took three times the memory, and the marker gained nothing. The dial is the opposite case: there the engine did a third to a quarter of the work of CSS. The heart was cheaper with it too, and for `copy` the two were level.
 
 ## What a page downloads
 
@@ -138,6 +138,7 @@ Take hold of the ring and turn it, press anywhere on the scale, or use the keys 
 
 - **The caption** is any other element in the box. A `<label>`, as above, is the name of the control at the same time. With a `<small>` or without a caption give the control an `aria-label`.
 - **The number:** whole numbers from 0 to 100 with whole steps roll like a counter, and on the way nobody reads a value that lies outside the old and the new one. Every other number (halves, thousands, below zero) is a plain text that is right at every moment. It has as many decimals as the step; with `step="any"` as many as a thousandth of the scale needs. It is written in the language of the page (`lang`).
+- **Under a finger** the digits roll only as long as the numbers leave them time. From 25 numbers a second they change at once, because nobody could read them rolling. A plain text that changes now and then gives way softly, in 0.12 s.
 - **A `<meter>` or a `<progress>`** rolls as long as its values are whole, so round them: `Math.round(100 * done / all)`. After the first fraction it stays a plain text. A `<progress>` without a value shows three dots. The dial does not show `low`, `high` and `optimum` of a `<meter>`; a screen reader still has them.
 - **The size** is one rule of yours: `[data-ui="dial"] { inline-size: 11rem }`. Without it the dial is 13.75rem wide (220 px). Up to 223 px it is as sharp as the screen on phones too, larger ones are painted at density 2 at most.
 - **Events** are those of the slider: `input` while it turns, and one `change` when it is let go.
@@ -265,6 +266,7 @@ The marker lies on the item with `aria-current`, on the tab with `aria-selected=
 | `data-keep` | the browser's own controls stay beside the button |
 
 - **A sound that starts pauses the others** that have such a button. Of several started at once the last one plays on.
+- **The sign** is a triangle of two halves that part into two bars. Pressed again on the way, they turn round with the speed they have.
 - **The name stays "Play"** in both states, because `aria-pressed` says the rest. A text in the button is a name too; it is not seen.
 - **Events** are those of the sound: `play`, `pause`, `ended`.
 - The `<audio>` has to be on the page before the button is made. After a change of `data-for` or `data-keep`, or when another `<audio>` has come under the same name, call [`update(button)`](#from-a-script). The old sound plays on without the button.
@@ -285,9 +287,9 @@ The marker lies on the item with `aria-current`, on the tab with `aria-selected=
 | `data-for="#tune"` | it goes along with this `<audio>` or `<video>`, and what a person sets is where it goes on |
 | `data-format="time"` | screen readers hear "1 minute, 23 seconds" instead of 83, in the language of the page |
 
-The control is the browser's own slider, lying over the picture: a finger, the keys, a form and screen readers work as always, with `input` and `change`. The painted handle stands on the browser's own.
+The control is the browser's own slider, lying over the picture: a finger, the keys, a form and screen readers work as always, with `input` and `change`. The painted handle stays under the pointer, also between the steps of the slider, and settles on the value when it is let go.
 
-- **With a sound** the element writes the position into the slider once a second, and its `max` as soon as the length of the file is known. Until then `max` is yours: in a list of songs give it, together with `preload="none"` on the sounds, and nothing is downloaded before somebody plays one.
+- **With a sound** the element writes the position into the slider once a second, and its `max` as soon as the length of the file is known. Until then `max` is yours: in a list of songs give it, together with `preload="none"` on the sounds, and nothing is downloaded before somebody plays one. The handle goes evenly, also where the browser says the time only 25 times a second. It waits for a sound that is late, and does not go back.
 - **`update(box)`** after a script has changed `input.value`, `min`, `max`, `data-peaks`, `data-for` or `data-format`, or when another `<audio>` has come under the same name. While somebody holds the handle, `update()` and the sound do not move it.
 - **The size:** as wide as its parent, 1.3 times `--ui-size` high. A narrower wave has fewer marks, not thinner ones.
 
@@ -375,12 +377,12 @@ import { mount, update } from '/wingbeat/ui/ui.js';
 
 | Function | What it does |
 |---|---|
-| `update(box)` | after a change that the browser does not announce: `input.value` or `input.checked` set by a script, new `data-*` on the box |
+| `update(box)` | shows what is true now, after a change that the browser does not announce |
 | `await mount(box, options)` | makes an element, or makes it again; gives an object with `update()`, which works also after the element was made again, or `undefined` when something is wrong. `options` go to the element; none of the seven has any yet |
 
-**You need not call anything** when boxes are added, moved or removed, when `data-ui` is added, changed or removed, when another control or another picture has taken the place of the old one, or comes later than its box, when a form is reset (also for a control that belongs to it through `form="id"`), when `aria-current`, `aria-selected` or `aria-pressed` change, when `min`, `max` or `step` of a dial or the value of a `<meter>` or `<progress>` change, when an `<img>` in a lens gets another file, and when the theme changes.
+**You need not call anything** when boxes are added, moved or removed, when `data-ui` changes, when a control or a picture comes later than its box or is replaced, when a form is reset, and when the theme changes. The same goes for `aria-current`, `aria-selected` and `aria-pressed`, for `min`, `max` and `step` of a dial, for the value of a `<meter>` or `<progress>`, and for another file in the `<img>` of a lens.
 
-**Call `update(box)`** after `input.value`, `input.checked` or `radio.checked`, after `data-peaks` of a wave, after `data-for`, `data-keep` and `data-format` of play and wave, after `data-unit`, `data-arc` and `data-ticks` of a dial, and after `data-size`, `data-at` and the glass of a lens.
+**Call `update(box)`** after a script has set `input.value` or `input.checked`, and after a change of the `data-*` of a dial, a lens (all but `data-follow`), a play button or a wave.
 
 **Call `mount(box)`** after `data-shrink` or `data-follow` has changed, and when the label or the icon of a Copy button has been replaced.
 
@@ -451,13 +453,11 @@ Measured on 2026-12-31 and 2027-01-01 in Chrome without a window and without a g
 
 That is a few seconds after the start; twenty dials on the 2× screen begin with 403 MB. Twenty plain sliders took 27 MB on the 1× screen. With all twenty dials moving, one frame of the painter took 1.4 ms at 1× and 3.3 ms at 2×.
 
-**Icons (`copy`, `heart`) are plain SVGs at rest.** A scene wakes when the pointer has rested on the button for 0.1 s, or when it is focused or pressed. **At most four are awake on a page.** A fifth takes the place of the one unused for longest; when all four are at work, it moves with CSS. A scene goes to sleep six seconds after its last use.
+**Icons (`copy`, `heart`) are plain SVGs at rest,** and at most four of them are awake on a page. A fifth takes the place of the one unused for longest; when all four are at work, it moves with CSS. A scene goes to sleep six seconds after its last use. A slow mouse over 50 Copy buttons added 16 to 26 MB, most of it for a few seconds only, and 50 to 57 MB in a block with CSS columns. Over 50 hearts the page went from 28 MB to 67 at most, and to 51 after they had fallen asleep.
 
-- A mouse that crossed 50 Copy buttons quickly added 9 to 14 MB. A slow one added 16 to 26 MB, and most of it went away within seconds. In a block with CSS columns the first slow pass added 50 to 57 MB.
-- A slow mouse over 50 hearts: 28 MB before, 67 at most, 51 after they had fallen asleep.
-- Forty waves took 33 MB, forty plain sliders 27.
+**Waves cost almost nothing:** forty of them took 33 MB, forty plain sliders 27.
 
-**Not checked:** Safari itself and real phones (only Playwright's WebKit), screen readers by ear, a graphics card, a weak computer, and older browsers. The styles use `:has()`, `color-mix()`, `light-dark()` and container units; where `light-dark()` is missing, the light colours show.
+**Not checked:** Safari itself and real phones (only Playwright's WebKit), screen readers by ear, a graphics card, a weak computer, and older browsers. The styles use `:has()`, `color-mix()`, `light-dark()` and container units; where `light-dark()` is missing, the light colours show, and without `CSS.registerProperty` (Firefox before 128) the play sign changes at once.
 
 ## What is not in the set
 

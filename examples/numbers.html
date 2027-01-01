@@ -12,7 +12,7 @@
 <main>
     <nav><a href="./">All examples</a> <button data-motion-toggle aria-pressed="false">Pause</button></nav>
     <h1>Led by a number</h1>
-    <p>An ordinary <code>&lt;input type="range"&gt;</code> lies over the picture and takes the finger and the keys. The script only passes its value to <code>lead()</code>: at once while it is dragged, softly after a click on a button.</p>
+    <p>An ordinary <code>&lt;input type="range"&gt;</code> lies over the picture and takes the finger and the keys. The script only passes its value to <code>lead()</code>: with the speed of the hand while it is dragged, softly after a click on a button.</p>
     <div class="picture dial">
         <svg data-motion viewBox="0 0 960 520" aria-hidden="true">
             <clipPath id="slot"><rect x="-44" y="-92" width="88" height="120"/></clipPath>
@@ -61,7 +61,7 @@
             lead(svg, { tens: Math.floor(volume / 10) / 10, units: volume / 10 }); // the digits turn softly also under the finger
         };
         show(0);
-        input.addEventListener('input', () => show(0));
+        input.addEventListener('input', () => show(.03)); // under a finger
         for (const button of document.querySelectorAll('[data-to]')) button.addEventListener('click', () => { input.value = button.dataset.to; show(.7); });
     </script>
 </main>
