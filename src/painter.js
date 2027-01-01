@@ -319,9 +319,13 @@ const spring = (q, dt) => {
     if (!(held || Math.abs(far) + Math.abs(speed / w) > 1e-4)) { land(q); return; }
     const lean = speed + w * far; // of the same sign as the speed: away from the target, or so fast that it would run past it
     const brake = lean * speed > 0 ? Math.max(w, q.brake, far && -speed / far) : w;
+    if (!drift && speed * far > 0) { // where it turns round inside this frame, the second rate ends: counted apart, or a long frame would brake for longer
+        const turn = Math.log(brake * lean / (w * (brake * far + speed))) / (brake - w); // 0 / 0: one rate
+        if (turn < dt) { spring(Object.assign(q, { far: (far + speed / brake) * Math.exp(-w * turn), speed: 0 }), dt - turn); return; }
+    }
     const less = (w - brake) * dt;
     const fade = Math.exp(-w * dt);
-    const left = (far + lean * dt * (Math.expm1(less) / less || 1)) * fade; // 0 / 0: one rate
+    const left = (far + lean * dt * (Math.expm1(less) / less || 1)) * fade; // here too
     Object.assign(q, { aim: goal, at: goal + left, far: left, speed: drift + lean * fade * Math.exp(less) - w * left, brake });
 };
 /** Straight to the target, to rest there. */

@@ -1631,12 +1631,13 @@ const TESTS = {
             run(60);
             if (Math.abs(at() - place) > 1e-3) fail(`hand ${k} stopped at ${place}, and the number at ${at()}`);
         }
-        // Let go in full motion, also a little before or beyond the place where it has to stay: it brakes, and comes back by no more than it has to.
+        // Let go in full motion, also a little before or beyond the place where it has to stay: it brakes, and comes back by no more than it has to. Where
+        // the hand was beyond it already, it goes on for .001 of the way, at every frame rate the same.
         for (const hz of [60, 120]) for (const off of [-.005, -.001, 0, .003]) for (const time of [.2, .3]) {
             const end = soft(.5) + off;
             const shown = await film({ hz, rate: 125, hand: t => soft((t - 100) / 800), until: 500, after: s => s.tell('lead', { to: { n: end }, time }) });
             const beyond = Math.max(...shown) - end;
-            if (beyond > .004) fail(`${hz} Hz, let go in motion, ${time} s: ${beyond} beyond its place: ${shown.slice(.38 * hz, .6 * hz).map(x => x.toFixed(4))}`);
+            if (beyond > .005) fail(`${hz} Hz, let go in motion, ${time} s: ${beyond} beyond its place: ${shown.slice(.38 * hz, .6 * hz).map(x => x.toFixed(4))}`);
             if (Math.abs(shown.at(-1) - end) > 1e-3) fail(`stops at ${shown.at(-1)} instead of ${end}`);
         }
     },
@@ -1711,6 +1712,18 @@ const TESTS = {
             const late = steps.slice(12); // 2.5 px each, when they are even
             if (Math.max(...late) > 3.2 || Math.min(...late) < 1.8) fail(`${rate} events a second, built again ${after} ms after one: steps of ${late.map(x => x.toFixed(2))}`);
         }
+    },
+    async 'a number that turns round inside a frame: the same way at every frame rate'() {
+        const ways = [];
+        for (const hz of [20, 60, 120, 240]) {
+            clean();
+            const n = led('n', 'keys', { keys: keys([0], [1, { x: 300 }]) });
+            const s = await show(scene(400, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }, { x: 370, y: 20, w: 9, h: 9, fill: WHITE, node: 1 }], [n, node('spin')], { leads: { n: 0 } })); run(20, 1000 / hz);
+            s.tell('lead', { to: { n: 1 }, time: .06 }); run(hz / 20, 1000 / hz);
+            s.tell('lead', { to: { n: 0 }, time: 2 });
+            ways.push(Array.from({ length: 12 }, () => { run(hz / 20, 1000 / hz); return n.led.at; }));
+        }
+        for (const way of ways) if (way.some((x, i) => Math.abs(x - ways[0][i]) > .001)) fail(`it depends on the frame rate: ${ways.map(way => way.map(x => x.toFixed(3))).join(' and ')}`);
     },
     async 'the first motion of a page begins as softly as the others, also on a fast screen that the painter does not know yet'() {
         for (const hz of [60, 120, 144]) {
