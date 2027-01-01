@@ -27,7 +27,8 @@ const hire = (paint, calls = {}, dots = 1, gpu = 0, node = spin) => new Promise(
     clock = 0;
     callback = null;
     // Nobody watches yet, so the painter does not wait with its answer for ticks that this clock has not begun.
-    const p = createPainter({ ...calls, shown: () => { p({ do: 'away', on: false }); done(p); } });
+    const own = createPainter({ ...calls, shown: () => { p({ do: 'away', on: false }); done(p); } });
+    const p = message => own({ sent: clock, ...message }); // the page says when it sent a message, see hire() in motion.js
     p({ do: 'away', on: true });
     const ctx = { setTransform() {}, drawImage() {}, clearRect: paint };
     const canvas = { width: 10, height: 10, addEventListener() {}, getContext: () => (gpu ? webgl(paint, gpu) : ctx) };
@@ -138,7 +139,7 @@ async function safari({ hz = 60, held = [0, 0], beats = true, cost = 0 }) {
             own = clock + 17.3;
         } else {
             clock = Math.max(clock, page);
-            if (called && beats) painter({ do: 'strike' });
+            if (called && beats) painter({ do: 'strike', sent: page });
             while (n * 1000 / hz <= page) n += 1;
             page = late();
         }
@@ -157,9 +158,10 @@ const saver = await safari({ hz: 30 });
 pictures('Safari, the page gets 30 frames to save the battery: the painter keeps its 58', saver.filter(n => n === 1).length > 200, saver);
 
 // A picture that takes as long as a beat leaves no time to show it when the beats follow one another: then the painter keeps its own frames.
-for (const cost of [10, 12, 14, 18, 24]) {
-    const [with_, without] = [await safari({ cost }), await safari({ cost, beats: false })];
-    pictures(`Safari, a picture takes ${cost} ms: in every second as many are shown as without the beats of the page (${without})`, with_.every((n, k) => n > without[k] - 9), with_.map(n => `${n} `));
+for (const hz of [60, 75, 90, 120]) for (const cost of [5, 10, 12, 13, 14, 18, 24]) {
+    const [with_, without] = [await safari({ hz, cost }), await safari({ hz, cost, beats: false })];
+    const all = hz === 60 && cost < 14; // that is what an iPhone has
+    pictures(`Safari, the page has ${hz} Hz, a picture takes ${cost} ms: ${all ? 'every frame shows one' : `in every second as many are shown as without the beats of the page (${without})`}`, with_.every((n, k) => n > (all ? 55 : without[k] - 9)), with_.map(n => `${n} `));
 }
 
 /**

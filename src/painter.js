@@ -658,7 +658,10 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     let tick = 0;
     const gaps = [];
     let cap = 0; // the browser limits the frames: it gives one every this many ms
-    let [told, struck, even] = [-1e9, -1e9, false]; // when it said busy(), when the page last beat time, and whether it does so evenly
+    // When it said busy(), when the page last beat time, by how much the clocks of the page and of this worker differ, whether the page beats evenly, and
+    // when it sent the message that we are reading. That one may have waited until a picture was painted, so it says so by the clock of the page. The
+    // difference is what is left of the way of the quickest message: performance.timeOrigin would be wrong after a sleep of the computer.
+    let [told, struck, skew, even, sent] = [-1e9, -1e9, 1e9, false];
     let hush = false; // the page is measuring the screen alone: ticks go on, but for a moment nobody paints
     const pace = { since: 0, frames: 0, busy: 0, late: false, bad: 0, last: 0, born: performance.now() };
     /** The clock stands still: whatever changes has to be painted at once. While the page scrolls, only scenes not led by the scrolling stand still. */
@@ -706,12 +709,12 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     }
     /**
      * The page beats time, because Safari does not, see conduct() in motion.js. We follow as long as it is even: a page that is held up, or that gets
-     * only 30 frames to save the battery, would slow us down. And only with pictures that take less than half of a beat: after a longer one the next beat
+     * only 30 frames to save the battery, would slow us down. And only with pictures that leave some of the beat free: after a longer one the next beat
      * is waiting already, and Safari, which shows a picture only when a worker has nothing to do, would hardly show any.
      */
-    function strike() {
-        const now = performance.now();
-        if (now - struck < 500) even = now - struck < SPARSE && long < (even ? .5 : .4) * beat; // the first beat after a rest counts as the last ones did
+    function strike(now) {
+        const gap = now - struck;
+        if (gap < 500) even = long < Math.min(13, gap - 2) + even && gap < SPARSE; // the first beat after a rest counts as the last ones did
         struck = now;
         if (even && raf) { cancel(raf); frame(now, true); }
     }
@@ -721,7 +724,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         if (!all.length) return;
         raf = next(frame);
         if (busy && now - told > 500) { told = now; busy(); }
-        if (even && (beaten ? now - seen < 7 : now - struck < SPARSE)) return; // right after a picture of our own; the next beat is on its way
+        if (even && (beaten ? performance.now() - seen < 7 : now - struck < SPARSE)) return; // right after a picture of our own; the next beat is on its way
         watch(now);
         // A fast screen: light scenes go at full frequency, heavier ones every second (fourth) tick, never below 60.
         const step = every(now);
@@ -1105,7 +1108,9 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
     // A message with a number is a question: the result of the command returns with the same number. Each one wakes the painter and makes it repaint
     // its scene, so no command has to remember about that.
     return (message) => {
-        if (message.do === 'strike') { strike(); return; } // no news, so nobody wakes up
+        skew = Math.min(skew, performance.now() - message.sent);
+        sent = message.sent + skew || performance.now(); // a painter in the page itself reads at once
+        if (message.do === 'strike') return strike(sent); // no news, so nobody wakes up
         wake();
         const s = scenes.get(message.id);
         if (s) s.stirred = true;

@@ -90,11 +90,11 @@ Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 |---|---:|
 | Ruchy | 71,9 kB |
 | … i `data-draw` | 74,5 kB |
-| … i `shape:` | 88,2 kB |
-| … i `water` | 75,3 kB |
+| … i `shape:` | 88,3 kB |
+| … i `water` | 75,4 kB |
 | … i `mesh` | 81,0 kB |
-| … i soczewka `lens` | 80,1 kB |
-| Wszystko | 126,0 kB |
+| … i soczewka `lens` | 80,2 kB |
+| Wszystko | 126,1 kB |
 | Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 53,0 kB |
 <!-- /numbers:size-pl -->
 
