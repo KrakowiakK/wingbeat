@@ -120,8 +120,9 @@ export function turning(own, control, signal, scale, show) {
     };
     hear('pointerdown', (e) => {
         if (e.button || hold || control.matches(':disabled')) return;
-        e.target.setPointerCapture(e.pointerId);
         control.focus({ focusVisible: false, preventScroll: true });
+        if (control.matches(':disabled') || !own.isConnected) return; // by a listener of the page, just now
+        e.target.setPointerCapture(e.pointerId);
         hold = { id: e.pointerId, was: control.value, till: performance.now() + 200, came: 0, pace: 0 }; // a press goes there softly, and then nothing is between the finger and the mark
         follow(e, true);
     });

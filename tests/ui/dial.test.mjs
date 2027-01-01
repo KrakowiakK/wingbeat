@@ -657,6 +657,12 @@ tests({
         if (await shown(t) !== '5%' || await value(t) !== '5') t.fail(`let go it shows ${await shown(t)}, and the control holds ${await value(t)}`);
         if ((await t.run('log')).length) t.fail(`events: ${await t.run('log')}`);
     },
+    async 'the page switches it off when it gets the focus: the press that gave it changes nothing'(t) {
+        if (t.kind === 'firefox') return; // without a window it says nothing about the focus
+        await open(t, dial(20), { head: `<script>${NOTE};addEventListener('focusin',e=>{e.target.disabled=true})</script>` });
+        await turn(t, 0, 60, 200); await t.sleep(200);
+        if (await value(t) !== '20' || (await t.run('log')).length) t.fail(`the value is ${await value(t)}, events: ${await t.run('log')}`);
+    },
 }, { width: 500, height: 420 });
 
 /** Goes on turning with the button down. */
