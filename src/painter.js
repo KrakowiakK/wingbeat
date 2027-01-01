@@ -1116,7 +1116,8 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         const s = scenes.get(message.id);
         if (s) s.stirred = true;
         const work = async () => commands[message.do](message);
-        return message.ticket ? work().then(value => answer(message.ticket, value), error => answer(message.ticket, null, String(error))) : commands[message.do](message);
+        return message.ticket ? work().then(value => answer(message.ticket, value), error => answer(message.ticket, null, String(error)))
+            : message.do === 'scene' ? work().catch(error => problem(message.id, String(error), 'scene')) : commands[message.do](message); // whatever else goes wrong in a build, the page does not wait for it
     };
 }
 

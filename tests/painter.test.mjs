@@ -1673,6 +1673,13 @@ const TESTS = {
         s.tell('play', { name: 'go' }); run(1);
         if (n.at > .2) fail(`${n.at} of the way in the first picture`);
     },
+    async 'a bitmap that the browser cannot cut out: the page hears of it'() {
+        const real = globalThis.createImageBitmap;
+        const s = stage();
+        globalThis.createImageBitmap = async () => { throw new Error('no memory'); };
+        try { await s.build(scene(60, 60, NIGHT, [{ x: 10, y: 10, w: 20, h: 20, fill: RED, node: 0 }], [node('spin')], { pixels: null })); } catch { /* nobody listens to this one on a page */ } finally { globalThis.createImageBitmap = real; }
+        if (s.events.length !== 1 || s.events[0].lost !== 'scene' || !/no memory/.test(s.events[0].text)) fail(`the page got ${JSON.stringify(s.events)}`);
+    },
     async 'the first motion of a page begins as softly as the others, also on a fast screen that the painter does not know yet'() {
         for (const hz of [60, 120, 144]) {
             clean();
