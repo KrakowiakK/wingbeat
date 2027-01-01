@@ -117,6 +117,19 @@ for (const [cost, time] of [[7, 0], [7, .6], [11, 0], [11, .6]]) {
     stood(`120 Hz, ${time ? 'a soft way' : 'a finger'}, painting takes ${cost} ms: evenly every second tick`, got.slice(16).every(n => n === 2), got);
 }
 
+// Firefox with a card that is two pictures behind: a number that has just been set waits for the card, but it does not wait for the next message.
+{
+    const node = { ...spin, lead: 'n', by: 9e3 };
+    const painter = await hire(() => {}, {}, 1, 80, node);
+    const ticks = (n) => { for (; n > 0; n -= 1) { clock += 16; const f = callback; callback = null; f?.(clock); } };
+    ticks(60);
+    for (const n of [.1, .2, .3]) { painter({ do: 'lead', id: 1, to: { n }, time: 0 }); ticks(1); }
+    ticks(60);
+    const ok = node.led.at === .3 && node.until === Infinity && node.now === .3;
+    if (!ok) bad += 1;
+    console.log(`${ok ? '✓' : '✗'} a card that is two pictures behind: the last number is painted in the end, at ${node.now}`);
+}
+
 /**
  * Safari: the frames of a worker come from a timer, here every 17.3 ms, and those of the page every 1000 / hz ms, a little late now and then. The page
  * beats time as conduct() in motion.js does, but not from ms to ms held. A picture takes cost ms, and one that is followed by the next without a pause

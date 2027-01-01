@@ -761,7 +761,7 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         if (late) { pace.frames -= 1; pace.late = true; }
         // For a while nothing will change anywhere: we sleep instead of waking the CPU and the browser at every tick.
         const rest = Math.min(...all.map(s => s.until - s.time));
-        if (rest > .1) { cancel(raf); raf = 0; dozed = performance.now(); nap = setTimeout(wake, Math.min(rest * 1000 - 2 * beat, 1e9)); }
+        if (rest > .1 && !late) { cancel(raf); raf = 0; dozed = performance.now(); nap = setTimeout(wake, Math.min(rest * 1000 - 2 * beat, 1e9)); }
     }
     function watch(now) {
         if (now - pace.born < 2500) return;
