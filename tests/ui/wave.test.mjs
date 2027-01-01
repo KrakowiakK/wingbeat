@@ -301,4 +301,11 @@ tests({
         await t.lift([24 + 356, 50]); await t.media({});
         if (Math.abs(now - 356) > 2) t.fail(`it is at ${now}`);
     },
+    async 'it makes no page scroll sideways, in both directions, also one that runs against its page'(t) {
+        for (const [page, own] of [['ltr', 'ltr'], ['rtl', 'rtl'], ['ltr', 'rtl'], ['rtl', 'ltr']]) {
+            await t.open(wave(`dir="${own}"`, 'max="200" value="200"'), { css: 'body{margin:0}[data-ui]{width:100%}', dir: page });
+            const more = await t.run('document.documentElement.scrollWidth-innerWidth');
+            if (more) t.fail(`${page}, the wave ${own}: ${more} px to scroll`);
+        }
+    },
 });

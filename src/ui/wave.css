@@ -47,6 +47,7 @@
 [data-ui="wave"] > .wing-own {
     position: relative;
     justify-self: stretch;
+    container-type: inline-size;
     block-size: 100%;
     margin-inline: calc(var(--wing-thumb) / 2);
     transition: opacity .2s;
@@ -72,15 +73,16 @@
     scale: -1 1;
 }
 
-/* As wide as the marks, so going by a part of its own width is the way of the handle, and no layout is needed for it. */
+/* It goes by parts of the width of the marks, and no layout is needed for it. Without a width of its own: one as wide as the marks made the page scroll. */
 [data-ui="wave"] > .wing-own > i {
     position: absolute;
-    inset: 0;
-    translate: calc(100% * var(--wing-at));
+    inset-block: 0;
+    inset-inline-start: 0;
+    translate: calc(100cqi * var(--wing-at));
 }
 
 [data-ui="wave"]:dir(rtl) > .wing-own > i {
-    translate: calc(-100% * var(--wing-at));
+    translate: calc(-100cqi * var(--wing-at));
 }
 
 [data-ui="wave"] > .wing-own > i::before {
