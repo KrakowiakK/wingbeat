@@ -230,6 +230,7 @@
     async function choose(tune) {
         now = tune;
         document.querySelector('#title').textContent = tune.name;
+        document.querySelector('#about').animate({ opacity: [0, 1] }, 200);
         document.querySelector('#side').textContent = tune.side;
         for (const name of ['label', 'sun', 'sea']) disc.style.setProperty(`--d-${name}`, tune[name]);
         engine.refresh(disc);
@@ -271,7 +272,11 @@
     const night = document.querySelector('#night');
     const show = (on) => { night.setAttribute('aria-pressed', on); document.documentElement.style.colorScheme = on ? 'dark' : 'light'; };
     show(matchMedia('(prefers-color-scheme: dark)').matches);
-    night.addEventListener('click', () => show(night.getAttribute('aria-pressed') !== 'true'));
+    night.addEventListener('click', () => {
+        const turn = () => show(night.getAttribute('aria-pressed') !== 'true');
+        // The whole page fades over, with its pictures. At once where a browser cannot, and on a page that is scrolled, where WebKit shows the old one beside its place.
+        if (document.startViewTransition && !scrollY && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(turn); else turn();
+    });
 </script>
 </body>
 </html>
