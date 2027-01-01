@@ -314,4 +314,14 @@ tests({
         await t.sleep(100);
         if (await t.run(drawn) !== .5) t.fail(`at ${100 * await t.run(drawn)}% instead of 50`);
     },
+    async 'a sound that waits for its file for long: it is looked at now and then, and when it goes on so does the handle'(t) {
+        await t.open(`<audio id="song"></audio><script>{let [at,from]=[2,0];window.runs=on=>{at=song.currentTime;from=on?performance.now():0;if(on)song.dispatchEvent(new Event('playing'));return 1};for(const [name,get] of Object.entries({duration:()=>8,paused:()=>false,ended:()=>false,currentTime:()=>from?at+(performance.now()-from)/1000:at}))Object.defineProperty(song,name,{get,set(){}})}</script>${wave('data-for="#song"', 'value="0" step="any"')}`, { css: CSS, head: '<script>{const frame=requestAnimationFrame.bind(window);window.asked=0;window.requestAnimationFrame=work=>{asked+=1;return frame(work)}}</script>' });
+        await t.sleep(2500);
+        const from = await t.run('asked'); await t.sleep(1000);
+        const more = await t.run('asked') - from;
+        if (more > 6) t.fail(`${more} frames in a second in which nothing moves`);
+        await t.run('runs(1)'); await t.sleep(500);
+        const late = await t.run(`400*${drawn}-50*song.currentTime`);
+        if (Math.abs(late) > 3) t.fail(`the sound goes on, and the handle is ${late} px beside it`);
+    },
 });

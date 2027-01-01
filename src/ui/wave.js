@@ -42,6 +42,7 @@ export default (box, options, { signal, calm, find, warn }) => {
     let near = false;
     let [timer, frame, last] = [0, 0, 0]; // what comes next; the time of the last frame, 0 = at rest
     let [time, said, heard, moved, ran] = [0, 0, 0, 0, false]; // our own clock of the sound; what the sound said last, when, when that was new, and whether it went on
+    let waits = 0; // frames in which the sound stood still although it plays
     let written = 0; // when the value was written while playing
     let spelt = false; // aria-valuetext is ours
     let [drawn, start, wanted, grown] = [[], [], [], 1]; // the heights of the marks: now, at the start of a change, and at its end; how much of it is done
@@ -71,6 +72,7 @@ export default (box, options, { signal, calm, find, warn }) => {
         const step = runs && ran ? pause * sound.playbackRate : 0;
         time += step;
         ran = runs;
+        waits = runs ? 0 : waits + 1;
         const beside = said - time;
         const leap = Math.abs(beside) > .3;
         time += leap ? beside : Math.max(-step, beside * (1 - Math.exp(-3 * pause))); // it waits for a sound that is late, and does not go back to it
@@ -103,7 +105,7 @@ export default (box, options, { signal, calm, find, warn }) => {
         clearTimeout(timer);
         if (off || grown < 1) { wake(); return; }
         if (!plays()) { if (!frame) last = 0; return; }
-        const rest = 333 / Math.abs(wide * devicePixelRatio * sound.playbackRate / range()[1]) - 8; // ms
+        const rest = waits > 60 ? 250 : 333 / Math.abs(wide * devicePixelRatio * sound.playbackRate / range()[1]) - 8; // ms
         if (rest < 12) wake(); else timer = setTimeout(wake, Math.min(500, rest));
     };
     const say = () => {
@@ -142,6 +144,7 @@ export default (box, options, { signal, calm, find, warn }) => {
         if (Number.isFinite(sound?.duration)) input.max = sound.duration;
         if (other) input.value = sound.currentTime;
         if (mine || !sound?.duration) { draw(part(input.valueAsNumber)); say(); } else { time = said = sound.currentTime; heard = performance.now(); draw(part(time)); note(); }
+        waits = 0;
         follow();
     };
 
