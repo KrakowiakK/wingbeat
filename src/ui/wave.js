@@ -37,7 +37,7 @@ export default (box, options, { signal, calm, find, warn }) => {
     let [wide, tall] = [0, 0]; // the room for the marks, in px
     let [aim, to] = [0, 0]; // where the handle belongs, 0..1, and the whole pixel of the screen there
     let [off, speed, turn] = [0, 0, 0]; // how far from there it is drawn, in the same measure; how fast this changes, and how fast that does
-    let held = null; // the pointer that somebody has on it
+    let held = input.matches(':active') ? -1 : null; // the pointer that somebody has on it; -1: made again in the middle of a drag, its number is not known yet
     let [finger, touch, grip] = [0, 0, 0]; // where that pointer is, 0..1 and beyond; where it was when the handle went with it last; how far from it the handle belongs
     let room = null; // where the marks lie in the window, and their direction, when it was taken
     let near = false;
@@ -207,11 +207,11 @@ export default (box, options, { signal, calm, find, warn }) => {
     // A finger and a mouse are both primary, and the first one keeps it.
     on(input, 'pointerdown', (e) => { if (e.isPrimary && !e.button && (held === null || held === e.pointerId)) take(e); });
     on(window, 'pointermove', (e) => {
-        if (held === null && e.target === input && e.isPrimary && e.buttons & 1) take(e); // made in the middle of a drag, because a patch has thrown our node out
+        if (held === -1 && e.target === input && e.isPrimary && e.buttons & 1) take(e);
         if (e.pointerId === held) { reach(e); pull(false); }
     });
     on(window, 'pointerup pointercancel', (e) => {
-        if (e.pointerId !== held) return;
+        if (held !== -1 && e.pointerId !== held) return;
         held = null;
         setTimeout(again); // what has changed in the meantime; the change event, which sets the sound, comes before that
     });
@@ -224,7 +224,7 @@ export default (box, options, { signal, calm, find, warn }) => {
     on(input, 'focus', again);
     tune();
     other = false; // the first sound takes nothing from the value that the author has written
-    show();
+    if (held === null) show(); else draw(part(input.valueAsNumber));
     return {
         update() { mark(); show(sound?.paused); },
         release() { size.disconnect(); clearTimeout(timer); cancelAnimationFrame(frame); deaf?.abort(); if (spelt) input.removeAttribute('aria-valuetext'); },

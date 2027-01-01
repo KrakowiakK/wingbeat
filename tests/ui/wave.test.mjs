@@ -346,4 +346,17 @@ tests({
         const seen = await t.run(`[song.currentTime,other.currentTime,20*${drawn}].map(Math.round)`);
         if (`${seen}` !== '0,15,15') t.fail(`the old sound, the new one and the handle: ${seen}`);
     },
+    async 'made again while somebody holds it and does not move: what was chosen stays, and the sound goes there'(t) {
+        await t.open(`${SOUND}${wave('data-for="#song"', 'value="0"')}`, { css: CSS });
+        await t.until('the length of the sound', "document.querySelector('input').max==='20'");
+        await t.click([700, 500]); await t.run('(song.play(),1)');
+        await t.press([24 + 106, 50]); await t.move([24 + 306, 50]);
+        await t.run("(document.querySelector('.wing-own').remove(),1)"); await t.sleep(1300);
+        const seen = await t.run(`[${value},20*${drawn}].map(Math.round)`);
+        if (`${seen}` !== '15,15') t.fail(`held at three quarters: ${seen}`);
+        await t.lift([24 + 306, 50]); await t.sleep(1000);
+        const [time, shown] = await t.run(`[song.currentTime,20*${drawn}]`);
+        if (Math.abs(time - 16) > .9 || Math.abs(shown - time) > .3) t.fail(`let go: the sound is at ${time}, the handle at ${shown}`);
+        await t.run('(song.pause(),1)');
+    },
 });
