@@ -396,4 +396,15 @@ tests({
         if (late > off.length / 10) t.fail(`${late} of ${off.length} frames more than a frame apart: ${off.map(v => v.toFixed(1))}`);
         await t.rests(600);
     },
+    async 'in a row beside something taller: ours is as large as the picture, and the grip lies on the glass'(t) {
+        for (const css of ['', 'figure{align-content:stretch}', 'figure>:is(svg,img){place-self:center;width:300px;height:180px}']) for (const html of [figure(), photo()]) {
+            await t.open(`<div style="display:flex">${html}<p style="height:380px;margin:0">Text</p></div>`, { css: `figure{width:400px}${css}` });
+            await t.ready(); await t.sleep(900);
+            const rect = of => t.run(`(()=>{const r=document.querySelector('${of}').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
+            const [all, own, grip] = [await rect('figure>:is(svg,img)'), await rect('figure>.wing-own'), await rect('.wing-own>i')];
+            if (own.some((v, i) => Math.abs(v - all[i]) > 1)) t.fail(`${css}: the picture lies at ${all}, ours at ${own}`);
+            const [x, y] = [0, 1].map(i => grip[i] + grip[2] / 2 - all[i] - all[i + 2] / 2);
+            if (Math.hypot(x, y) > 1) t.fail(`${css}: the grip lies ${x} ${y} beside the middle`);
+        }
+    },
 });

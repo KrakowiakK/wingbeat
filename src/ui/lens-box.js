@@ -160,12 +160,14 @@ export default (box, options, { signal, once, engine }) => {
     const fit = () => {
         const area = photo.getBoundingClientRect();
         if (!core || !ready || signal.aborted || held !== null || !area.width) return;
-        // Ours lies on the picture, also when that is narrower than the box.
-        own.style.width = own.style.left = '';
-        const { width } = own.getBoundingClientRect();
-        if (Math.abs(width - area.width) > 1) {
-            own.style.width = `${100 * area.width / width}%`;
-            own.style.left = `${100 * (area.left - own.getBoundingClientRect().left) / width}%`;
+        // Ours lies on the picture, also when that is narrower or lower than its place in the box.
+        for (const [size, side] of [['width', 'left'], ['height', 'top']]) {
+            own.style[size] = own.style[side] = '';
+            const all = own.getBoundingClientRect()[size];
+            if (Math.abs(all - area[size]) > 1) {
+                own.style[size] = `${100 * area[size] / all}%`;
+                own.style[side] = `${100 * (area[side] - own.getBoundingClientRect()[side]) / all}%`;
+            }
         }
         const look = [photo.currentSrc, ...['at', 'size', ...OPTICS].map(name => box.dataset[name])].join('|');
         if (made === (made = look) && Math.abs(ratio * area.height / area.width - 1) < .01) { rest(read(), .3); return; }
