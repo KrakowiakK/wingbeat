@@ -35,7 +35,7 @@ export default (box, options, { signal, once, engine }) => {
     const photo = box.querySelector('img, svg');
     if (!photo) throw new Error('data-ui="lens" needs an <img> or an <svg> with the picture');
     const ranges = [...box.querySelectorAll('input[type="range"]')].slice(0, 2);
-    box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"><i hidden></i></div>');
+    box.insertAdjacentHTML('beforeend', '<div class="wing-own is-plain" aria-hidden="true"><i hidden></i></div>');
     const own = box.lastElementChild;
     const grip = own.firstElementChild; // what the pointer takes hold of: it lies where the glass does, and is there only when the glass is
     const on = (el, type, work) => el.addEventListener(type, work, { signal });
@@ -112,8 +112,9 @@ export default (box, options, { signal, once, engine }) => {
                 const yes = await there;
                 if (!mine.isConnected) return;
                 grip.hidden = !yes;
+                if (yes) own.classList.remove('is-plain');
             }
-            if (!grip.hidden) { own.classList.remove('is-plain'); return; }
+            if (!grip.hidden) return;
             await wait(200);
         }
     };
@@ -247,14 +248,9 @@ export default (box, options, { signal, once, engine }) => {
             if (close && lens && grip.hidden) check(); // it went away before the glass was there
             if (!close || wanted) return;
             wanted = true;
-            try {
-                // One after the other: the file of the glass holds the engine too, and Safari answers the second import() of a file before it has run.
-                core = await once('glass', async () => { const it = await engine(); await import('./lens.js'); return it; });
-                await photo.decode?.();
-            } catch (problem) {
-                own.classList.add('is-plain');
-                throw problem;
-            }
+            // One after the other: the file of the glass holds the engine too, and Safari answers the second import() of a file before it has run.
+            core = await once('glass', async () => { const it = await engine(); await import('./lens.js'); return it; });
+            await photo.decode?.();
             ready = true;
             fit();
         },

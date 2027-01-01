@@ -423,4 +423,11 @@ tests({
         await t.run('(d.showModal(),1)'); await t.ready(); await t.sleep(900);
         if (`${await t.run(GLASS)}` !== '200,120,48') t.fail(`in a dialog that opens it is made at ${await t.run(GLASS)}`);
     },
+    async 'as long as the glass is on its way nobody lands on its ranges, and then they are there'(t) {
+        await t.open(`<button id="first">A</button>${figure('', ranges())}<button id="last">B</button>`, { engine: 1200, css: 'figure{width:400px}' });
+        const next = () => t.run("(document.querySelector('#first').focus(),1)").then(() => t.key('Tab')).then(() => t.run('document.activeElement.id'));
+        if (await next() !== 'last') t.fail(`without the glass the focus is on ${await next()}`);
+        await t.ready(); await t.sleep(900);
+        if (await next() !== 'x') t.fail(`with the glass the focus is on ${await next()}`);
+    },
 });
