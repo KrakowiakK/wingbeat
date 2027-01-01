@@ -15,6 +15,7 @@
  * when it is ready. The ring, the scale and the mark are led by the painter, the digits by the counter in dial-move.js, where the finger is too.
  */
 const BASE = 139.5; // the line the digits stand on
+const SOFT = .03; // seconds the ring takes to come under a finger: it makes the beat of the events that of the frames, see lens-box.js
 /** What a screen reader hears, and a note that it is ours, which a copy of the page has too: another text is the author's, and stays. */
 const SAID = ['aria-valuetext', 'data-wing-said'];
 const { fonts } = document; // held here, because Safari throws the listeners away together with an object that no script has
@@ -169,7 +170,7 @@ export default (box, options, { signal, engine, calm }) => {
         if (!scene || calm()) time = 0;
         tell();
         if (rolls && whole(value)) (digits ??= wheels?.())?.to(value, time, finger && Math.ceil);
-        wing?.lead(svg, { value: at }, { time });
+        wing?.lead(svg, { value: at }, { time: finger && scene && !calm() ? Math.max(time, SOFT) : time });
         if (scene) later ||= setTimeout(still, 1000); else still();
     }
 
