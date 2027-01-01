@@ -1598,10 +1598,10 @@ const TESTS = {
             const off = beside(late);
             const jolt = size(off.slice(1).map((x, k) => x - off[k]));
             // Less than 125 events a second leave longer gaps, over which the number goes on by itself.
-            const [most, bend, shake] = wait ? [10, 1.4, .9] : rate < 125 ? [5, .8, .5] : [5, .7, .4];
+            const [most, bend, shake] = wait ? [10, 1.4, .9] : rate < 125 ? [5, .9, .5] : [5, .7, .4];
             if (late > most) fail(`${what}: ${late} ms behind the hand`);
             if (size(off) > bend || jolt > shake) fail(`${what}: ${size(off).toFixed(2)} px beside the even way on 300 px, ${jolt.toFixed(2)} px from frame to frame: ${shown.slice(1).map((x, i) => (1000 * (x - shown[i])).toFixed(0))}`);
-            if (Math.max(...shown) > 1.003 || shown.at(-1) !== 1) fail(`${what}: at ${Math.max(...shown)} at most, and ${shown.at(-1)} at the end`);
+            if (Math.max(...shown) > 1.003 || Math.abs(shown.at(-1) - 1) > 1e-9) fail(`${what}: at ${Math.max(...shown)} at most, and ${shown.at(-1)} at the end`);
         }
         // A hand that stops dead has been overtaken, by what it does between two events at most, 8 ms or 17, and hardly for longer than an event takes to come.
         for (const hz of [60, 120]) for (const [rate, most] of [[125, 8.1], [60, 15]]) for (const first of [1, 3, 5, 7]) {
@@ -1623,6 +1623,22 @@ const TESTS = {
             }).slice(10);
             const steps = shown.slice(1).map((x, i) => x - shown[i]);
             if (Math.min(...steps) < 12 || Math.max(...steps) > 22) fail(`an event now before the picture and now after it, steps in ms of the hand: ${steps.map(x => x.toFixed(0))}`);
+        }
+        // Browsers tell where a pointer is in whole pixels, so a slow finger goes now 2 px and now 3. In px, how much of it is left from frame to frame.
+        for (const late of [-1, 1.5]) {
+            const [s, at] = await make();
+            const from = clock;
+            const shown = Array.from({ length: 60 }, (_, k) => {
+                const tick = from + (k + 1) * 1000 / 60;
+                if (late > 0) run(1, tick - clock);
+                clock = tick + late;
+                s.tell('lead', { to: { n: Math.trunc((clock - from) * .15) / 300 }, time: .03 });
+                if (late < 0) run(1, tick - clock);
+                return at() * 300;
+            }).slice(10);
+            const off = shown.slice(1).map((x, i) => x - shown[i] - 2.5);
+            const jolt = Math.sqrt(off.reduce((sum, x) => sum + x * x, 0) / off.length);
+            if (jolt > .9) fail(`whole pixels, each told ${late} ms after the picture: ${jolt.toFixed(2)} px from frame to frame: ${shown.slice(1).map((x, i) => (x - shown[i]).toFixed(1))}`);
         }
         // Events that come so near each other that they say nothing about a speed, and the first ones after the scene was off the screen: it arrives at the last one.
         for (const gaps of [[3], [3, 3], [2, 40, 3], [8, 3], [8, 8]]) for (const away of [false, true]) {

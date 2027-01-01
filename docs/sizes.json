@@ -38,8 +38,8 @@
       "gzip": 38355
     },
     "painter.js": {
-      "bytes": 33700,
-      "gzip": 13583
+      "bytes": 33699,
+      "gzip": 13582
     },
     "pixels.js": {
       "bytes": 43863,
@@ -140,7 +140,7 @@
         "painter.js",
         "pixels.js"
       ],
-      "gzip": 70837
+      "gzip": 70836
     },
     {
       "name": "… and `data-draw`",
@@ -152,7 +152,7 @@
         "pixels.js",
         "draw.js"
       ],
-      "gzip": 73455
+      "gzip": 73454
     },
     {
       "name": "… and `shape:`",
@@ -165,7 +165,7 @@
         "shape.js",
         "morph.js"
       ],
-      "gzip": 86710
+      "gzip": 86709
     },
     {
       "name": "… and `water`",
@@ -177,7 +177,7 @@
         "pixels.js",
         "water.js"
       ],
-      "gzip": 74144
+      "gzip": 74143
     },
     {
       "name": "… and `mesh`",
@@ -190,7 +190,7 @@
         "fields.js",
         "effects.js"
       ],
-      "gzip": 79581
+      "gzip": 79580
     },
     {
       "name": "… and the `lens`",
@@ -203,7 +203,7 @@
         "ui/lens.js",
         "ui/lens-paint.js"
       ],
-      "gzip": 78669
+      "gzip": 78668
     },
     {
       "name": "Everything",
@@ -225,7 +225,7 @@
         "water.js",
         "wingbeat.js"
       ],
-      "gzip": 123031
+      "gzip": 123030
     },
     {
       "name": "Motions, when every picture has `data-motion=\"canvas\"`",
@@ -235,7 +235,7 @@
         "motion.js",
         "painter.js"
       ],
-      "gzip": 52673
+      "gzip": 52672
     }
   ],
   "elements": [
@@ -258,7 +258,7 @@
         "shape.js",
         "morph.js"
       ],
-      "gzip": 83166
+      "gzip": 83165
     },
     {
       "name": "dial",
@@ -276,7 +276,7 @@
         "draw.js"
       ],
       "use": [],
-      "gzip": 68514
+      "gzip": 68513
     },
     {
       "name": "lens",
@@ -295,7 +295,7 @@
         "ui/lens-paint.js"
       ],
       "use": [],
-      "gzip": 90005
+      "gzip": 90004
     },
     {
       "name": "heart",
@@ -314,7 +314,7 @@
       "use": [
         "draw.js"
       ],
-      "gzip": 66387
+      "gzip": 66386
     },
     {
       "name": "pill",
