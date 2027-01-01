@@ -54,6 +54,7 @@ export default (box, options, { signal, once, engine }) => {
     let wanted = false; // the box has been near the screen
     let core; // the engine, once it is here: the scene may be built
     let ready = false; // the photo has come
+    let given; // whether the author has made a scene of the drawing
     let [layer, lens] = []; // our group in the drawing, and in it the <circle> of the glass
     let later, doubt; // timers
 
@@ -159,6 +160,7 @@ export default (box, options, { signal, once, engine }) => {
         doubt = setTimeout(() => { own.classList.toggle('is-plain', grip.hidden); }, 5000);
         const rise = () => { lift(REST, .7); check(); };
         if (svg.matches('.is-motion')) setTimeout(rise, 400); else svg.addEventListener('motion:ready', rise, { once: true, signal }); // a scene built again does not announce itself
+        given ??= 'motion' in svg.dataset;
         svg.dataset.motion ??= '';
         core.refresh(svg);
         core.scan();
@@ -247,7 +249,10 @@ export default (box, options, { signal, once, engine }) => {
             size.disconnect();
             clearTimeout(later);
             clearTimeout(doubt);
-            if (svg === photo) svg.querySelector('.wing-own')?.remove();
+            if (svg === photo) {
+                layer.remove();
+                if (given) core.refresh(svg); else { delete svg.dataset.motion; core.scan(); }
+            }
             // A patch has thrown our node out in the middle of a drag: the ranges are still there.
             if (held !== null) { held = null; tell(); }
         },

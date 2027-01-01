@@ -439,4 +439,19 @@ tests({
         if (await t.run(LEFT) !== '1,1,false,visible') t.fail(`a good file again: ${await t.run(LEFT)}`);
         t.b.logs.length = 0;
     },
+    async 'data-ui is taken away: the drawing is as the author wrote it, for the eye too, and one that moves goes on'(t) {
+        const empty = await begin(t);
+        const was = figure().match(/<svg.*<\/svg>/)[0];
+        await t.run("(document.querySelector('figure').removeAttribute('data-ui'),1)"); await t.sleep(700);
+        const left = (await t.shot('', { of: 'figure', spare: 0 })).differs(empty, 60);
+        if (left) t.fail(`${left} pixels are not as before`);
+        const now = (await t.run("document.querySelector('svg').outerHTML")).replace(' class="is-shown"', ''); // the engine's note that an entrance is over
+        if (await t.run("document.querySelectorAll('canvas').length") || now !== was.replaceAll('/>', `></path>`).replace('></path><path', '></rect><path')) t.fail(`the drawing is not as it was: ${now.slice(0, 200)}`);
+        // The author's own scene stays one.
+        await t.open(figure().replace('<svg ', '<svg data-motion ').replace('</svg>', '<circle data-move="float" cx="60" cy="60" r="20" fill="#fff"/></svg>'), { css: 'figure{width:400px}' }); await t.ready(); await t.sleep(900);
+        await t.run("(document.querySelector('figure').removeAttribute('data-ui'),1)"); await t.sleep(900);
+        if (await t.run("document.querySelectorAll('svg[data-motion].is-motion').length") !== 1) t.fail('the scene of the author has gone too');
+        const before = await t.painted(); await t.sleep(400);
+        if (await t.painted() === before) t.fail('the scene of the author stands still');
+    },
 });

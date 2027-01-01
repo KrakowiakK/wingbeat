@@ -2481,7 +2481,7 @@ new MutationObserver(() => {
 /** Finds new [data-motion] pictures and lets go of those that are gone. Called by itself at the start and after a Turbo navigation. */
 export function scan() {
     label();
-    for (const s of [...scenes.values()]) if (!s.svg.isConnected) s.stop();
+    for (const s of [...scenes.values()]) if (!s.svg.isConnected || !('motion' in s.svg.dataset)) s.stop();
     const fresh = [];
     for (const svg of document.querySelectorAll('svg[data-motion]')) if (!scenes.has(svg)) {
         if (svg.viewBox.baseVal?.width) { const spot = fold(svg); fresh.push([svg, gap(spot), spot !== svg]); }
