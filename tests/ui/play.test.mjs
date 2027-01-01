@@ -151,4 +151,11 @@ tests({
             await t.key('Enter'); await t.until('the pause', 's1.paused');
         });
     },
+    async 'made in vain because its sound is missing, then again: a press is one motion of the sign'(t) {
+        await t.open('<button type="button" data-ui="play" data-for="#none" aria-pressed="false" aria-label="Play"></button>', { wait: false }); await t.sleep(200);
+        if (t.logs().length !== 1) t.fail('not one warning about the missing sound');
+        await t.run(`(async()=>{const box=document.querySelector('[data-ui]');box.removeAttribute('data-for');await (await import('/wingbeat/ui/ui.js')).mount(box);box.setAttribute('aria-pressed','true');await new Promise(done=>setTimeout(done,20));window.count=box.getAnimations().filter(one=>!one.transitionProperty).length})().then(()=>1)`);
+        const count = await t.run('count');
+        if (count !== 2) t.fail(`${count} animations for the two halves`);
+    },
 });

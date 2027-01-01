@@ -39,7 +39,7 @@ const hear = ({ type, target: sound }) => {
 export default (box, options, { signal, find, calm }) => {
     let sound = null; // without data-for there is none
     const pressed = () => box.getAttribute('aria-pressed') === 'true';
-    let parted = pressed();
+    let parted;
     let busy = 0; // until when a half is on its way
     /**
      * The sign is the new one at once, and what is added to it, the way back to the old one, melts away; the left half goes a little ahead. Pressed
@@ -54,7 +54,6 @@ export default (box, options, { signal, find, calm }) => {
         HALVES.forEach((name, i) => { box.animate({ [name]: [parted ? -1 : 1, 0] }, { duration: 180, delay: 20 * i, fill: 'backwards', easing, composite: 'add' }); });
     };
     const watch = new MutationObserver(part);
-    watch.observe(box, { attributeFilter: ['aria-pressed'] });
     const leave = () => {
         const mine = sounds.get(sound);
         if (!mine?.boxes.delete(box)) return;
@@ -92,6 +91,8 @@ export default (box, options, { signal, find, calm }) => {
             console.warn('wingbeat ui:', problem.message, mine);
         }
     }, { signal });
-    update();
+    update(); // may throw, so nothing watches before it
+    parted = pressed();
+    watch.observe(box, { attributeFilter: ['aria-pressed'] });
     return { update, release() { watch.disconnect(); leave(); } };
 };
