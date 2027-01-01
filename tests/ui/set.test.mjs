@@ -262,6 +262,9 @@ tests({
         await t.run("(document.querySelectorAll('input,button').forEach(el=>{el.disabled=true}),1)");
         const off = await faint();
         if (off.some(v => v !== .5)) t.fail(`copy, dial, heart, play, wave, the pill and its copies, the tabs and their copies are as strong as ${off}`);
+        // Firefox gives an input that is switched off a ground of its own, and the input lies over the drawing.
+        const grounds = await t.run("[...document.querySelectorAll('#dial1>input,#heart1>input,#wave1>input,#pill1 label>input')].map(el=>getComputedStyle(el).backgroundColor).filter(c=>c!=='rgba(0, 0, 0, 0)').join(' ')");
+        if (grounds) t.fail(`an input covers its drawing: ${grounds}`);
         const hands = await t.run("[...document.querySelectorAll('#copy1,#heart1,#play1,#pill1 label,#tabs button')].filter(el=>!el.closest('.wing-own')&&getComputedStyle(el).cursor!=='default').length");
         if (hands) t.fail(`${hands} of them still show a hand`);
         await t.run("(document.querySelectorAll('input,button').forEach(el=>{el.disabled=false}),1)");

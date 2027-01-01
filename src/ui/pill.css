@@ -64,6 +64,7 @@
     inset: 0;
     margin: 0;
     appearance: none;
+    background: none;
     border-radius: inherit;
     cursor: inherit;
 }
