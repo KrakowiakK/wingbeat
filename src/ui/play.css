@@ -18,7 +18,7 @@
     vertical-align: middle;
     cursor: pointer;
     touch-action: manipulation;
-    transition: translate .07s, box-shadow .07s;
+    transition: translate .07s, box-shadow .07s, opacity .2s;
     -webkit-tap-highlight-color: transparent;
 }
 
@@ -34,6 +34,7 @@
 
 [data-ui="play"][data-for]:not(.is-ui) {
     visibility: hidden;
+    opacity: 0;
 }
 
 /* The halves lap over each other by a hair, so no line shows between them. The left one goes a little ahead. */

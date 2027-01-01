@@ -14,7 +14,85 @@ const value = "+document.querySelector('input').value";
 const said = "document.querySelector('input').getAttribute('aria-valuetext')";
 const update = (before = '') => `import('/wingbeat/ui/ui.js').then(ui=>{const box=document.querySelector('[data-ui]'),input=box.querySelector('input');${before};ui.update(box);return 1})`;
 const drawn = "+document.querySelector('.wing-own').style.getPropertyValue('--wing-at')";
+/** A clock in the hand of the test: once stopped, time goes only with tick(ms), and every tick is one frame of a screen that never comes late. */
+const CLOCK = '<script>{const frame=requestAnimationFrame.bind(window);let now=1000,all=[],late=[],free=true;performance.now=()=>now;window.requestAnimationFrame=work=>all.push(work);window.cancelAnimationFrame=()=>{};window.setTimeout=(work,ms=0)=>{late.push([now+ms,work]);return late.at(-1)};window.clearTimeout=one=>{late=late.filter(other=>other!==one)};const tick=ms=>{now+=ms;const due=late.filter(([at])=>at<=now);late=late.filter(([at])=>at>now);for(const [,work] of due)work();const list=all;all=[];for(const work of list)work(now)};(function run(){if(free){tick(16);frame(run)}})();window.stop=()=>{free=false;return 1};window.tick=ms=>{tick(ms);return 1}}</script>';
+/** Ticks, and where the handle is after each of them, in px. */
+const steps = (hz, count) => `(()=>{const seen=[];for(let i=0;i<${count};i+=1){tick(${1000 / hz});seen.push(400*${drawn})}return seen})()`;
+const between = seen => seen.slice(1).map((at, i) => at - seen[i]);
 tests({
+    async 'it goes evenly with a sound that says its time in steps or a little beside the truth, and stands when the sound waits'(t) {
+        // Firefox says the time 25 times a second, Chrome up to 5 ms too early or too late.
+        for (const [name, tell] of [['in steps of 40 ms', 'Math.floor(t/.04)*.04'], ['5 ms beside', 't+.005*Math.sin(t*9999)']]) for (const hz of [60, 120]) {
+            await t.open(`<audio id="song"></audio><script>{const from=performance.now();window.held=0;const now=()=>held||(performance.now()-from)/1000;for(const [name,get] of Object.entries({duration:()=>8,paused:()=>false,ended:()=>false,currentTime:()=>{const t=now();return ${tell}}}))Object.defineProperty(song,name,{get,set(){}})}</script>${wave('data-for="#song"', 'value="0" step="any"')}`, { css: CSS, head: CLOCK });
+            await t.sleep(200); await t.run('stop()');
+            await t.run(steps(hz, hz)); // one second to find the clock
+            const way = between(await t.run(steps(hz, hz)));
+            const even = 50 / hz; // 400 px in 8 s
+            if (Math.min(...way) < even * .7 || Math.max(...way) > even * 1.3) t.fail(`${name}, ${hz} Hz: steps of ${Math.min(...way).toFixed(2)} to ${Math.max(...way).toFixed(2)} px instead of ${even.toFixed(2)}`);
+            const late = await t.run(`(performance.now()-performance.now(),400*${drawn}-50*song.currentTime)`);
+            if (Math.abs(late) > 2.1) t.fail(`${name}, ${hz} Hz: ${late} px beside the sound`);
+            await t.run('(held=song.currentTime,1)');
+            await t.run(steps(hz, 2 * hz));
+            const rest = await t.run(steps(hz, 10));
+            if (Math.abs(rest[9] - rest[0]) > .01 || Math.abs(rest[9] - 50 * await t.run('song.currentTime')) > 1) t.fail(`${name}: the sound waits for its file, and the handle goes ${rest[9] - rest[0]} px on, ${rest[9]}`);
+        }
+    },
+    async 'dragged, it goes with the pointer and not in the steps of the input'(t) {
+        await t.open(wave('', 'max="14.5" step=".2" value="4"'), { css: CSS }); await t.sleep(100); // a step is 5.5 px
+        const place = () => t.run(`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(${HANDLE}))))`);
+        let x = Math.round(await place()) + 3; // taken beside its middle
+        await t.press([24 + x, 50]);
+        const seen = [];
+        for (let i = 0; i < 40; i += 1) { x += 2; await t.move([24 + x, 50]); seen.push(await place()); }
+        const way = between(seen.slice(10)); // by then it has come under the pointer
+        if (Math.min(...way) < 1.4 || Math.max(...way) > 2.6) t.fail(`the pointer goes 2 px a frame, the handle ${way.map(v => v.toFixed(1)).join(' ')}`);
+        if (Math.abs(seen.at(-1) - x) > .6) t.fail(`the pointer is at ${x}, the handle at ${seen.at(-1)}`);
+        await t.move([24 + 500, 50]);
+        if (await place() !== 406) t.fail(`the pointer is beyond the end, the handle at ${await place()}`);
+        await t.move([24 + 307, 50]); await t.lift([24 + 307, 50]); await t.sleep(400);
+        const [rest, should] = [await place(), 6 + 400 * await t.run(value) / 14.5];
+        if (Math.abs(rest - should) > .51) t.fail(`let go, it stands at ${rest} and its value at ${should}`);
+    },
+    async 'taken beside its middle, it goes with the pointer from the first moment and comes under it softly'(t) {
+        for (const step of ['.2', 'any']) for (const beside of [5, -5]) {
+            await t.open(wave('', `max="14.5" step="${step}" value="4"`), { css: CSS, head: CLOCK }); await t.sleep(200); await t.run('stop()');
+            let x = Math.round(await t.run(HANDLE)) + beside;
+            const seen = [await t.run(HANDLE)];
+            await t.press([24 + x, 50]);
+            for (let i = 0; i < 24; i += 1) { await t.move([24 + (x += 2), 50]); await t.run('tick(16.667)'); seen.push(await t.run(HANDLE)); }
+            await t.lift([24 + x, 50]);
+            const way = between(seen); // 2 px of the pointer, and never more than a quarter of the 5 px at once
+            if (way.some(v => Math.abs(v - 2) > 1.4)) t.fail(`step ${step}, taken at ${beside} px: ${way.map(v => v.toFixed(1)).join(' ')}`);
+            if (Math.abs(seen.at(-1) - x) > .6) t.fail(`step ${step}, taken at ${beside} px: the pointer is at ${x}, the handle at ${seen.at(-1)}`);
+        }
+    },
+    async 'to a place further away, by a key and back again: soft at both ends, and it stands on whole pixels'(t) {
+        for (const hz of [60, 120]) {
+            await t.open(wave('', 'max="200" value="50"'), { css: CSS, head: CLOCK }); await t.sleep(200); await t.run('stop()');
+            await t.click([24 + 306, 50]);
+            const seen = await t.run(steps(hz, hz / 2));
+            const way = between([100, ...seen]);
+            const most = Math.max(...way);
+            const top = way.indexOf(most);
+            if (way[0] <= 0 || way[0] > most * .25) t.fail(`${hz} Hz: it leaps off with ${way[0].toFixed(1)} px of ${most.toFixed(1)}`);
+            if (way.some((step, i) => i && (i <= top ? step < way[i - 1] - .1 : step > way[i - 1] + .1))) t.fail(`${hz} Hz: uneven steps ${way.map(v => v.toFixed(1))}`);
+            if (seen[Math.round(hz * .22)] < 297) t.fail(`${hz} Hz: after .22 s it is at ${seen[Math.round(hz * .22)]} of 300`);
+            if (seen.at(-1) !== 300) t.fail(`it stands at ${seen.at(-1)}`);
+        }
+        await t.run("(document.querySelector('input').focus(),1)"); await t.key('ArrowRight');
+        const key = await t.run(steps(60, 30));
+        if (!key.some(at => at > 300.1 && at < 301.9) || key.at(-1) !== 302) t.fail(`a key takes it to ${key.map(v => v.toFixed(1))}`);
+    },
+    async 'other peaks: the marks grow to their new heights'(t) {
+        await t.open(wave(), { css: CSS, head: CLOCK }); await t.sleep(200); await t.run('stop()');
+        const first = `+${MARKS}.split('v')[1].split('M')[0]`;
+        const from = await t.run(first);
+        await t.run(update("box.dataset.peaks='90'"));
+        const seen = await t.run(`(()=>{const seen=[];for(let i=0;i<20;i+=1){tick(16.667);seen.push(${first})}return seen})()`);
+        const way = between([from, ...seen]);
+        if (way.some(v => v < 0) || Math.max(...way) > (seen.at(-1) - from) * .2 || seen.at(-1) < from + 15) t.fail(`the first mark: ${from}, ${seen}`);
+        if (new Set(await t.run("[...document.querySelectorAll('path')].map(p=>p.getAttribute('d'))")).size !== 1) t.fail('the dark marks differ from the light ones');
+    },
     async 'the painted handle stands on the thumb of the browser, in both directions'(t) {
         for (const dir of ['ltr', 'rtl']) for (const at of [0, 1, 50, 137, 200]) {
             await t.open(wave('', `max="200" value="${at}"`), { css: CSS, dir }); await t.sleep(40);
@@ -151,7 +229,7 @@ tests({
         const lines = t.logs().filter(line => line.startsWith('wingbeat ui:'));
         if (lines.length !== 1 || !lines[0].includes('#none')) t.fail(`the console: ${lines}`);
         t.b.logs.length = 0;
-        await t.run(update("box.removeAttribute('data-for');input.value=4")); await t.sleep(50);
+        await t.run(update("box.removeAttribute('data-for');input.value=4")); await t.sleep(400);
         if (await t.run(drawn) !== .5) t.fail(`without data-for it shows its own value: ${await t.run(ALL)}`);
     },
     async 'what screen readers hear is never an old value'(t) {

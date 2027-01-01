@@ -8,3 +8,5 @@
 .tint { color-scheme: light; background: #f3d9b1; --ui-ink: #3b1d0f; --ui-dim: #6e4a35; --ui-line: #94694c; --ui-body: #fbeedb; --ui-accent: #1c5f58 }
 .many { display: flex; flex-wrap: wrap; gap: .5rem }
 .wide { grid-column: 1 / -1; place-items: stretch }
+/* Night fades over in .25 s, and what somebody presses in the meantime is heard. */
+::view-transition { pointer-events: none }

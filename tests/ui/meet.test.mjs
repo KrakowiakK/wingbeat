@@ -110,6 +110,8 @@ tests({
     async 'a framework that writes the class of every element: nothing is made again, and everything looks as before'(t) {
         await t.open(ALL, { css: CSS, head: HEAD });
         await t.ready(box('lens')); await t.sleep(1200);
+        // Play has faded in, and where Chrome repaints a part of a page only, it draws a round corner next to it a little differently: all of it once more.
+        for (const value of ['.999', '']) { await t.run(`(document.body.style.opacity='${value}',1)`); await t.sleep(200); }
         const before = {};
         for (const name of NAMES) before[name] = await t.shot('', { of: box(name), spare: 2 });
         await t.run(`(window.nodes=[...document.querySelectorAll('[data-ui] > .wing-own')],document.querySelectorAll('[data-ui]').forEach(e=>{e.className='theirs'}),1)`);
