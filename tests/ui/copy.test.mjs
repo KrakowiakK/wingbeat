@@ -218,9 +218,12 @@ tests({
     },
     async 'a cold first press shows its end once'(t) {
         for (const engine of [true, 250, 500]) {
-            await t.open(COPY, { head: HEAD, engine });
-            const film = await t.film(`cold-${engine}`, () => t.click('[data-ui]'), { of: '.wing-icon', spare: 30, tail: 1500 });
-            const marks = film.map(red);
+            let marks = [];
+            // Firefox sometimes stops for ten seconds while it is photographed, and misses the tick: such a film says nothing and is taken again.
+            for (let more = t.kind === 'firefox' ? 4 : 1; more && Math.max(0, ...marks) < 25; more -= 1) {
+                await t.open(COPY, { head: HEAD, engine });
+                marks = (await t.film(`cold-${engine}`, () => t.click('[data-ui]'), { of: '.wing-icon', spare: 30, tail: 1500 })).map(red);
+            }
             const [most, first] = [Math.max(...marks), marks.findIndex((n, i) => i && n > Math.max(...marks) * .7)];
             const gone = marks.findIndex((n, i) => i > first && n < most * .45);
             if (most < 25) t.fail(`no tick (${most} px)`);

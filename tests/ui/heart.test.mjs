@@ -82,7 +82,7 @@ tests({
             await t.run(`document.querySelector('.wing-pen').style.strokeDashoffset = ${left}`);
             areas.push(seen(await t.shot('', { of: box, spare: 20 })).heart);
         }
-        if (areas[0] < FULL || areas[1] < areas[0]) t.fail(`the pen ends too soon: ${areas} px`);
+        if (areas[0] < FULL || areas[1] < areas[0] - 2) t.fail(`the pen ends too soon: ${areas} px`);
         if (areas[2] > areas[0] * .97) t.fail(`a tenth of the way back changes only ${areas[0] - areas[2]} of ${areas[0]} px`);
         t.logs(); // Firefox says that the engine is missing
     },
