@@ -8,11 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Wingbeat UI, an add-on with seven controls for a page: a Copy button, a dial, a lens over a photo, a heart, a row of links, tabs or radio buttons with a marker that travels, a play button and a slider in the shape of a sound. You write an ordinary `<button>`, `<input>` or `<nav>` and add `data-ui`. The control keeps its value, name, focus, keys and events, and without JavaScript the browser's own shows (only the Copy button hides). The elements follow light and dark, take their colours from `--ui-*`, and know reduced motion, forced colours and pages from right to left. The marker, the play button and the sound slider are made with CSS alone, because that measured cheaper than the engine. A page without the add-on downloads nothing more. Everything about it: `docs/ui.md`, the live pages: `examples/ui/`.
+- Wingbeat UI, an add-on with seven controls for a page: a Copy button, a dial, a lens over a photo, a heart, a row of links, tabs or radio buttons with a marker that travels, a play button and a slider in the shape of a sound. You write an ordinary `<button>`, `<input>` or `<nav>` and add `data-ui`. The control keeps its value, name, focus, keys and events, and without JavaScript the browser's own shows (only the Copy button hides). The elements follow light and dark, take their colours from `--ui-*`, and know reduced motion, forced colours and pages from right to left. A page without the add-on downloads nothing more. Everything about it: `docs/ui.md`, the live pages: `examples/ui/`.
 - New names in `package.json`: `wingbeat/ui` (with types), `wingbeat/ui.css` and `wingbeat/ui/lens.js`.
-- `data-move="lens"`: a round, pill-shaped or rounded piece of clear or frosted glass that bends the picture under it, also what moves there. Any motion can carry it, also one led by a number, so by the cursor or a finger. It is an add-on, `ui/lens.js`; pages without it download nothing more. An example: `examples/lens.html`.
+- `data-move="lens"`: a round, pill-shaped or rounded piece of clear or frosted glass that bends the picture under it, also what moves there. Any motion can carry it, also one led by a number, so by the cursor or a finger. It comes in a file of its own, `ui/lens.js`. An example: `examples/lens.html`.
 - `addEffect()`: a special effect in a file of its own, with its own kernel, also registered after the engine has started.
-- `data-lead="name"` and `lead(svg, { name: .4 })`: a number set by a script leads a motion instead of time, at once under a finger or softly, stopped at its ends or going round with `loop`. For sliders, gauges, counters and progress.
+- `data-lead="name"` and `lead(svg, { name: .4 })`: a number set by a script leads a motion instead of time, stopped at its ends or going round with `loop`. It goes softly, keeps its speed when the number changes on the way, and never passes a target that lies ahead of it. Under a finger (`time` below 0.05 s) it goes on with the speed of the hand between two events. For sliders, gauges, counters and progress.
 
 ### Changed
 
@@ -20,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A scene takes the place of the plain SVG about 30 ms sooner (a small icon, from `scan()`: 33 ms instead of 66), because the painter itself says when its first picture is on the screen.
 - `seek` goes straight to the painter. It no longer takes four frames of the page and a measurement of the layout with every call.
 - An effect behind a `clip-path` or a mask looks as it does without the window. Until now `water`, `fog`, `aurora` and `mesh` were laid out on the part inside the window alone, so there the pattern changes. The canvas is as large as the whole effect now, also behind a small window.
-- The engine is 2.5 kB larger to download (gzip).
+- The engine is 3.2 kB larger to download (gzip).
 
 ### Fixed
 
@@ -41,7 +41,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - On a page written from right to left (`dir="rtl"`) moving text disappeared from the picture or landed in a wrong place.
 - `data-draw`: a pen wider than its guide, for example one that colours a shape in, drew too early, because the pixels past the end of the guide counted as if they were further along it. The strokes now keep the time of the pen.
 - `data-draw="#id"`, `data-along` and `data-around` with a guide that lies in another `<svg>` of the page: the size at which that one is shown no longer matters. A guide in a hidden `<svg width="0" height="0">` put everything in one point.
-- The first frame after a scene had slept could go back a little before it went on.
+- After a rest the first picture already shows the motion. Until now it could go back a little first, and in Chrome it often showed nothing new, so everything began a frame late.
+- A signal called back on its way (`back: true`), or called again while it goes back, turned round in one frame. Now it first loses its speed, and the turn takes 0.06 s.
+- Safari: a few times a second a picture was never shown and the next one went twice as far, because the frames of a worker come there from a timer. Now the page beats the time, and every frame of the screen gets a new picture. Only pictures that take a large part of a frame to paint are left to the timer.
+- On a screen of 120 Hz a motion that answers a person (a signal, `lead()`) is painted in every frame, also when one picture takes more than 2.5 ms. Only motion that goes on for ever still saves the battery.
 - Memory: a scene without an opaque background no longer keeps a second copy of its pieces and the empty room between them (20 dials on a dense screen: 61 MB of bitmaps instead of 112), the bitmap of the moving parts is only as wide as they are, `data-draw` puts its tables away once they are used, and a worker that has had no picture for five seconds goes.
 
 ## [0.3.0] - 2026-12-31

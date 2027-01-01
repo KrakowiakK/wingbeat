@@ -7,7 +7,8 @@ import { available, open, sleep } from './browsers.mjs';
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const DOCS = ['README.md', 'README.pl.md', 'docs/guide.md', 'docs/internals.md'];
 /** Blocks of code from the documentation: { file, line, kind, code }. */
-const snippets = DOCS.flatMap(file => [...read(file).matchAll(/^```(\w*)\n([^]*?)^```$/gm)].map(m => ({ file, line: read(file).slice(0, m.index).split('\n').length, kind: m[1], code: m[2] })));
+const snippetsOf = file => [...read(file).matchAll(/^```(\w*)\n([^]*?)^```$/gm)].map(m => ({ file, line: read(file).slice(0, m.index).split('\n').length, kind: m[1], code: m[2] }));
+const snippets = DOCS.flatMap(snippetsOf);
 const HEAD = '<link rel="stylesheet" href="/wingbeat/motion.css"><script type="module" src="/wingbeat/wingbeat.js"></script>';
 const PICTURE = '<svg data-motion viewBox="0 0 400 300" style="width:400px;display:block"><rect width="400" height="300" fill="#0c1530"/><g data-move="float"><circle cx="200" cy="150" r="40" fill="#fc3"/></g><rect data-move="water" y="220" width="400" height="80" fill="#0a1a30"/></svg>';
 const html = (body, head = HEAD) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title>${head}<body>${body}`;
@@ -29,7 +30,7 @@ const fail = (text) => { throw new Error(text); };
 const fresh = () => { asked.length = 0; return `/fresh${used += 1}/wingbeat/`; };
 const page = (path, body, headers = {}) => { pages.set(path, { body, headers }); return root + path.slice(1); };
 const until = async (what, test, ms = 15000) => { for (const end = Date.now() + ms; ;) { const got = await test(); if (got) return got; if (Date.now() > end) fail(`waited ${ms / 1000} s for: ${what}`); await sleep(60); } };
-const said = async (b, from) => [...b.logs.slice(from).filter(line => /EXCEPTION|wingbeat:/.test(line)), ...await b.run('window.blocked')];
+const said = async (b, from) => [...b.logs.slice(from).filter(line => /EXCEPTION|wingbeat( ui)?:/.test(line)), ...await b.run('window.blocked')];
 /** Every page also writes down what its Content-Security-Policy has blocked. */
 const start = async (kind) => { const b = await open(kind); await b.before("window.blocked=[];addEventListener('securitypolicyviolation',e=>blocked.push(`blocked: ${e.violatedDirective} ${e.blockedURI} ${e.sourceFile}:${e.lineNumber}`))"); return b; };
 
@@ -68,14 +69,17 @@ for (const file of readdirSync(new URL('../examples/', import.meta.url)).filter(
     if (file !== 'own-motion.html') threaded(b, stats); // a motion of the page's own is painted on the main thread
     if (!/entrances|numbers|scroll|shapes|signals/.test(file)) await moves(b, '/dist/wingbeat.js');
 };
-// The elements of the add-on have tests of their own, tests/ui; here only whether their pages work and keep the console quiet.
-for (const file of readdirSync(new URL('../examples/ui/', import.meta.url)).filter(f => f.endsWith('.html') && f !== 'index.html')) TESTS[`example ui/${file}`] = async (b) => {
+// The elements of the add-on have tests of their own, tests/ui; here only whether their pages and the snippets of docs/ui.md work and keep the console quiet.
+const elements = async (b, address) => {
     const from = b.logs.length;
-    await b.go(`${root}examples/ui/${file}`);
+    await b.go(address);
     await until('the elements', () => b.run("document.querySelector('[data-ui]')&&[...document.querySelectorAll('[data-ui]')].every(e=>e.classList.contains('is-ui'))"));
     await sleep(500);
     const lines = await said(b, from);
     if (lines.length) fail(`the console says: ${lines.join(' | ')}`);
+};
+for (const file of readdirSync(new URL('../examples/ui/', import.meta.url)).filter(f => f.endsWith('.html') && f !== 'index.html')) TESTS[`example ui/${file}`] = async (b) => {
+    await elements(b, `${root}examples/ui/${file}`);
     if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/${b.kind}-ui-${file.replace('.html', '')}.png`, Buffer.from(await b.shot(), 'base64'));
 };
 TESTS['the lists of examples lead to all of them'] = async (b) => {
@@ -97,6 +101,16 @@ TESTS['the example with signals: a click, a state, the button that stops everyth
     await b.run("(document.querySelector('#sleep').click(),1)");
     if (await shot() === awake) fail('the state changed nothing');
     if (await b.run("document.querySelector('#sleep').getAttribute('aria-pressed')") !== 'true') fail('the state button is not pressed');
+};
+
+// What the snippets of docs/ui.md name and the reader has: a photo and a song, here a picture of ours and a second of silence.
+const silence = Buffer.alloc(44 + 8000, 128);
+silence.write('RIFF\0\0\0\0WAVEfmt ', 'latin1'); silence.write('data', 36); silence.writeUInt32LE(36 + 8000, 4); silence.writeUInt32LE(8000, 40);
+[16, 0x10001, 8000, 8000, 0x80001].forEach((n, i) => silence.writeUInt32LE(n, 16 + 4 * i)); // one channel, 8000 numbers a second, a byte each
+pages.set('/song.mp3', { body: silence, headers: { 'content-type': 'audio/wav' } });
+pages.set('/photos/hills.webp', { path: '/docs/preview.png' });
+for (const s of snippetsOf('docs/ui.md').filter(({ kind, code }) => kind === 'html' && code.includes('data-ui'))) TESTS[`snippet ${s.file}:${s.line}`] = async (b) => {
+    await elements(b, page('/element.html', html(s.code, '<link rel="stylesheet" href="/wingbeat/ui/ui.css"><script type="module" src="/wingbeat/ui/ui.js"></script>')));
 };
 
 const WITH = s => /<svg data-motion/.test(s.code);

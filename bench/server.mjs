@@ -22,6 +22,7 @@ export async function serve(links = { fast: null }) {
     for (const [name, link] of Object.entries(links)) {
         const free = new Map(); // host -> when its link will be free
         const server = createServer((question, answer) => {
+            if (!question.headers.host || !URL.canParse(question.url, 'http://x')) { answer.writeHead(400).end(); return; } // not one of ours
             const host = question.headers.host.split('.')[0], path = new URL(question.url, 'http://x').pathname, file = files.get(path), key = `${name}/${host}`;
             if (!asked.has(key)) asked.set(key, []);
             if (!file) { answer.writeHead(404).end(); asked.get(key).push([path, 0]); return; }

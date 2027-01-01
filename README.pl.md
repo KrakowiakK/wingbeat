@@ -38,7 +38,7 @@ Gdy coś się rusza w SVG, przeglądarka co klatkę rysuje to miejsce od nowa, r
 - **Własne klatki kluczowe** w pętli, na sygnał albo prowadzone przewijaniem: `data-keys="0 y:40 alpha:0 back; 100"`.
 - **Linie, które rysują się same**, napisy wchodzące litera po literze, wejścia, gdy rysunek pojawia się na ekranie, stany.
 - **Kształty, które przechodzą jeden w drugi:** `shape:#star` w klatce kluczowej, także gdy oba kontury mają różne polecenia.
-- **Ruch prowadzony liczbą** ze skryptu: `data-lead="volume"` i `lead(svg, { volume: .4 })`, od razu pod palcem albo miękko. Do suwaków, wskaźników i liczników.
+- **Ruch prowadzony liczbą** ze skryptu: `data-lead="volume"` i `lead(svg, { volume: .4 })`, miękko albo razem z palcem. Do suwaków, wskaźników i liczników.
 - **Szklana soczewka**, która wygina obraz pod sobą, także to, co się tam rusza. Dodatek w osobnym pliku.
 - **Efekty specjalne**, wszystkie na procesorze: płynący gradient, woda z odbiciem, zorza, mgła, obracająca się planeta, rój punktów, płyn mieszany kursorem, oświetlony relief, płatek śniegu, który rośnie komórka po komórce.
 - **Małe API:** `play`, `pause`, `seek`, `lead`, `refresh`, `addMove` i kilka innych.
@@ -47,7 +47,9 @@ Gdy coś się rusza w SVG, przeglądarka co klatkę rysuje to miejsce od nowa, r
 
 ## Wingbeat UI
 
-Siedem gotowych elementów na stronę: przycisk „kopiuj”, pokrętło, soczewka na zdjęciu, serduszko, rząd linków z wędrującym znacznikiem, przycisk odtwarzania i suwak w kształcie fali dźwiękowej.
+Siedem gotowych elementów na stronę: przycisk „kopiuj”, pokrętło, soczewka na zdjęciu, serduszko, rząd linków z wędrującym znacznikiem, przycisk odtwarzania i suwak w kształcie fali dźwiękowej. Piszesz zwykły HTML i dopisujesz `data-ui`.
+
+![Siedem elementów: szkło nad mapą morską, pokrętło ustawione na 68, serduszko, przycisk odtwarzania, przycisk „kopiuj” pod fragmentem kodu, rząd trzech opcji i fala dźwięku](docs/ui.png)
 
 ```html
 <link rel="stylesheet" href="/wingbeat/ui/ui.css">

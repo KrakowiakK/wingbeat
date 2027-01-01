@@ -38,7 +38,7 @@ When something moves in an SVG, the browser draws that area again in every frame
 - **Your own keyframes** in a loop, on a signal, or led by scrolling: `data-keys="0 y:40 alpha:0 back; 100"`.
 - **Lines that draw themselves**, texts that enter letter by letter, entrances when a picture comes on screen, states.
 - **Shapes that turn into one another:** `shape:#star` in a keyframe, whatever commands the two outlines are made of.
-- **Motion led by a number** from your script: `data-lead="volume"` and `lead(svg, { volume: .4 })`, at once under a finger or softly. For sliders, gauges and counters.
+- **Motion led by a number** from your script: `data-lead="volume"` and `lead(svg, { volume: .4 })`, softly or along with a finger. For sliders, gauges and counters.
 - **A glass lens** that bends the picture under it, also what moves there. An add-on in a file of its own.
 - **Special effects**, all on the CPU: a mesh gradient, water with reflections, northern lights, fog, a rotating globe, a swarm of points, a fluid stirred by the cursor, a lit relief, a snowflake that grows cell by cell.
 - **A small API:** `play`, `pause`, `seek`, `lead`, `refresh`, `addMove` and a few more.
@@ -47,7 +47,9 @@ The [guide](docs/guide.md) describes every attribute and function, with recipes 
 
 ## Wingbeat UI
 
-Seven ready-made controls for a page: a Copy button, a dial, a lens over a photo, a heart, a row of links with a marker that travels, a play button and a slider in the shape of a sound.
+Seven ready-made controls for a page: a Copy button, a dial, a lens over a photo, a heart, a row of links with a marker that travels, a play button and a slider in the shape of a sound. You write ordinary HTML and add `data-ui`.
+
+![The seven controls: glass over a sea chart, a dial at 68, a heart, a play button, a Copy button under a piece of code, a row of three choices and the wave of a sound](docs/ui.png)
 
 ```html
 <link rel="stylesheet" href="/wingbeat/ui/ui.css">
