@@ -257,7 +257,7 @@ function hire(i) {
     if (crew[i]) return crew[i].tell;
     // import.meta.resolve goes through the import map, so we get the address of the file with its hash.
     let w = null;
-    try { w = new Worker(urlOf('./painter.js'), { type: 'module' }); } catch { workerBroken = true; return mainPainter(); } // files from another domain, CSP
+    try { w = new Worker(urlOf('./painter.js'), { type: 'module' }); } catch { workerBroken = !crew.some(Boolean); return clerk(); } // files from another domain, CSP; or the browser gives no second one
     const one = crew[i] = { tell: (message, transfer = []) => w.postMessage({ ...message, sent: performance.now() }, transfer), fire: () => w.terminate() };
     w.onmessage = ({ data }) => {
         if (data.busy) { one.busy = performance.now(); baton ||= requestAnimationFrame(conduct); }
@@ -269,7 +269,7 @@ function hire(i) {
     };
     w.onerror = () => {
         // The worker did not start (e.g. CSP): everything again, in the main thread.
-        if (workerBroken) return;
+        if (crew[i] !== one) return;
         workerBroken = true;
         for (const c of crew.splice(0)) c?.fire();
         stopAll();

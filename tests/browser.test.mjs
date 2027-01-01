@@ -2903,6 +2903,16 @@ const TESTS = {
         if (dial[1] !== .7) fail(`a name: ${dial}`);
         quiet(b);
     },
+    async 'the browser refuses a second worker: both pictures move, and also after the first one has died'(b) {
+        await start(b, dark(FLOAT) + dark(FLOAT));
+        await b.run("(()=>{const W=Worker;window.crew=[];window.Worker=class extends W{constructor(...a){if(crew.length)throw new Error('no more');super(...a);crew.push(this)}}})()");
+        await load(b); await staged(b, 2);
+        const first = await b.run('api.stats()');
+        if (!first.worker || first.crew.length !== 1) fail(`${first.crew.length} painters, a worker: ${first.worker}`);
+        await b.run("(crew[0].onerror(new Event('error')),1)"); await sleep(1500); await staged(b, 2);
+        const moved = await b.run("(async()=>{const pick=()=>Promise.all([...document.querySelectorAll('svg')].map(async s=>(await api.stats(s))[0].tiles));return pick()})()");
+        if (moved.length !== 2 || moved.some(n => !(n > 0))) fail(`after the death of the worker: ${moved}`);
+    },
     async 'a page that writes its content again and keeps the SVG, but not our layers, gets them back'(b) {
         const WAYS = { 'emptied and filled': 'box.innerHTML="";box.append(svg)', replaceChildren: 'box.replaceChildren(svg)', 'only what the page knows stays, and its classes': 'for(const e of [...box.children])if(e!==svg)e.remove();svg.removeAttribute("class")', 'the parent is new': 'const n=box.cloneNode();n.append(svg);box.replaceWith(n)' };
         const bad = [];
