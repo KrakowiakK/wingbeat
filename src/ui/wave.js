@@ -25,7 +25,7 @@ const spoken = (seconds, lang) => {
 };
 
 /** The interface of an element is described at the top of ui.js. */
-export default (box, options, { signal, calm, find, warn }) => {
+export default (box, options, { signal, calm, find, numbers, warn }) => {
     const input = box.querySelector('input[type="range"]');
     if (!input) throw new Error('data-ui="wave" needs an <input type="range"> inside');
     box.insertAdjacentHTML('beforeend', '<div class="wing-own" aria-hidden="true"><svg><path/></svg><svg><path/></svg><i></i></div>');
@@ -157,7 +157,7 @@ export default (box, options, { signal, calm, find, warn }) => {
     const mark = () => {
         const count = Math.floor((wide + 3) / 5);
         if (count < 2) return;
-        const peaks = (box.dataset.peaks || '50').trim().split(/[\s,]+/).map(Number);
+        const peaks = numbers('peaks', '12,30,55') ?? [50];
         const end = peaks.length - 1;
         const high = (at) => { const i = within(at, 0, end), from = Math.floor(i); return peaks[from] + (peaks[Math.ceil(i)] - peaks[from]) * (i - from); };
         const spread = Math.max(0, peaks.length / count - 1) / 2;

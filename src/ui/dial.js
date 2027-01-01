@@ -25,7 +25,7 @@ const whole = v => Number.isInteger(v) && v >= 0 && v <= 100;
 const decimals = (v) => { const [digits, power = 0] = `${v}`.split('e'); return Math.min(20, Math.max(0, (digits.split('.')[1]?.length ?? 0) - power)); };
 
 /** The interface of an element is described at the top of ui.js. */
-export default (box, options, { signal, once, engine, calm }) => {
+export default (box, options, { signal, numbers: read, once, engine, calm }) => {
     const control = box.querySelector('input, meter, progress');
     if (!control) throw new Error('data-ui="dial" needs an <input>, a <meter> or a <progress>');
     const turns = control.matches('input'); // the others only show
@@ -52,7 +52,7 @@ export default (box, options, { signal, once, engine, calm }) => {
         // As the browser reads them: '' is an end that is not there, a word none at all, and when they stand upside down, the lower one is both.
         low = Number(control.min) || 0;
         high = Math.max(low, control.max === '' || Number.isNaN(Number(control.max)) ? 100 : control.max);
-        [from, by] = (box.dataset.arc ?? '-135 270').split(' ').map(Number);
+        [from, by] = read('arc', '-135 270', (v, i) => !i || (v > 0 && v <= 360)) ?? [-135, 270];
         unit = box.dataset.unit ?? '';
         const any = /^any$/i.test(control.step);
         // 0 = none: any, and what only shows on a scale of 0 to 1. On a longer one that counts in ones.
@@ -75,7 +75,7 @@ export default (box, options, { signal, once, engine, calm }) => {
         const size = seen / 240 || 1;
         const steps = Number(((high - low) / step).toFixed(6)); // three times .1 is not quite .3
         const dense = [5, 4, 2, 1, .5, .2, .1, .05, .02, .01].find(k => Number.isInteger(steps * k) && steps * k < by * size * .42);
-        const marks = Number(box.dataset.ticks) || steps * dense || 100;
+        const marks = read('ticks', '40', v => v > 0)?.[0] ?? (steps * dense || 100);
         const thin = Math.max(1.3, 1.3 / size);
         const scale = to => [[6, 1], [11, dense > 2 ? dense : marks % 10 ? 5 : 10]].map(([tall, every]) => {
             const r = 111 - tall / 2;

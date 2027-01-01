@@ -31,7 +31,7 @@ const wait = ms => new Promise((done) => { setTimeout(done, ms); });
 const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
 
 /** The interface of an element is described at the top of ui.js. */
-export default (box, options, { signal, once, engine }) => {
+export default (box, options, { signal, numbers, once, engine }) => {
     const photo = box.querySelector('img, svg');
     if (!photo) throw new Error('data-ui="lens" needs an <img> or an <svg> with the picture');
     const ranges = [...box.querySelectorAll('input[type="range"]')].slice(0, 2);
@@ -140,9 +140,9 @@ export default (box, options, { signal, once, engine }) => {
         layer = svg.lastElementChild;
         const area = svg.getBoundingClientRect();
         seen = [unit(area.left, area.top), unit(area.right, area.bottom)];
-        r = (parseFloat(box.dataset.size) || .4) * Math.min(...seen[1].map((v, i) => v - seen[0][i])) / 2;
+        r = (numbers('size', '.4', v => v > 0 && v <= 1)?.[0] ?? .4) * Math.min(...seen[1].map((v, i) => v - seen[0][i])) / 2;
         field = seen.map((corner, i) => corner.map(v => v + (i ? -1.1 : 1.1) * r));
-        if (at !== (at = box.dataset.at ?? '')) spot = [0, 1].map((i) => { const v = parseFloat(at.trim().split(/\s+/)[i]); return Number.isNaN(v) ? .5 : v; });
+        if (at !== (at = box.dataset.at ?? '')) spot = numbers('at', '.5 .5', v => v >= 0 && v <= 1)?.slice(0, 2) ?? [.5, .5];
         reach = 2 * Math.max(...seen[1].map((v, i) => v - seen[0][i]));
         home = inside(place(spot, seen));
         const [x, y] = drawn = read();

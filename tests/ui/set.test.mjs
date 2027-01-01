@@ -291,4 +291,20 @@ tests({
         const all = await t.run("[['#play1',''],['#play1','::before'],['#play1','::after'],['#wave1>.wing-own>i','::before'],['#dial1','::before'],['#copy1',''],['#pill1>.wing-own>div>i',''],['#heart1','']].filter(([of,part])=>getComputedStyle(document.querySelector(of),part||null).printColorAdjust!=='exact').map(one=>one.join(''))");
         if (all.length) t.fail(`left out: ${all}`);
     },
+    async 'numbers written in another way: understood where they can be, otherwise one warning and the usual look'(t) {
+        const wave = peaks => `<div data-ui="wave" ${peaks}><input type="range" value="40" aria-label="a"></div>`;
+        const dial = more => `<div data-ui="dial" ${more}><input type="range" value="40" aria-label="a"></div>`;
+        const lens = more => MADE.lens(1).replace('<figure ', `<figure ${more} `);
+        const looks = { wave: "document.querySelector('path').getAttribute('d')", dial: "document.querySelector('.wing-track').getAttribute('d')+document.querySelector('.wing-ticks').innerHTML", lens: "document.querySelector('circle').getAttribute('cx')+' '+document.querySelector('circle').getAttribute('r')" };
+        const look = async (name, html) => { await t.open(html, { css: LAYOUT }); return [await t.until('the picture', `(()=>{try{return ${looks[name]}}catch{return null}})()`), t.logs()]; };
+        for (const [name, make, odd, same, warns] of [
+            ['wave', wave, 'data-peaks="[12, 30, 55, 80]"', 'data-peaks="12 30 55 80"', false], ['wave', wave, 'data-peaks="loud soft"', '', true],
+            ['dial', dial, 'data-arc="-90,180"', 'data-arc="-90 180"', false], ['dial', dial, 'data-arc="270"', '', true], ['dial', dial, 'data-arc="0 0"', '', true], ['dial', dial, 'data-ticks="many"', '', true],
+            ['lens', lens, 'data-at="(.3, .6)"', 'data-at=".3 .6"', false], ['lens', lens, 'data-size="40%"', '', true], ['lens', lens, 'data-size="120px"', '', true],
+        ]) {
+            const [[is, lines], [should]] = [await look(name, make(odd)), await look(name, make(same))];
+            if (is !== should) t.fail(`${odd}: ${is.slice(0, 120)} instead of ${should.slice(0, 120)}`);
+            if (lines.length !== +warns || lines.some(line => !line.startsWith('wingbeat ui: data-'))) t.fail(`${odd}: the console says ${lines.join(' | ') || 'nothing'}`);
+        }
+    },
 }, { width: 1100, height: 900 });

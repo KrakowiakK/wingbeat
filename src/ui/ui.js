@@ -5,12 +5,14 @@
  *
  * THE INTERFACE OF AN ELEMENT, the same for every file beside this one:
  *
- *   export default (box, options, { signal, find, warn, say, once, engine, calm, look }) => ({ update, release, near, colours, calm });
+ *   export default (box, options, { signal, find, numbers, warn, say, once, engine, calm, look }) => ({ update, release, near, colours, calm });
  *
  *   box         the author's element with data-ui; its native control is the box itself or lies in it
  *   options     what the page gave to mount(); {} when the box was found by itself
  *   signal      an AbortSignal for addEventListener: the listeners go away together with the element
  *   find(name)  what a selector in an attribute leads to: first where the box lies, then in the whole page; null when there is nothing
+ *   numbers(name, example, fits)    the numbers in data-name, whatever stands between them; undefined when it is not there or empty, and with a warning
+ *               when there are fewer of them than there are spaced out in the example, or when one does not fit
  *   warn(why)   one warning in the console for this box, however often it is called; the page goes on
  *   say(text)   one announcement for screen readers, in the one role="status" of the page
  *   once(name, load)    what load() promises, for everybody who asks for the same name; five seconds after it has failed the next one who asks starts it again
@@ -54,6 +56,12 @@ const parts = (box, { ui } = box.dataset) => [...ours(box), ...(ui === 'pill' ? 
 const told = new WeakSet();
 /** Something is wrong with a box: one warning, and the page goes on. */
 const hint = (box, problem) => { if (!told.has(box)) { told.add(box); console.warn('wingbeat ui:', problem, box); } };
+const numbers = (box, name, example, fits = Number.isFinite) => {
+    const text = box.dataset[name];
+    const all = text?.match(/-?[\d.]+/g)?.map(Number) ?? [];
+    if (all.length >= example.split(' ').length && all.every(fits)) return all;
+    if (text) hint(box, `data-${name}="${text}" is not understood, it should look like "${example}"`);
+};
 /** Calls a method of an element, if it has one. */
 const call = async (box, name, what) => { try { await live.get(box)?.element?.[name]?.(what); } catch (problem) { hint(box, problem); } };
 
@@ -111,7 +119,7 @@ async function make(box, options = {}) {
         const { default: element } = await once(name, FILES[name]); // Safari gives the second of two import() of one file before the file has run
         if (live.get(box) !== mine) return; // it has left the page, or was made again, while the file was on the way
         const find = selector => box.getRootNode().querySelector(selector) ?? document.querySelector(selector);
-        mine.element = element(box, options, { signal: mine.stop.signal, find, warn: (why) => { hint(box, why); }, say: (text) => { tell(box, text); }, once, engine, calm, look });
+        mine.element = element(box, options, { signal: mine.stop.signal, find, numbers: (...what) => numbers(box, ...what), warn: (why) => { hint(box, why); }, say: (text) => { tell(box, text); }, once, engine, calm, look });
         mine.look = look(box);
         mine.held = parts(box);
         box.classList.add('is-ui');
