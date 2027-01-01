@@ -31,6 +31,30 @@ tests({
         if (pieces(await t.shot('', { of: INSIDE })) !== 2) t.fail('two fast presses do not end with bars');
         if (await t.loaded()) t.fail('it asked for the engine');
     },
+    async 'pressed again on the way, the halves turn round with the speed they have, and never stop dead'(t) {
+        await t.open(`<button type="button" data-ui="play" aria-pressed="false" aria-label="Play" ${SWITCH}></button>`);
+        // Their clock is held and moved by hand, so no speed of a computer plays a part. Places every 5 ms: pressed at 0 and at each of these moments.
+        for (const again of [40, 90, 140]) {
+            const places = await t.run(`(async () => {
+                const button = document.querySelector('button');
+                const mine = [];
+                const press = async (at) => { const old = button.getAnimations(); button.click(); await null; for (const one of button.getAnimations()) if (!old.includes(one)) { one.pause(); mine.push([one, at]); } };
+                const look = (ms) => { for (const [one, at] of mine) one.currentTime = ms - at; return ['--wing-left', '--wing-right'].map(name => Number(getComputedStyle(button).getPropertyValue(name))); };
+                const seen = [];
+                await press(0);
+                for (let ms = 0; ms <= 400; ms += 5) { if (ms === ${again}) { look(ms); await press(ms); } seen.push(look(ms)); }
+                for (const [one] of mine) one.cancel();
+                return seen;
+            })()`);
+            for (const half of [0, 1]) {
+                const way = places.map(at => at[half]);
+                const steps = way.slice(1).map((v, i) => v - way[i]);
+                const turn = steps.slice(1).reduce((most, v, i) => Math.max(most, Math.abs(v - steps[i])), 0);
+                if (Math.max(...way) < .1 || Math.abs(way.at(-1)) > .001) t.fail(`pressed at 0 and ${again} ms it goes to ${Math.max(...way)} and ends at ${way.at(-1)}`);
+                if (turn > .05) t.fail(`pressed again after ${again} ms: from one 5 ms to the next its speed changes by ${turn.toFixed(3)} of the way: ${steps.map(v => Math.round(1000 * v)).join(' ')}`);
+            }
+        }
+    },
     // Before the tests that play sounds, and the last one in a browser of its own: after many quick starts and stops WebKit without a window now and then
     // deadlocks in the system's own library for sounds (MediaToolbox), and the next page with a sound in its HTML never loads.
     async 'a file that cannot be played: the sign says so, and the console'(t) {
@@ -111,9 +135,9 @@ tests({
         if (t.kind === 'firefox') return; // no media() there
         await t.media({ calm: true });
         await t.open(`<button type="button" data-ui="play" aria-pressed="false" aria-label="Play" ${SWITCH}></button>`);
-        const times = await t.run("['::before','::after'].map(part=>getComputedStyle(document.querySelector('button'),part).transitionDuration)");
+        const [going, left] = await t.run("(()=>{const b=document.querySelector('button');b.click();return Promise.resolve().then(()=>[b.getAnimations().length,getComputedStyle(b).getPropertyValue('--wing-left')])})()");
         await t.media({});
-        if (`${times}` !== '0s,0s') t.fail(`the halves take ${times}`);
+        if (going || Number(left) !== 1) t.fail(`${going} motions, and the left half has parted to ${left}`);
     },
     // The last one: WebKit without a window often cannot leave a page whose sound was started with a key, also a page without anything of ours.
     async 'keys, a text for a name, before the script a place without a button'(t) {

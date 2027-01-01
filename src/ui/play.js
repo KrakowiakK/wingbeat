@@ -13,6 +13,10 @@
  * plays on. After another data-for, or another <audio> under the same name, update() lets the old sound go: it plays on without the button.
  */
 const EVENTS = ['play', 'pause', 'ended', 'emptied'];
+/** How far the two halves of the sign have parted, 0..1: numbers, so that a browser can add them up. One that cannot changes the sign at once. */
+const HALVES = ['--wing-left', '--wing-right'];
+const SOFT = 'registerProperty' in CSS;
+if (SOFT) for (const name of HALVES) try { CSS.registerProperty({ name, syntax: '<number>', inherits: true, initialValue: '0' }); } catch { /* there is another copy of this file */ }
 /** sound -> what its buttons share: boxes, those buttons; controls, whether its author gave it the browser's; on, whether it plays and its start was heard. */
 const sounds = new Map();
 const plays = sound => !sound.paused && !sound.ended;
@@ -32,8 +36,25 @@ const hear = ({ type, target: sound }) => {
 };
 
 /** The interface of an element is described at the top of ui.js. */
-export default (box, options, { signal, find }) => {
+export default (box, options, { signal, find, calm }) => {
     let sound = null; // without data-for there is none
+    const pressed = () => box.getAttribute('aria-pressed') === 'true';
+    let parted = pressed();
+    let busy = 0; // until when a half is on its way
+    /**
+     * The sign is the new one at once, and what is added to it, the way back to the old one, melts away; the left half goes a little ahead. Pressed
+     * again on the way, the new way is added to what is left of the old one, so the halves turn round with the speed they have; it begins faster then,
+     * otherwise they would first go almost to the end. A transition would stop them dead.
+     */
+    const part = () => {
+        if (parted === (parted = pressed()) || !SOFT || calm()) return;
+        const now = performance.now();
+        const easing = now < busy ? 'cubic-bezier(.15, 0, .3, 1)' : 'cubic-bezier(.4, 0, .2, 1)';
+        busy = now + 200;
+        HALVES.forEach((name, i) => { box.animate({ [name]: [parted ? -1 : 1, 0] }, { duration: 180, delay: 20 * i, fill: 'backwards', easing, composite: 'add' }); });
+    };
+    const watch = new MutationObserver(part);
+    watch.observe(box, { attributeFilter: ['aria-pressed'] });
     const leave = () => {
         const mine = sounds.get(sound);
         if (!mine?.boxes.delete(box)) return;
@@ -72,5 +93,5 @@ export default (box, options, { signal, find }) => {
         }
     }, { signal });
     update();
-    return { update, release: leave };
+    return { update, release() { watch.disconnect(); leave(); } };
 };
