@@ -311,7 +311,7 @@ function advance(n, dt) {
  */
 const spring = (q, dt) => {
     const w = 6.6 / q.time;
-    const goal = q.time < .05 && q.age < 2 * q.gap ? q.mark + q.hand * Math.min(q.gap, .01, q.age - .007) : q.to;
+    const goal = q.time < .05 && q.gap && q.age < 2 * q.gap ? q.mark + q.hand * Math.min(q.gap, .01, Math.max(0, q.age) - .007) : q.to;
     const drift = (goal - q.aim) / dt;
     const { far } = q; // how much is left, kept beside the place, because in a huge number the last steps would be lost in rounding
     const speed = q.speed - drift; // as the target sees it
@@ -799,12 +799,13 @@ export function createPainter({ report = () => {}, doubt = () => {}, problem = (
         for (const name in to) {
             const q = number(s, name);
             if (!(q.time > .1)) hurry(s); // from rest, or under a finger; what the page leads for minutes is neither
-            const age = (last - performance.now()) / 1000; // its frames are counted from the last one
+            const age = Math.max(-.05, (last - performance.now()) / 1000); // its frames are counted from the last one, which is not long ago, or there was none yet
             const gap = q.age - age;
-            // Two that are so near, as when an element answers one event twice, say nothing about the speed of a hand, and nor do two with a pause between.
-            if (!(gap < .006)) Object.assign(q, { age, gap, hand: gap < .04 ? (to[name] - q.mark) / gap : 0, mark: to[name] });
+            // Two that are so near, as when an element answers one event twice, say nothing about the speed of a hand, and nor do two with a pause
+            // between, or with a scene that has just begun to count: then gap is 0, and the target stands.
+            if (!(gap >= 0 && gap < .006)) Object.assign(q, { age, gap: gap > 0 && gap < .04 ? gap : 0, hand: (to[name] - q.mark) / gap, mark: to[name] });
             Object.assign(q, { to: to[name], time: time ?? q.time });
-            if (!(q.time < .05)) q.far = q.at - (q.aim = q.to);
+            if (!(q.time < .05 && q.gap)) q.far = q.at - (q.aim = q.to);
             if (!(q.time && awake(s) && s.heard?.has(q))) land(q);
         }
     };

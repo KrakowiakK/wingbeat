@@ -95,7 +95,7 @@ Each effect is loaded only when a picture uses it.
 | … and `mesh` | 81.0 kB |
 | … and the `lens` | 80.1 kB |
 | Everything | 126.0 kB |
-| Motions, when every picture has `data-motion="canvas"` | 52.9 kB |
+| Motions, when every picture has `data-motion="canvas"` | 53.0 kB |
 <!-- /numbers:size -->
 
 Measured on `dist` by `npm run numbers`, every file compressed separately with gzip at level 9. Comments are removed, names are not shortened. Wingbeat UI has [a table of its own](docs/ui.md#what-a-page-downloads).

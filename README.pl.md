@@ -95,7 +95,7 @@ Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 | … i `mesh` | 81,0 kB |
 | … i soczewka `lens` | 80,1 kB |
 | Wszystko | 126,0 kB |
-| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 52,9 kB |
+| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 53,0 kB |
 <!-- /numbers:size-pl -->
 
 Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na poziomie 9. Komentarze są usunięte, nazwy nie są skracane. Wingbeat UI ma [własną tabelę](docs/ui.md#what-a-page-downloads).

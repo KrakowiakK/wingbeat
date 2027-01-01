@@ -1579,6 +1579,35 @@ const TESTS = {
             if (late > 8) fail(`${what}: ${late} ms behind the hand`);
             if (Math.max(...shown) > 1.003 || shown.at(-1) !== 1) fail(`${what}: at ${Math.max(...shown)} at most, and ${shown.at(-1)} at the end`);
         }
+        // Events that come so near each other that they say nothing about a speed, and the first ones after the scene was off the screen: it arrives at the last one.
+        for (const gaps of [[3], [3, 3], [2, 40, 3], [8, 3], [8, 8]]) for (const away of [false, true]) {
+            const [s, at] = await make();
+            if (away) { s.tell('show', { on: false }); run(9, 1000 / 60); clock += 20000; s.tell('show', { on: true }); }
+            const places = [.1, .3, .5, .8];
+            [0, ...gaps].forEach((gap, i) => { clock += gap; s.tell('lead', { to: { n: places[i] }, time: .03 }); if (gap > 20) run(1, 1000 / 60); });
+            for (let i = 0; i < 12; i += 1) { run(1, 1000 / 60); if (at() < -1e-3 || at() > places[gaps.length] + .16) fail(`after events ${gaps} ms from each other it is at ${at()} on its way`); } // as far as such a hand goes in 10 ms
+            if (Math.abs(at() - places[gaps.length]) > 1e-3) fail(`after events ${gaps} ms from each other${away ? ', just back on the screen' : ''} it stands at ${at()} instead of ${places[gaps.length]}`);
+        }
+        // A hand that does anything, with a computer that is held up, a sleep and a scene off the screen: never further beyond its places than it goes in
+        // 30 ms, which is what its speed takes the number on before it turns, and in the end where it was last.
+        const { rnd, real, pick } = dice(5);
+        for (let k = 0; k < 200; k += 1) {
+            const [s, at] = await make();
+            let [place, speed, low, high, most] = [.5, 0, 0, .5, 0];
+            for (let i = 0; i < 120; i += 1) {
+                const gap = pick([0, .2, 1, 4, 8, 8, 8, 8, 16, 16, 60]);
+                speed = rnd() < .2 ? real(-4, 4) : speed;
+                place = Math.max(-1, Math.min(2, place + speed * gap / 1000));
+                [low, high, most] = [Math.min(low, place), Math.max(high, place), Math.max(most, Math.abs(speed))];
+                clock += gap;
+                s.tell('lead', { to: { n: place }, time: rnd() < .05 ? real(.05, .4) : .03 });
+                if (rnd() < .02) { s.tell('show', { on: false }); clock += real(0, 9000); s.tell('show', { on: true }); }
+                if (rnd() < .05) clock += real(0, 400); else if (rnd() < .6) run(1, real(0, 17));
+                if (at() < low - .03 * most - 1e-3 || at() > high + .03 * most + 1e-3) fail(`hand ${k}, event ${i}: at ${at()}, and it was between ${low} and ${high}, at most ${most} a second`);
+            }
+            run(60);
+            if (Math.abs(at() - place) > 1e-3) fail(`hand ${k} stopped at ${place}, and the number at ${at()}`);
+        }
         // Let go in full motion, also a little before or beyond the place where it has to stay: it brakes, and comes back by no more than it has to.
         for (const hz of [60, 120]) for (const off of [-.005, -.001, 0, .003]) for (const time of [.2, .3]) {
             const end = soft(.5) + off;
