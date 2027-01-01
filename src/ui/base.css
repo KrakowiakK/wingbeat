@@ -42,6 +42,12 @@
     position: relative;
 }
 
+/* The elements say what they are laid out as, and that is stronger than the browser's own rule for this attribute. */
+[data-ui][hidden],
+[data-ui="pill"] [hidden] {
+    display: none;
+}
+
 /* Forced colours belong to the visitor, so here they win over the page. */
 @media (forced-colors: active) {
     :root,

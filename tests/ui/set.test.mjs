@@ -242,4 +242,15 @@ tests({
         const value = await t.run("+document.querySelector('[data-ui=wave] input').value");
         if (Math.abs(value - 95.6) > .4) t.fail(`a press at 95% gives ${value}`);
     },
+    async 'hidden on the box of any of them, or on an item of a pill: nothing is seen of it, and it comes back'(t) {
+        await t.open(songs + set(1), { css: LAYOUT }); await t.sleep(300);
+        const seen = on => t.run(`[...document.querySelectorAll('[data-ui]')].filter(box=>{box.hidden=${!on};return box.getClientRects().length>0}).map(box=>box.id)`);
+        const left = await seen(false);
+        if (left.length) t.fail(`still there: ${left}`);
+        if ((await seen(true)).length !== 7) t.fail('not all of them have come back');
+        const item = on => t.run(`(async()=>{const el=document.querySelector('#pill1 label:nth-of-type(2)');el.hidden=${!on};await new Promise(done=>setTimeout(done,100));const all=[el,document.querySelectorAll('#pill1>.wing-own>div>label')[1]];return all.map(one=>one.offsetWidth)})()`);
+        if (`${await item(false)}` !== '0,0') t.fail(`an item of a pill and its copy: ${await item(false)} px wide`);
+        const [own, copy] = await item(true);
+        if (!own || own !== copy) t.fail(`back again the item is ${own} px wide and its copy ${copy}`);
+    },
 }, { width: 1100, height: 900 });
