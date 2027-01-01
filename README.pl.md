@@ -90,14 +90,14 @@ Każdy efekt pobiera się tylko wtedy, gdy rysunek go używa.
 <!-- numbers:size-pl -->
 | Czego używają rysunki na stronie | Do pobrania, gzip |
 |---|---:|
-| Ruchy | 70,3 kB |
-| … i `data-draw` | 72,9 kB |
-| … i `shape:` | 86,2 kB |
-| … i `water` | 73,6 kB |
+| Ruchy | 70,4 kB |
+| … i `data-draw` | 73,0 kB |
+| … i `shape:` | 86,3 kB |
+| … i `water` | 73,7 kB |
 | … i `mesh` | 79,1 kB |
-| … i soczewka `lens` | 78,1 kB |
-| Wszystko | 122,5 kB |
-| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 52,2 kB |
+| … i soczewka `lens` | 78,2 kB |
+| Wszystko | 122,6 kB |
+| Ruchy, gdy każdy rysunek ma `data-motion="canvas"` | 52,3 kB |
 <!-- /numbers:size-pl -->
 
 Zmierzone na `dist` poleceniem `npm run numbers`, każdy plik osobno, gzip na poziomie 9. Komentarze są usunięte, nazwy nie są skracane. Wingbeat UI ma [własną tabelę](docs/ui.md#what-a-page-downloads).

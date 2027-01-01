@@ -249,16 +249,15 @@ function seatFor(scene) {
  */
 let baton = 0;
 const conduct = () => {
-    const busy = crew.filter(c => performance.now() - c?.busy < 1000);
-    for (const c of busy) c.tell({ do: 'strike' });
-    baton = busy.length && requestAnimationFrame(conduct);
+    baton = 0;
+    for (const c of crew) if (performance.now() - c?.busy < 1000) { c.tell({ do: 'strike' }); baton ||= requestAnimationFrame(conduct); }
 };
 function hire(i) {
     if (crew[i]) return crew[i].tell;
     // import.meta.resolve goes through the import map, so we get the address of the file with its hash.
     let w = null;
     try { w = new Worker(urlOf('./painter.js'), { type: 'module' }); } catch { workerBroken = true; return mainPainter(); } // files from another domain, CSP
-    const one = crew[i] = { tell: (message, transfer = []) => w.postMessage(message, transfer), fire: () => w.terminate() };
+    const one = crew[i] = { tell: (message, transfer = []) => w.postMessage({ ...message, sent: performance.now() }, transfer), fire: () => w.terminate() };
     w.onmessage = ({ data }) => {
         if (data.busy) { one.busy = performance.now(); baton ||= requestAnimationFrame(conduct); }
         else if ('level' in data) onLevel(data.level);
