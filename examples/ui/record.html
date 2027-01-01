@@ -196,61 +196,27 @@
     song.addEventListener('timeupdate', () => { document.querySelector('#time').value = clock(song.currentTime); });
     const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-    // ---------- the song: played by the browser into a file, faster than one could listen ----------
+    // ---------- the song: a worker plays it into a file, faster than one could listen ----------
     const BEAT = .8;
     const CHORDS = [[41, 57, 60, 64, 67], [40, 55, 59, 62, 66], [38, 53, 57, 60, 64], [36, 52, 55, 59, 62], [41, 57, 60, 64, 69], [40, 55, 59, 62, 67], [43, 53, 57, 60, 65], [36, 52, 55, 60, 64]]; // MIDI, the bass first
     const LOUD = [.5, .62, .8, .72, .95, 1, .85, .6]; // it swells like water, bar by bar
     const TUNE = [[2, 76, 1.5], [3.5, 74, .5], [4, 71, 3], [10, 72, 1], [11, 69, 1], [12, 67, 3], [18, 76, 1], [19, 79, 1], [20, 78, 1.5], [21.5, 74, 2], [24, 77, 1.5], [25.5, 76, .5], [26, 74, 1], [27, 72, 1], [28, 72, 4]]; // beat, note, how many beats
-    async function press() {
-        const RATE = 32000;
-        const long = 32 * BEAT + 2.4;
-        const room = new OfflineAudioContext(1, RATE * long, RATE);
-        const warm = Object.assign(room.createBiquadFilter(), { type: 'lowpass' });
-        warm.frequency.value = 4200;
-        warm.connect(room.destination);
-        /** One tone of an electric piano: the note, an octave that dies sooner, and a short bell at the stroke. */
-        const tone = (note, from, beats, loud) => {
-            const pitch = 440 * 2 ** ((note - 69) / 12);
-            for (const [times, part, fade] of [[1, 1, 1.6], [2, .22, .8], [7.01, .05, .12]]) {
-                const [voice, level] = [room.createOscillator(), room.createGain()];
-                voice.frequency.value = pitch * times;
-                level.gain.setValueAtTime(0, from);
-                level.gain.linearRampToValueAtTime(loud * part, from + .008);
-                level.gain.setTargetAtTime(0, from + .01 + beats * BEAT * .5, fade * .45);
-                voice.connect(level).connect(warm);
-                voice.start(from); voice.stop(Math.min(long, from + beats * BEAT * .5 + fade * 3));
-            }
-        };
-        CHORDS.forEach(([bass, ...notes], bar) => {
-            const from = .3 + bar * 4 * BEAT;
-            tone(bass, from, 3, .3 * LOUD[bar]); tone(bass, from + 2.5 * BEAT, 1, .16 * LOUD[bar]);
-            const order = [0, 1, 2, 3, 2, 3, 1, 2];
-            order.forEach((k, i) => tone(notes[k], from + (i + (i % 2 ? .08 : 0)) * BEAT / 2, 1.4, (i % 4 ? .085 : .12) * LOUD[bar]));
-        });
-        for (const [beat, note, beats] of TUNE) tone(note, .3 + beat * BEAT, beats, .19 * LOUD[Math.floor(beat / 4)]);
-        // The record itself: a soft hiss and here and there a speck of dust.
-        const dust = room.createBuffer(1, RATE * long, RATE);
-        const samples = dust.getChannelData(0);
-        for (let i = 0; i < samples.length; i += 1) samples[i] = (Math.random() - .5) * .006 + (Math.random() < 9 / RATE ? (Math.random() - .5) * .22 : 0);
-        const noise = Object.assign(room.createBufferSource(), { buffer: dust });
-        noise.connect(warm); noise.start();
-        const music = (await room.startRendering()).getChannelData(0);
-
-        const top = music.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
-        const file = new DataView(new ArrayBuffer(44 + 2 * music.length));
-        const text = (at, words) => [...words].forEach((c, i) => file.setUint8(at + i, c.charCodeAt(0)));
-        text(0, 'RIFF'); file.setUint32(4, 36 + 2 * music.length, true); text(8, 'WAVEfmt '); file.setUint32(16, 16, true); file.setUint16(20, 1, true); file.setUint16(22, 1, true);
-        file.setUint32(24, RATE, true); file.setUint32(28, 2 * RATE, true); file.setUint16(32, 2, true); file.setUint16(34, 16, true); text(36, 'data'); file.setUint32(40, 2 * music.length, true);
-        for (let i = 0; i < music.length; i += 1) file.setInt16(44 + 2 * i, music[i] / top * 26000, true);
-        song.src = URL.createObjectURL(new Blob([file.buffer], { type: 'audio/wav' }));
-
-        const step = Math.floor(music.length / 160);
-        const loud = Array.from({ length: 160 }, (_, i) => Math.sqrt(music.subarray(i * step, (i + 1) * step).reduce((sum, v) => sum + v * v, 0) / step));
-        wave.dataset.peaks = loud.map(v => Math.round(100 * v / Math.max(...loud))).join(' ');
+    const tone = (note, from, beats, loud) => [note, from, beats * BEAT * .5, loud];
+    const tones = CHORDS.flatMap(([bass, ...notes], bar) => {
+        const from = .3 + bar * 4 * BEAT;
+        return [tone(bass, from, 3, .3 * LOUD[bar]), tone(bass, from + 2.5 * BEAT, 1, .16 * LOUD[bar]),
+            ...[0, 1, 2, 3, 2, 3, 1, 2].map((k, i) => tone(notes[k], from + (i + (i % 2 ? .08 : 0)) * BEAT / 2, 1.4, (i % 4 ? .085 : .12) * LOUD[bar]))];
+    });
+    for (const [beat, note, beats] of TUNE) tones.push(tone(note, .3 + beat * BEAT, beats, .19 * LOUD[Math.floor(beat / 4)]));
+    const room = new Worker(new URL('press.js', import.meta.url));
+    room.postMessage({ long: 32 * BEAT + 2.4, tones, marks: 160, dust: true });
+    room.addEventListener('message', ({ data: { file, peaks } }) => {
+        song.src = URL.createObjectURL(file);
+        wave.dataset.peaks = peaks;
         update(wave);
         button.disabled = false;
-    }
-    press();
+        room.terminate();
+    });
 
     const night = document.querySelector('#night');
     const show = (on) => { night.setAttribute('aria-pressed', on); document.documentElement.style.colorScheme = on ? 'dark' : 'light'; refresh(deck); };

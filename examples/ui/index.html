@@ -190,44 +190,25 @@
             chords: [[38, 57, 60, 65, 69], [34, 53, 58, 62, 65], [41, 57, 60, 64, 69], [36, 52, 55, 60, 64]],
             melody: [[1, 81, 1], [2, 77, 1], [3, 76, 1], [4, 74, 3], [9, 72, 1], [10, 76, 1], [11, 79, 1], [12, 76, 4]] },
     ];
-    const RATE = 32000;
-    /** The browser plays a tune into a file, faster than one could listen. Gives its address and how loud it is on the way, for the wave. */
-    async function press({ beat, bar, order, chords, melody }) {
-        const long = chords.length * bar * beat + 2;
-        const room = new OfflineAudioContext(1, RATE * long, RATE);
-        const warm = Object.assign(room.createBiquadFilter(), { type: 'lowpass' });
-        warm.frequency.value = 4200;
-        warm.connect(room.destination);
-        /** An electric piano: the note, an octave that dies sooner, and a short bell at the stroke. */
-        const tone = (note, from, beats, loud) => {
-            for (const [times, part, fade] of [[1, 1, 1.6], [2, .22, .8], [7.01, .05, .12]]) {
-                const [voice, level] = [room.createOscillator(), room.createGain()];
-                voice.frequency.value = 440 * 2 ** ((note - 69) / 12) * times;
-                level.gain.setValueAtTime(0, from);
-                level.gain.linearRampToValueAtTime(loud * part, from + .008);
-                level.gain.setTargetAtTime(0, from + .01 + beats * beat * .5, fade * .45);
-                voice.connect(level).connect(warm);
-                voice.start(from); voice.stop(Math.min(long, from + beats * beat * .5 + fade * 3));
-            }
-        };
-        chords.forEach(([bass, ...notes], i) => {
+    // ---------- a worker plays them into files: first the one that is chosen, then the others, so a choice finds its tune ready and no frame waits ----------
+    const room = new Worker(new URL('press.js', import.meta.url));
+    function press(tune) {
+        const { beat, bar, order, chords, melody } = tune;
+        const tone = (note, from, beats, loud) => [note, from, beats * beat * .5, loud];
+        const tones = chords.flatMap(([bass, ...notes], i) => {
             const from = .05 + i * bar * beat;
-            tone(bass, from, bar - 1, .28);
-            order.forEach((k, j) => tone(notes[k], from + j * bar / order.length * beat, 1.4, j % 4 ? .07 : .1));
+            return [tone(bass, from, bar - 1, .28), ...order.map((k, j) => tone(notes[k], from + j * bar / order.length * beat, 1.4, j % 4 ? .07 : .1))];
         });
-        for (const [at, note, beats] of melody) tone(note, .05 + at * beat, beats, .19);
-        const sound = (await room.startRendering()).getChannelData(0);
-
-        const top = sound.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
-        const file = new DataView(new ArrayBuffer(44 + 2 * sound.length)); // a WAV of one channel with 16 bits
-        const text = (at, words) => [...words].forEach((c, i) => file.setUint8(at + i, c.charCodeAt(0)));
-        text(0, 'RIFF'); file.setUint32(4, 36 + 2 * sound.length, true); text(8, 'WAVEfmt '); file.setUint32(16, 16, true); file.setUint16(20, 1, true); file.setUint16(22, 1, true);
-        file.setUint32(24, RATE, true); file.setUint32(28, 2 * RATE, true); file.setUint16(32, 2, true); file.setUint16(34, 16, true); text(36, 'data'); file.setUint32(40, 2 * sound.length, true);
-        for (let i = 0; i < sound.length; i += 1) file.setInt16(44 + 2 * i, sound[i] / top * 26000, true);
-        const step = Math.floor(sound.length / 120);
-        const loud = Array.from({ length: 120 }, (_, i) => Math.sqrt(sound.subarray(i * step, (i + 1) * step).reduce((sum, v) => sum + v * v, 0) / step));
-        return { url: URL.createObjectURL(new Blob([file.buffer], { type: 'audio/wav' })), peaks: loud.map(v => Math.round(100 * v / Math.max(...loud))).join(' ') };
+        for (const [at, note, beats] of melody) tones.push(tone(note, .05 + at * beat, beats, .19));
+        tune.asked = true;
+        room.postMessage({ i: TUNES.indexOf(tune), long: chords.length * bar * beat + 2, tones, marks: 120 });
     }
+    room.addEventListener('message', ({ data: { i, file, peaks } }) => {
+        Object.assign(TUNES[i], { url: URL.createObjectURL(file), peaks });
+        if (TUNES[i] === now) put(now);
+        const next = TUNES.find(tune => !tune.asked);
+        if (next) press(next); else if (TUNES.every(tune => tune.url)) room.terminate();
+    });
 
     // ---------- every tune has its own label: they lie on each other, and the one on top fades in, or away from the one that is meant ----------
     const faces = [disc.querySelector('#face')];
@@ -239,22 +220,33 @@
         }
         for (const [name, colour] of Object.entries({ label, sun, sea })) faces[i].style.setProperty(`--d-${name}`, colour);
     });
-    let printed = 0;
+    let [printed, later] = [0, 0];
     const fade = (i, on, time) => engine.lead(disc, { [`face-${i}`]: +on }, { time });
+    /** For the picture without the engine, which shows all of them in motion. */
+    const plain = () => faces.forEach((one, i) => { if (i) one.style.display = i === printed ? '' : 'none'; });
     function print(next) {
-        faces.forEach((one, i) => {
-            if (i) one.style.display = i === next ? '' : 'none'; // for the picture without the engine, which shows all of them in motion
-            if (i && i < printed && next < printed) fade(i, i === next, 0); // under the one that goes
-        });
+        if (next < printed) faces.forEach((one, i) => { if (i && i < printed) fade(i, i === next, 0); }); // under the one that goes
         const top = Math.max(next, printed);
         if (top && next !== printed) fade(top, top === next, .3);
         printed = next;
+        clearTimeout(later);
+        // Under the scene nobody sees it, so it waits until the marker of the pill has arrived: in Safari it takes longer than all the rest of a choice.
+        if (disc.matches('.is-motion')) later = setTimeout(plain, 600); else plain();
     }
 
     // ---------- the pill chooses the tune, the heart belongs to it, the dial is the volume ----------
     const about = document.querySelector('#about');
     let now;
-    async function choose(tune) {
+    /** The sound and the wave of a tune that is ready. One that goes on, or that somebody has already started, plays. */
+    function put({ url, peaks }) {
+        const going = !song.paused && !song.ended;
+        song.src = url;
+        wave.dataset.peaks = peaks;
+        update(wave);
+        document.querySelector('[data-ui="play"]').disabled = false;
+        if (going) song.play().catch(() => {});
+    }
+    function choose(tune) {
         now = tune;
         const [title, side] = about.firstElementChild.children;
         if (title.textContent !== tune.name && !less.matches) {
@@ -270,14 +262,9 @@
         print(TUNES.indexOf(tune));
         like.checked = !!tune.liked;
         update(like.parentNode); // a change of the page, so no beat and no marks
-        const { url, peaks } = await (tune.made ??= press(tune));
-        if (now !== tune) return;
-        const going = !song.paused && !song.ended;
-        song.src = url;
-        wave.dataset.peaks = peaks;
-        update(wave);
-        document.querySelector('[data-ui="play"]').disabled = false;
-        if (going) song.play().catch(() => {});
+        if (tune.url) { put(tune); return; }
+        if (!tune.asked) press(tune);
+        if (song.paused) { song.removeAttribute('src'); song.load(); } // not the last tune under the name of this one: a press on play waits for it
     }
     for (const radio of document.querySelectorAll('[name="tune"]')) {
         radio.addEventListener('change', () => choose(TUNES[radio.value]));

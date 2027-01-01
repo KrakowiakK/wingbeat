@@ -192,6 +192,30 @@ tests({
         await t.click('[data-motion-toggle]');
         await t.rests();
     },
+    async 'the overview: the tunes get ready by themselves, and one that is not ready yet never lets another play under its name'(t) {
+        // In this address every tune comes from its worker two and a half seconds later than it could.
+        await t.b.before("if(location.search==='?late'){window.made=0;const add=Worker.prototype.addEventListener;Worker.prototype.addEventListener=function(type,work,...more){add.call(this,type,type==='message'?(e)=>{if(e.data.file)setTimeout(()=>{work(e);made+=1},2500);else work(e)}:work,...more)}}");
+        const song = "document.querySelector('#song')";
+        const choose = i => t.click(`fieldset label:nth-of-type(${i})`);
+        const plays = (what, seconds) => t.until(what, `!${song}.paused&&${song}.currentTime>.1&&Math.abs(${song}.duration-${seconds})<.1&&document.querySelector('[data-ui=play]').getAttribute('aria-pressed')==='true'`, 15000);
+        await t.go('/examples/ui/index.html?late');
+        await t.until('the first tune', "!document.querySelector('[data-ui=play]').disabled", 20000);
+        await t.run("(document.querySelector('fieldset').scrollIntoView({block:'center',behavior:'instant'}),1)");
+        await choose(3); // and never the second one
+        if (await t.run('made') > 1) t.fail('the other tunes are ready too early for this test');
+        await t.run("(document.querySelector('[data-ui=play]').scrollIntoView({block:'center',behavior:'instant'}),1)");
+        await t.click('[data-ui=play]'); // before its tune is there
+        await t.sleep(300);
+        const early = await t.run(`[made,${song}.currentTime,${song}.paused,document.querySelector('[data-ui=play]').getAttribute('aria-pressed')].join()`);
+        if (early !== '1,0,false,true') t.fail(`right after the press: ${early}`);
+        await plays('the third tune, which was asked for', 16.4);
+        await t.until('all of them', 'made===3', 15000);
+        // Now a choice finds its tune ready: the sound is another one within the very click.
+        if (!await t.run(`(()=>{const was=${song}.src;document.querySelector('[name=tune][value="1"]').click();return !!was&&${song}.src!==was})()`)) t.fail('the second tune is made only when it is chosen');
+        await plays('the second tune, going on', 12.08);
+        await t.click('[data-ui=play]');
+        await t.until('a pause', `${song}.paused`);
+    },
     async 'the overview: another tune brings its own label to the disc, over the last one or from under it'(t) {
         await t.go('/examples/ui/');
         await t.ready('#disc');
